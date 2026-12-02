@@ -25,13 +25,38 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 /* ------------------------------------------------------------- health --- */
 
+/**
+ * Actually talk to the database, not just check that an address is set. Fly calls
+ * /api/health every 30s, so this query also keeps a free-tier Supabase project from
+ * being paused for inactivity (which silently broke the checker in Dec 2026).
+ * Returns true, false (unreachable) or null (in-memory store, nothing to reach).
+ */
+async function databaseReachable() {
+  try {
+    const store = await getStore();
+    if (store.kind !== 'postgres') return null;
+    await Promise.race([
+      store.query('SELECT 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timed out after 3s')), 3000)),
+    ]);
+    return true;
+  } catch (err) {
+    log.error('health: database unreachable', { code: err.code, message: String(err.message).slice(0, 200) });
+    return false;
+  }
+}
+
 router.get('/health', wrap(async (req, res) => {
   const status = readiness();
+  const dbReachable = await databaseReachable();
+  // Status code stays tied to configuration so a database outage does not take the
+  // marketing pages offline; the body says plainly whether the database answered.
   res.status(status.leadFunnel || !config.isProd ? 200 : 503).json({
-    ok: true,
+    ok: dbReachable !== false,
     env: config.env,
     axe: AXE_VERSION,
     ...status,
+    databaseReachable: dbReachable,
     // Never leak which variables are missing to the public internet.
     missing: config.isProd ? undefined : status.missing,
   });
