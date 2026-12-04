@@ -274,7 +274,7 @@
       ],
       "priority": "0.8",
       "changefreq": "monthly",
-      "dateModified": "2026-11-15"
+      "dateModified": "2026-12-04"
     },
     {
       "file": "guide-accessibility-statement-template.html",
@@ -293,14 +293,14 @@
       "file": "guide-shopify-ada-compliance.html",
       "url": "/guide/shopify-ada-compliance",
       "layout": "page",
-      "title": "Is My Shopify Store ADA Compliant? | Accessrank",
-      "description": "Shopify stores are not ADA compliant by default. What Shopify covers, what it leaves to you, the most common theme and app problems, and how to check.",
+      "title": "Shopify ADA Compliance: How to Test Your Store",
+      "description": "See what Shopify covers and how to test your theme, product options and cart for common accessibility problems.",
       "schema": [
         "Article"
       ],
       "priority": "0.7",
       "changefreq": "monthly",
-      "dateModified": "2026-11-15"
+      "dateModified": "2026-12-04"
     },
     {
       "file": "guide-ada-compliance-checklist.html",
@@ -313,7 +313,7 @@
       ],
       "priority": "0.7",
       "changefreq": "monthly",
-      "dateModified": "2026-11-15"
+      "dateModified": "2026-12-04"
     },
     {
       "file": "guide-ai-shopping-assistants.html",
