@@ -5,12 +5,19 @@
   const id = script?.dataset.measurementId;
   const allowed = (script?.dataset.pages || '').split('|');
   const path = location.pathname.replace(/\/$/, '') || '/';
-  if (!/^G-[A-Z0-9]+$/.test(id || '') || !allowed.includes(path)) return;
-  const key = 'accessrank.analytics-consent.v1';
+  if (!/^G-[A-Z0-9]+$/.test(id || '') || !allowed.includes(path) || window.self !== window.top) return;
+  const key = 'accessrank.analytics-consent.v2';
   const disabled = 'ga-disable-' + id;
   const privacyUrl = script.dataset.privacy;
   let state = null, loaded = false;
-  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved?.expires > Date.now()) state = saved.choice; } catch {}
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (saved?.expires > Date.now()) state = saved.choice;
+    if (!saved) {
+      const previous = JSON.parse(localStorage.getItem('accessrank.analytics-consent.v1'));
+      if (previous?.expires > Date.now() && previous.choice === 'rejected') state = 'rejected';
+    }
+  } catch {}
   window[disabled] = state !== 'accepted';
   function save(choice) {
     state = choice;
@@ -41,13 +48,24 @@
     gtag('set', 'ads_data_redaction', true);
     gtag('set', 'url_passthrough', false);
     gtag('js', new Date());
-    // Explicitly replace the raw URL and referrer: no query strings, fragments,
-    // submitted form data or private page paths are sent to Analytics.
-    const pageLocation = location.origin + path;
-    const options = {send_page_view:false, page_location:pageLocation, page_referrer:'', page_title:document.title,
+    const page = {page_location:location.origin + path, page_referrer:'', page_title:document.title};
+    try {
+      const referrer = new URL(document.referrer);
+      if (['http:', 'https:'].includes(referrer.protocol) && referrer.origin !== location.origin) {
+        page.page_referrer = referrer.origin;
+      }
+    } catch { /* Direct visits have no referrer. */ }
+    // Pass campaign labels separately. The full query string may contain private form data.
+    const params = new URLSearchParams(location.search);
+    const campaign = {};
+    for (const [param, field] of Object.entries({utm_source:'campaign_source', utm_medium:'campaign_medium', utm_campaign:'campaign_name'})) {
+      const label = params.get(param);
+      if (label && /^[a-z0-9][a-z0-9_-]{0,99}$/i.test(label)) campaign[field] = label;
+    }
+    const options = {...page, ...campaign, send_page_view:false,
       allow_google_signals:false, allow_ad_personalization_signals:false, cookie_expires:15552000, cookie_update:false};
     gtag('config', id, options);
-    gtag('event', 'page_view', {send_to:id, page_location:pageLocation, page_referrer:'', page_title:document.title});
+    gtag('event', 'page_view', {send_to:id, ...page});
     const tag = document.createElement('script');
     tag.async = true; tag.id = 'accessrank-google-tag';
     tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
@@ -58,7 +76,7 @@
     const panel = document.createElement('section');
     panel.id = 'analytics-choice'; panel.className = 'analytics-choice';
     panel.setAttribute('aria-label', 'Analytics privacy choices');
-    panel.innerHTML = '<p><strong>Your analytics choice</strong><br>With your permission, Google Analytics helps us understand visits to our public pages. Rejecting will not affect the site. We do not send form entries or private account pages.</p><div class="analytics-actions"><button type="button" data-choice="accepted">Accept analytics</button><button type="button" data-choice="rejected">Reject</button><a class="analytics-privacy">Privacy details</a></div>';
+    panel.innerHTML = '<p><strong>Your analytics choice</strong><br>With your permission, Google Analytics measures visits to our public pages, including the referring website and campaign labels. You can change your choice at any time.</p><div class="analytics-actions"><button type="button" data-choice="accepted">Accept analytics</button><button type="button" data-choice="rejected">Reject</button><a class="analytics-privacy">Privacy details</a></div>';
     panel.querySelector('a').href = privacyUrl;
     const settings = document.createElement('button');
     settings.type = 'button'; settings.className = 'analytics-settings'; settings.textContent = 'Analytics settings';
@@ -88,7 +106,7 @@
       row.append(settings);
       legal.append(row);
     } else {
-      document.body.append(settings);
+      (document.getElementById('deck-text') || document.body).append(settings);
     }
     if (state === 'rejected') clearCookies();
     start();
@@ -104,6 +122,7 @@
   window.addEventListener('storage', e => {
     if (e.key !== key) return;
     let choice; try { choice = JSON.parse(e.newValue)?.choice; } catch {}
+    state = choice;
     if (choice !== 'accepted') revoke();
   });
 })();
