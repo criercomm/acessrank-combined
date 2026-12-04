@@ -287,6 +287,9 @@ async function build() {
   if (!fs.existsSync(deckIndex)) {
     console.warn('  ! dist/deck/index.html not found — /deck/ will not serve the overview');
   } else {
+    const deckMarkup = fs.readFileSync(deckIndex, 'utf8');
+    const consentTags = render('{{> analytics-consent }}', {});
+    fs.writeFileSync(deckIndex, deckMarkup.replace('</head>', consentTags + '\n</head>'));
     // The deck ships as `<main id="deck"></main>` with every word inside its
     // JavaScript bundle, so anything that reads raw HTML — the AI crawlers
     // robots.txt invites, and any visitor whose bundle has not arrived — finds
