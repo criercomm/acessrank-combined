@@ -90,11 +90,15 @@ export function verifyMediaKey(key, sig) { return typeof sig === 'string' && sig
 
 export function approvalState(post, approvals) {
   const current = approvals.filter((a) => a.version === post.version);
-  const doneBy = current.map((a) => ({ email: a.approver_email, name: a.approver_name, at: iso(a.approved_at) }));
+  const doneBy = current.map((a) => ({ email: a.approver_email, name: a.approver_name, at: iso(a.approved_at), override: Boolean(a.override) }));
   const required = config.social.approvers;
+  const override = current.find((a) => a.override);
   let complete;
   let needed;
-  if (required.length) {
+  if (override) {
+    complete = true;
+    needed = [];
+  } else if (required.length) {
     const have = new Set(current.map((a) => a.approver_email));
     const missing = required.filter((e) => !have.has(e));
     complete = missing.length === 0;
@@ -103,7 +107,17 @@ export function approvalState(post, approvals) {
     complete = new Set(current.map((a) => a.approver_email)).size >= 2;
     needed = complete ? [] : [`${2 - current.length} more team member${current.length === 1 ? '' : 's'}`];
   }
-  return { required: required.length ? required : ['any two team members'], approvedBy: doneBy, complete, needed };
+  return {
+    required: required.length ? required : ['any two team members'], approvedBy: doneBy, complete, needed,
+    overriddenBy: override ? (override.approver_name || override.approver_email) : null,
+  };
+}
+
+export function canOverride(session) {
+  if (!session) return false;
+  const named = config.social.overriders;
+  if (named === null) return Boolean(session.isMaster);
+  return named.includes(String(session.email || '').toLowerCase());
 }
 
 /* --------------------------------------------------------------- shape --- */
@@ -444,7 +458,7 @@ export async function submitForReview(store, session, id) {
   return getPost(store, id);
 }
 
-export async function approve(store, session, id, version) {
+export async function approve(store, session, id, version, { override = false } = {}) {
   const repo = socialRepo(store);
   const post = await postOrThrow(repo, id);
   if (Number(version) !== post.version) {
@@ -455,15 +469,19 @@ export async function approve(store, session, id, version) {
   }
   const email = String(session.email || '').toLowerCase();
   if (!email) throw new PortalError('Your sign-in has no email address, so it can’t approve.', { code: 'no_email', status: 403 });
-  if (config.social.approvers.length && !config.social.approvers.includes(email)) {
+  if (override && !canOverride(session)) {
+    throw new PortalError('Only JP and Carlos can approve a post on their own.', { code: 'not_overrider', status: 403 });
+  }
+  if (!override && config.social.approvers.length && !config.social.approvers.includes(email)) {
     throw new PortalError('You aren’t one of the approvers for social posts.', { code: 'not_approver', status: 403 });
   }
-  await repo.addApproval({ post_id: id, version: post.version, approver_email: email, approver_name: by(session) });
-  await note(repo, id, session, 'Approved', `Version ${post.version}`);
+  await repo.addApproval({ post_id: id, version: post.version, approver_email: email, approver_name: by(session), override });
+  await note(repo, id, session, override ? 'Approved with override' : 'Approved',
+    override ? `Version ${post.version}, approved alone without a second approval` : `Version ${post.version}`);
   const state = approvalState(post, await repo.listApprovals(id));
   if (state.complete) {
     await repo.updatePost(id, { status: 'approved' });
-    await note(repo, id, null, 'Ready to schedule', 'Every required approval is in.');
+    await note(repo, id, null, 'Ready to schedule', override ? 'Approved by override.' : 'Every required approval is in.');
   } else if (post.status !== 'review') {
     await repo.updatePost(id, { status: 'review' });
   }
@@ -490,7 +508,7 @@ export async function schedule(store, session, id) {
   const post = await postOrThrow(repo, id);
   const state = approvalState(post, await repo.listApprovals(id));
   if (!state.complete || post.status !== 'approved') {
-    throw new PortalError('Both approvals are needed on this exact version before it can be scheduled.', { code: 'not_approved', status: 409 });
+    throw new PortalError('This exact version needs both approvals, or an override, before it can be scheduled.', { code: 'not_approved', status: 409 });
   }
   const variants = (await repo.listVariants(id)).filter((v) => v.enabled && v.body.trim() && v.publish_status !== 'posted');
   if (!variants.length) throw new PortalError('Write at least one platform version first.', { code: 'nothing_to_post', status: 409 });

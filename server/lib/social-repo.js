@@ -105,8 +105,9 @@ function pgRepo(store) {
     async listApprovals(postId) { return (await q('SELECT * FROM social_approvals WHERE post_id = $1 ORDER BY approved_at', [postId])).rows; },
     async listAllApprovals() { return (await q('SELECT * FROM social_approvals')).rows; },
     async addApproval(row) {
-      await q(`INSERT INTO social_approvals (post_id, version, approver_email, approver_name) VALUES ($1, $2, $3, $4)
-        ON CONFLICT DO NOTHING`, [row.post_id, row.version, row.approver_email, row.approver_name]);
+      await q(`INSERT INTO social_approvals (post_id, version, approver_email, approver_name, override) VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (post_id, version, approver_email) DO UPDATE SET override = social_approvals.override OR EXCLUDED.override`,
+      [row.post_id, row.version, row.approver_email, row.approver_name, Boolean(row.override)]);
     },
     async removeApproval(postId, version, email) {
       await q('DELETE FROM social_approvals WHERE post_id = $1 AND version = $2 AND approver_email = $3', [postId, version, email]);
@@ -212,8 +213,9 @@ function memRepo(store) {
     async listApprovals(postId) { return db.approvals.filter((a) => a.post_id === postId).map(copy); },
     async listAllApprovals() { return db.approvals.map(copy); },
     async addApproval(row) {
-      if (db.approvals.some((a) => a.post_id === row.post_id && a.version === row.version && a.approver_email === row.approver_email)) return;
-      db.approvals.push({ ...row, approved_at: now() });
+      const had = db.approvals.find((a) => a.post_id === row.post_id && a.version === row.version && a.approver_email === row.approver_email);
+      if (had) { had.override = Boolean(had.override || row.override); return; }
+      db.approvals.push({ ...row, override: Boolean(row.override), approved_at: now() });
     },
     async removeApproval(postId, version, email) {
       db.approvals = db.approvals.filter((a) => !(a.post_id === postId && a.version === version && a.approver_email === email));

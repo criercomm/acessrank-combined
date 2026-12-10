@@ -187,6 +187,12 @@ const config = Object.freeze({
   social: {
     /** Emails that must all approve a post before it can be scheduled. Empty = any two different team members. */
     approvers: list(env.SOCIAL_APPROVERS).map((e) => e.toLowerCase()),
+    /**
+     * Who may approve a post on their own ("Approve with override"), skipping the second approval.
+     * Unset = the portal's master operators (the founders). Set SOCIAL_OVERRIDERS to a list of
+     * emails to name people instead, or to "none" to turn overrides off.
+     */
+    overriders: env.SOCIAL_OVERRIDERS === undefined ? null : list(env.SOCIAL_OVERRIDERS).map((e) => e.toLowerCase()).filter((e) => e !== 'none'),
     /** How often the scheduler looks for due posts. */
     tickSeconds: int(env.SOCIAL_TICK_SECONDS, 60),
     /** Turn the scheduler off on a machine (e.g. a second Fly machine) with SOCIAL_SCHEDULER=off. */

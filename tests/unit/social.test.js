@@ -100,3 +100,33 @@ test('blog articles need a title, a description and enough words before publishi
   await assert.rejects(updateBlog(store, jp, a.id, { slug: 'new-address' }), /live/);
   await assert.rejects(createBlog(store, jp, { title: 'Is Shopify ADA compliant?' }), /address/);
 });
+
+test('JP or Carlos can approve alone with an override; others cannot, and an edit clears it', async () => {
+  const store = memStore();
+  const emerson = { email: 'emerson@crierpr.com', name: 'Emerson', role: 'operator' };
+  let post = await createPost(store, jp, { title: 'Override post', date: '2027-01-20', bucket: 'overlay', cta: 'check' });
+  post = await saveVariant(store, jp, post.id, 'linkedin', { body: 'Hello' });
+  post = await submitForReview(store, jp, post.id);
+
+  await assert.rejects(approve(store, emerson, post.id, post.version, { override: true }), /Only JP and Carlos/);
+  post = await approve(store, carlos, post.id, post.version, { override: true });
+  assert.equal(post.status, 'approved');
+  assert.equal(post.approval.complete, true);
+  assert.equal(post.approval.overriddenBy, 'Carlos Marruffo');
+  assert.equal(post.approval.approvedBy[0].override, true);
+  post = await schedule(store, carlos, post.id);
+  assert.equal(post.status, 'scheduled');
+  await unschedule(store, carlos, post.id);
+
+  // An edit clears the override like any other approval.
+  post = await saveVariant(store, jp, post.id, 'linkedin', { body: 'Changed' });
+  assert.equal(post.approval.complete, false);
+  assert.equal(post.approval.overriddenBy, null);
+
+  // Approving normally first, then overriding, upgrades the same approval.
+  post = await approve(store, jp, post.id, post.version);
+  assert.equal(post.status, 'review');
+  post = await approve(store, jp, post.id, post.version, { override: true });
+  assert.equal(post.status, 'approved');
+  assert.equal(post.approval.approvedBy.length, 1);
+});

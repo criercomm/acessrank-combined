@@ -6,7 +6,7 @@ import { PortalError, sessionFor, isStaff, contentDisposition, clearSessionCooki
 import {
   BUILDER, listPosts, getPost, createPost, updatePost, deletePost, saveVariant, saveSlides, previewDesign,
   listMedia, addMedia, updateMedia, deleteMedia, mediaFile, renderFile, submitForReview, approve, withdrawApproval,
-  schedule, unschedule, setHeld, markPosted, importPlan, approvalState, PLATFORMS,
+  schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, PLATFORMS,
 } from '../lib/social.js';
 import { socialRepo } from '../lib/social-repo.js';
 import { connectionStatus, runVariant, testConnection } from '../lib/social-publish.js';
@@ -48,7 +48,7 @@ export const social = express.Router();
 social.use(staffOnly);
 
 social.get('/config', wrap(async (req, res) => {
-  res.json({ ok: true, builder: BUILDER, connections: connectionStatus(), approvers: config.social.approvers, me: { email: req.portal.email, name: req.portal.name } });
+  res.json({ ok: true, builder: BUILDER, connections: connectionStatus(), approvers: config.social.approvers, me: { email: req.portal.email, name: req.portal.name, canOverride: canOverride(req.portal) } });
 }));
 
 social.get('/posts', wrap(async (req, res) => {
@@ -80,7 +80,7 @@ social.put('/posts/:id/slides', bigJson, wrap(async (req, res) => {
 }));
 
 social.post('/posts/:id/review', wrap(async (req, res) => { res.json({ ok: true, post: await submitForReview(await getStore(), req.portal, req.params.id) }); }));
-social.post('/posts/:id/approve', wrap(async (req, res) => { res.json({ ok: true, post: await approve(await getStore(), req.portal, req.params.id, req.body?.version) }); }));
+social.post('/posts/:id/approve', wrap(async (req, res) => { res.json({ ok: true, post: await approve(await getStore(), req.portal, req.params.id, req.body?.version, { override: req.body?.override === true }) }); }));
 social.post('/posts/:id/withdraw', wrap(async (req, res) => { res.json({ ok: true, post: await withdrawApproval(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/schedule', wrap(async (req, res) => { res.json({ ok: true, post: await schedule(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/unschedule', wrap(async (req, res) => { res.json({ ok: true, post: await unschedule(await getStore(), req.portal, req.params.id) }); }));
@@ -96,7 +96,7 @@ social.post('/posts/:id/variants/:platform/post-now', wrap(async (req, res) => {
   const post = await repo.getPost(req.params.id);
   if (!post) throw new PortalError('That post no longer exists.', { code: 'not_found', status: 404 });
   if (!approvalState(post, await repo.listApprovals(post.id)).complete || !['approved', 'scheduled', 'published'].includes(post.status)) {
-    throw new PortalError('Both approvals are needed on this exact version before anything is posted.', { code: 'not_approved', status: 409 });
+    throw new PortalError('This exact version needs both approvals, or an override, before anything is posted.', { code: 'not_approved', status: 409 });
   }
   const variant = (await repo.listVariants(post.id)).find((v) => v.platform === req.params.platform);
   if (!variant || !variant.body.trim()) throw new PortalError('There’s nothing written for this platform yet.', { code: 'empty', status: 409 });

@@ -34,6 +34,13 @@ By default, any two different team members can approve. To require specific peop
 fly secrets set SOCIAL_APPROVERS="jp@accessrank.ai,carlos.marruffo@nextlatam.com"
 ```
 
+**Approval override.** JP and Carlos can approve a post on their own with **Approve with override**
+(a second click confirms). The post is then ready to schedule without the other approval, and the
+approval panel and activity list show that it was an override. Like any approval, it covers that
+one version: an edit clears it. By default the portal's master operators can override. To name
+people instead, set `SOCIAL_OVERRIDERS` to a comma-separated list of their portal sign-in emails;
+set it to `none` to turn overrides off.
+
 Use the email each person signs in to the portal with.
 
 ## Connecting the platforms

@@ -312,13 +312,17 @@
       var me = (cfg.me.email || '').toLowerCase();
       var mine = a.approvedBy.some(function (x) { return x.email === me; });
       root.querySelector('[data-approve-state]').textContent = a.complete
-        ? (p.status === 'scheduled' ? 'Approved and scheduled. ' : p.status === 'published' ? 'Published. ' : 'Approved. Ready to schedule. ') + 'Version ' + p.version + '.'
+        ? (p.status === 'scheduled' ? 'Approved and scheduled. ' : p.status === 'published' ? 'Published. ' : 'Approved. Ready to schedule. ')
+          + (a.overriddenBy ? 'Approved alone by ' + a.overriddenBy + ' (override). ' : '') + 'Version ' + p.version + '.'
         : 'Version ' + p.version + ' needs approval from ' + a.needed.join(', ') + '.';
       var ul = root.querySelector('[data-approvers]'); clear(ul);
-      a.approvedBy.forEach(function (x) { ul.appendChild(h('li', { text: '✓ ' + (x.name || x.email) + ', ' + when(x.at) })); });
+      a.approvedBy.forEach(function (x) { ul.appendChild(h('li', { text: '✓ ' + (x.name || x.email) + (x.override ? ' (override)' : '') + ', ' + when(x.at) })); });
+      var canOverride = Boolean(cfg.me.canOverride);
+      root.querySelector('[data-override-hint]').hidden = !canOverride;
       var show = {
         review: ['idea', 'draft', 'held'].indexOf(p.status) >= 0,
         approve: ['draft', 'review'].indexOf(p.status) >= 0 && !mine,
+        override: canOverride && !a.complete && ['draft', 'review'].indexOf(p.status) >= 0,
         withdraw: mine && ['review', 'approved'].indexOf(p.status) >= 0,
         schedule: p.status === 'approved',
         unschedule: p.status === 'scheduled',
@@ -625,17 +629,25 @@
     var actions = {
       review: function () { return api('POST', '/api/portal/social/posts/' + id + '/review'); },
       approve: function () { return api('POST', '/api/portal/social/posts/' + id + '/approve', { version: state.post.version }); },
+      override: function () { return api('POST', '/api/portal/social/posts/' + id + '/approve', { version: state.post.version, override: true }); },
       withdraw: function () { return api('POST', '/api/portal/social/posts/' + id + '/withdraw'); },
       schedule: function () { return api('POST', '/api/portal/social/posts/' + id + '/schedule'); },
       unschedule: function () { return api('POST', '/api/portal/social/posts/' + id + '/unschedule'); },
       hold: function () { return api('POST', '/api/portal/social/posts/' + id + '/hold', { held: true }); },
       release: function () { return api('POST', '/api/portal/social/posts/' + id + '/hold', { held: false }); },
     };
-    var messages = { review: 'Sent for review.', approve: 'Approved.', withdraw: 'Approval withdrawn.', schedule: 'Scheduled.', unschedule: 'Taken off the schedule.', hold: 'Held.', release: 'Released.' };
+    var messages = { review: 'Sent for review.', approve: 'Approved.', override: 'Approved with override. Ready to schedule.', withdraw: 'Approval withdrawn.', schedule: 'Scheduled.', unschedule: 'Taken off the schedule.', hold: 'Held.', release: 'Released.' };
     Object.keys(actions).forEach(function (k) {
       var b = root.querySelector('[data-act="' + k + '"]');
       b.addEventListener('click', function () {
-        if (dirtySlides && (k === 'approve' || k === 'schedule')) { setStatus(status, 'Save the designs first, so the approval covers what you see.', 'error'); return; }
+        if (dirtySlides && (k === 'approve' || k === 'override' || k === 'schedule')) { setStatus(status, 'Save the designs first, so the approval covers what you see.', 'error'); return; }
+        if (k === 'override' && !b.hasAttribute('data-armed')) {
+          // A second click confirms: an override skips the other founder's review.
+          b.setAttribute('data-armed', ''); b.textContent = 'Confirm: approve on my own';
+          setTimeout(function () { b.removeAttribute('data-armed'); b.textContent = 'Approve with override'; }, 5000);
+          return;
+        }
+        if (k === 'override') { b.removeAttribute('data-armed'); b.textContent = 'Approve with override'; }
         var done = busy(b);
         actions[k]().then(function (d) { take(d.post); setStatus(status, messages[k], 'success'); }, fail).catch(function () {}).then(done);
       });
