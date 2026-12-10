@@ -325,6 +325,7 @@
         override: canOverride && !a.complete && ['draft', 'review'].indexOf(p.status) >= 0,
         withdraw: mine && ['review', 'approved'].indexOf(p.status) >= 0,
         schedule: p.status === 'approved',
+        postnow: a.complete && ['approved', 'scheduled'].indexOf(p.status) >= 0 && p.variants.some(function (v) { return v.enabled && v.body && ['posted', 'posting'].indexOf(v.status) < 0; }),
         unschedule: p.status === 'scheduled',
         hold: ['draft', 'review', 'approved', 'scheduled'].indexOf(p.status) >= 0,
         release: p.status === 'held',
@@ -632,24 +633,44 @@
       override: function () { return api('POST', '/api/portal/social/posts/' + id + '/approve', { version: state.post.version, override: true }); },
       withdraw: function () { return api('POST', '/api/portal/social/posts/' + id + '/withdraw'); },
       schedule: function () { return api('POST', '/api/portal/social/posts/' + id + '/schedule'); },
+      postnow: function () { return api('POST', '/api/portal/social/posts/' + id + '/post-now'); },
       unschedule: function () { return api('POST', '/api/portal/social/posts/' + id + '/unschedule'); },
       hold: function () { return api('POST', '/api/portal/social/posts/' + id + '/hold', { held: true }); },
       release: function () { return api('POST', '/api/portal/social/posts/' + id + '/hold', { held: false }); },
     };
+    function postNowSummary(results) {
+      var posted = [], hand = [], failed = [];
+      results.forEach(function (r) {
+        if (r.posted) posted.push(r.label);
+        else if (r.manual) hand.push(r.label);
+        else if (r.failed) failed.push(r.label + ' (' + r.error + ')');
+      });
+      var parts = [];
+      if (posted.length) parts.push('Posted to ' + posted.join(', ') + '.');
+      if (hand.length) parts.push('Ready to post by hand: ' + hand.join(', ') + '.');
+      if (failed.length) parts.push('Failed: ' + failed.join('; ') + '.');
+      return parts.join(' ');
+    }
     var messages = { review: 'Sent for review.', approve: 'Approved.', override: 'Approved with override. Ready to schedule.', withdraw: 'Approval withdrawn.', schedule: 'Scheduled.', unschedule: 'Taken off the schedule.', hold: 'Held.', release: 'Released.' };
     Object.keys(actions).forEach(function (k) {
       var b = root.querySelector('[data-act="' + k + '"]');
       b.addEventListener('click', function () {
-        if (dirtySlides && (k === 'approve' || k === 'override' || k === 'schedule')) { setStatus(status, 'Save the designs first, so the approval covers what you see.', 'error'); return; }
-        if (k === 'override' && !b.hasAttribute('data-armed')) {
-          // A second click confirms: an override skips the other founder's review.
-          b.setAttribute('data-armed', ''); b.textContent = 'Confirm: approve on my own';
-          setTimeout(function () { b.removeAttribute('data-armed'); b.textContent = 'Approve with override'; }, 5000);
+        if (dirtySlides && (k === 'approve' || k === 'override' || k === 'schedule' || k === 'postnow')) { setStatus(status, 'Save the designs first, so the approval covers what you see.', 'error'); return; }
+        var confirmText = { override: 'Confirm: approve on my own', postnow: 'Confirm: post everywhere now' };
+        var plainText = { override: 'Approve with override', postnow: 'Post now' };
+        if (confirmText[k] && !b.hasAttribute('data-armed')) {
+          // A second click confirms: these skip a review or can't be taken back.
+          b.setAttribute('data-armed', ''); b.textContent = confirmText[k];
+          setTimeout(function () { b.removeAttribute('data-armed'); b.textContent = plainText[k]; }, 5000);
           return;
         }
-        if (k === 'override') { b.removeAttribute('data-armed'); b.textContent = 'Approve with override'; }
-        var done = busy(b);
-        actions[k]().then(function (d) { take(d.post); setStatus(status, messages[k], 'success'); }, fail).catch(function () {}).then(done);
+        if (confirmText[k]) { b.removeAttribute('data-armed'); b.textContent = plainText[k]; }
+        var done = busy(b, k === 'postnow' ? 'Posting…' : undefined);
+        actions[k]().then(function (d) {
+          take(d.post);
+          if (k === 'postnow') { setStatus(status, postNowSummary(d.results), d.results.some(function (r) { return r.failed; }) ? 'error' : 'success'); return; }
+          setStatus(status, messages[k], 'success');
+        }, fail).catch(function () {}).then(done);
       });
     });
     var delBtn = root.querySelector('[data-act="delete"]'); var delArmed = false;

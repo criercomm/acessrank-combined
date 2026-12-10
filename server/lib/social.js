@@ -243,10 +243,23 @@ export async function updatePost(store, session, id, input = {}) {
   const fields = cleanPostInput(input);
   if (fields.title === '') throw new PortalError('Give the post a working title.', { code: 'title_required', field: 'title' });
   // Notes are for the team and never published, so they don't need a new approval.
-  const content = ['title', 'angle', 'alt_text', 'bucket', 'cta', 'sources', 'plan_date']
-    .some((k) => fields[k] !== undefined && JSON.stringify(fields[k]) !== JSON.stringify(k === 'plan_date' ? day(post.plan_date) : post[k]));
+  // The date is when it goes out, not what it says, so moving it keeps the approvals.
+  const content = ['title', 'angle', 'alt_text', 'bucket', 'cta', 'sources']
+    .some((k) => fields[k] !== undefined && JSON.stringify(fields[k]) !== JSON.stringify(post[k]));
+  const moved = fields.plan_date !== undefined && fields.plan_date !== day(post.plan_date);
   await repo.updatePost(id, { ...fields, updated_by_name: by(session) });
-  if (content) await bump(repo, await repo.getPost(id), session, 'The post');
+  const updated = await repo.getPost(id);
+  if (content) {
+    await bump(repo, updated, session, 'The post');
+  } else if (moved) {
+    await note(repo, id, session, 'Date changed', `${day(post.plan_date) || 'none'} to ${fields.plan_date || 'none'}`);
+    // A scheduled post follows its new date: platforms still waiting move to the new day.
+    if (updated.status === 'scheduled') {
+      for (const v of await repo.listVariants(id)) {
+        if (v.publish_status === 'queued') await repo.updateVariant(v.id, { scheduled_at: defaultTime(updated, v.platform) });
+      }
+    }
+  }
   return getPost(store, id);
 }
 

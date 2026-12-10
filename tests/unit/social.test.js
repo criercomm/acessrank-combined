@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, createPost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState } from '../../server/lib/social.js';
+import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState } from '../../server/lib/social.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign } from '../../server/lib/social-layouts.js';
 import { tick } from '../../server/lib/social-publish.js';
@@ -129,4 +129,21 @@ test('JP or Carlos can approve alone with an override; others cannot, and an edi
   post = await approve(store, jp, post.id, post.version, { override: true });
   assert.equal(post.status, 'approved');
   assert.equal(post.approval.approvedBy.length, 1);
+});
+
+test('moving a post to another date keeps its approval and moves its queued times', async () => {
+  const store = memStore();
+  let post = await createPost(store, jp, { title: 'Date move', date: '2027-01-13', bucket: 'origin', cta: 'check' });
+  post = await saveVariant(store, jp, post.id, 'linkedin', { body: 'Hello' });
+  post = await approve(store, jp, post.id, post.version, { override: true });
+  post = await schedule(store, jp, post.id);
+  const version = post.version;
+  post = await updatePost(store, jp, post.id, { date: '2027-01-09' });
+  assert.equal(post.version, version);
+  assert.equal(post.status, 'scheduled');
+  assert.equal(post.approval.complete, true);
+  assert.equal(post.variants.find((v) => v.platform === 'linkedin').scheduledAt, '2027-01-09T16:00:00.000Z');
+  // A wording change still clears it.
+  post = await updatePost(store, jp, post.id, { title: 'New title' });
+  assert.equal(post.approval.complete, false);
 });

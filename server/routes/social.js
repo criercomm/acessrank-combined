@@ -108,6 +108,38 @@ social.post('/posts/:id/variants/:platform/post-now', wrap(async (req, res) => {
   res.json({ ok: true, result, post: await getPost(store, post.id) });
 }));
 
+/**
+ * Post the whole approved version now: every platform that's switched on and has text. Connected
+ * platforms go out straight away; the rest are marked ready to post by hand.
+ */
+social.post('/posts/:id/post-now', wrap(async (req, res) => {
+  const store = await getStore();
+  const repo = socialRepo(store);
+  const post = await repo.getPost(req.params.id);
+  if (!post) throw new PortalError('That post no longer exists.', { code: 'not_found', status: 404 });
+  if (!approvalState(post, await repo.listApprovals(post.id)).complete || !['approved', 'scheduled'].includes(post.status)) {
+    throw new PortalError('This exact version needs both approvals, or an override, before anything is posted.', { code: 'not_approved', status: 409 });
+  }
+  const waiting = (await repo.listVariants(post.id))
+    .filter((v) => v.enabled && v.body.trim() && !['posted', 'posting'].includes(v.publish_status));
+  if (!waiting.length) throw new PortalError('Nothing is left to post: every platform is posted or switched off.', { code: 'nothing_to_post', status: 409 });
+  if (post.status === 'approved') await repo.updatePost(post.id, { status: 'scheduled' });
+  const actor = req.portal.name || req.portal.email;
+  const results = [];
+  for (const v of waiting) {
+    const label = PLATFORMS[v.platform].label;
+    if (!PLATFORMS[v.platform].auto) {
+      await repo.updateVariant(v.id, { publish_status: 'manual', scheduled_at: v.scheduled_at ?? new Date(), error: '' });
+      await repo.addLog({ post_id: post.id, actor, action: 'Ready to post by hand', detail: label });
+      results.push({ platform: v.platform, label, manual: true });
+      continue;
+    }
+    const claimed = await repo.updateVariant(v.id, { publish_status: 'posting', scheduled_at: new Date() });
+    results.push({ platform: v.platform, label, ...(await runVariant(store, claimed, actor)) });
+  }
+  res.json({ ok: true, results, post: await getPost(store, post.id) });
+}));
+
 social.post('/preview', bigJson, wrap(async (req, res) => {
   const { png, width, height } = await previewDesign(await getStore(), req.body?.design ?? {}, req.body?.format);
   res.json({ ok: true, width, height, src: `data:image/png;base64,${png.toString('base64')}` });
