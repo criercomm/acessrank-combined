@@ -35,11 +35,10 @@ const FALLBACK = [
 ]
 const NAV = Array.isArray(MAIN_NAV) && MAIN_NAV.length ? MAIN_NAV : FALLBACK
 
-// Not in site.json: the main site's header template hard-codes "Client login" (src/partials/nav.html), so it is kept here.
-const CLIENT_LOGIN = { label: 'Client login', href: '/client-login' }
+// "Client login" is left off the deck: prospects land here, and clients sign in from the main site's header (/home).
 // The deck's own entry ("Overview", flagged deck: true) is skipped: this nav is already inside it. The CTA is the flagged item.
 const BAR = NAV.filter((l) => !l.deck && !l.cta)
-const LINKS = [...BAR, CLIENT_LOGIN]
+const LINKS = [...BAR]
 // Only in the menu, where there is room for the second tier: every dropdown child not already listed, then the pages the main
 // nav does not carry at all.
 const EXTRA = [{ label: 'Human testing', href: '/human-testing' }]
@@ -91,7 +90,7 @@ export function SiteNav({ homeHref = '/home' } = {}) {
   const brand = el('div', { class: 'ar-nav-brand' }, logo, beta)
 
   // Bar links (hidden below 1280px by CSS).
-  const row = el('ul', { class: 'ar-nav-links' }, ...LINKS.map((l) => (l.children ? dropdown(l) : el('li', {}, link(l, l.label === 'Client login' ? 'ar-nav-link ar-nav-utility' : 'ar-nav-link')))))
+  const row = el('ul', { class: 'ar-nav-links' }, ...LINKS.map((l) => (l.children ? dropdown(l) : el('li', {}, link(l, 'ar-nav-link')))))
 
   const site = link(SITE, 'ar-nav-link ar-nav-site')
   const cta = link(CTA, 'ar-nav-link ar-nav-cta')

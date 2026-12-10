@@ -754,9 +754,6 @@ a.contact-line:hover { color: var(--accent); }
 .ar-nav .chapter { font-family: var(--mono); white-space: nowrap; } /* the label beside the dots: the original monospace all caps (size, spacing and caps come from lib/deck.css); nowrap keeps it on one line */
 .ar-nav-link { color: var(--ar-soft); text-decoration: none; font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; } /* the main site's nav: 13px, sentence case */
 .ar-nav-link:hover { color: var(--fg); }
-/* "Client login": the main site's quiet utility link, set apart by a hairline. */
-.ar-nav-link.ar-nav-utility { font-size: 12px; color: #B5B0A4; margin-left: 8px; padding-left: 14px; border-left: 1px solid rgba(240, 237, 229, .28); }
-.ar-nav-link.ar-nav-utility:hover { color: var(--fg); }
 .ar-nav-link.is-active { color: var(--ar-yellow); font-weight: 600; }
 .ar-nav-cta { background: var(--ar-yellow); color: var(--ar-ink); padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; } /* .cta-nav on the main site */
 .ar-nav-cta:hover { color: var(--ar-ink); opacity: .88; }
