@@ -1295,7 +1295,7 @@
     Array.prototype.forEach.call(nav.querySelectorAll('[data-tab]'), function (link) {
       var path = link.getAttribute('href');
       // The client workspace belongs to the Clients tab.
-      if (path === here || (path === '/portal/clients' && (here === '/portal/client' || here === '/portal/vpat'))) link.setAttribute('aria-current', 'page');
+      if (path === here || (path === '/portal/clients' && (here === '/portal/client' || here === '/portal/vpat')) || (path === '/portal/social' && here === '/portal/social-post')) link.setAttribute('aria-current', 'page');
     });
 
     var badge = nav.querySelector('[data-approvals-badge]');

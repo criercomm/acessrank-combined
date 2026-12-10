@@ -107,6 +107,10 @@
         {
           "label": "Resources",
           "href": "/resources"
+        },
+        {
+          "label": "Blog",
+          "href": "/blog"
         }
       ]
     },
@@ -339,6 +343,16 @@
       "dateModified": "2026-11-15"
     },
     {
+      "file": "blog.html",
+      "url": "/blog",
+      "layout": "page",
+      "title": "Blog | Accessrank",
+      "description": "Plain-English articles on website accessibility lawsuits, accessibility widgets, and getting your store found by Google and AI shopping assistants.",
+      "priority": "0.6",
+      "changefreq": "weekly",
+      "excludeFromSitemap": true
+    },
+    {
       "file": "careers.html",
       "url": "/careers",
       "layout": "page",
@@ -486,6 +500,36 @@
       "url": "/portal/operators",
       "layout": "page",
       "title": "Operators — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
+      "file": "portal-blog.html",
+      "url": "/portal/blog",
+      "layout": "page",
+      "title": "Blog — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
+      "file": "portal-social-post.html",
+      "url": "/portal/social-post",
+      "layout": "page",
+      "title": "Social post — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
+      "file": "portal-social.html",
+      "url": "/portal/social",
+      "layout": "page",
+      "title": "Social — Accessrank team",
       "description": "Accessrank team access only.",
       "portal": true,
       "noindex": true,

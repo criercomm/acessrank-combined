@@ -17,6 +17,10 @@ import api from './routes/api.js';
 import { isStaff, passMatches, setStaffCookie } from './lib/staff.js';
 import portal, { portalPageGate, loginPageGate, reportPage } from './routes/portal.js';
 import { reportCsp } from './lib/reportCsp.js';
+import { social as socialApi, blog as blogApi } from './routes/social.js';
+import { getStore } from './lib/store.js';
+import { blogIndexPage, blogPostPage, blogFeed, blogSitemap } from './lib/blog.js';
+import { publicMedia, verifyMediaKey } from './lib/social.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'dist');
@@ -213,7 +217,8 @@ const burst = (limit, code, error, options = {}) => rateLimit({
  */
 const isPortalAdmin = (req) => req.path === '/portal/admin' || req.path.startsWith('/portal/admin/')
   || req.path === '/portal/team-files' || req.path.startsWith('/portal/team-files/')
-  || req.path === '/portal/team-notes';
+  || req.path === '/portal/team-notes'
+  || req.path.startsWith('/portal/social') || req.path.startsWith('/portal/blog');
 
 // Coarse ceiling so no single address can flood the API.
 app.use('/api', burst(
@@ -231,6 +236,13 @@ app.use('/api/portal/admin', burst(
 
 // The team repository is master-only too, and takes uploads the same way.
 app.use('/api/portal/team-files', burst(
+  config.portal.adminBurstPerMinute,
+  'too_many_requests',
+  'Too many requests. Wait a minute and try again.',
+));
+
+// The posting engine renders previews as people type, and uploads media one file at a time.
+app.use(['/api/portal/social', '/api/portal/blog'], burst(
   config.portal.adminBurstPerMinute,
   'too_many_requests',
   'Too many requests. Wait a minute and try again.',
@@ -289,6 +301,9 @@ app.use('/api/report', burst(
 
 /* ---------------------------------------------------------------- api --- */
 
+// The posting engine and blog editor (team only), ahead of the portal router that answers the rest.
+app.use('/api/portal/social', socialApi);
+app.use('/api/portal/blog', blogApi);
 // Mounted ahead of the general router so /api/portal/* never falls through to it.
 app.use('/api/portal', portal);
 app.use('/api', api);
@@ -303,6 +318,56 @@ app.get('/portal/report/:id', reportPage);
 // sign-in page rather than served the portal's empty shell.
 app.use('/portal', portalPageGate);
 app.use('/client-login', loginPageGate);
+
+/* ---------------------------------------------------------------- blog --- */
+
+/**
+ * The blog lives in the database (written in the portal's Blog tab) and is served inside the
+ * /blog page shell the build produces, so it shares the site's nav, footer, styles and policies.
+ * Drafts are reachable only by a signed-in team member, with ?preview=1.
+ */
+const blogPage = (render) => async (req, res, next) => {
+  try {
+    const html = await render(await getStore(), req);
+    if (!html) return next();
+    res.setHeader('Cache-Control', req.query.preview ? 'private, no-store' : 'public, max-age=0, must-revalidate');
+    return res.type('html').send(html);
+  } catch (err) { return next(err); }
+};
+app.get(['/blog', '/blog/'], blogPage((store) => blogIndexPage(store)));
+app.get('/blog/feed.xml', async (req, res, next) => {
+  try { res.type('application/rss+xml').send(await blogFeed(await getStore())); } catch (err) { next(err); }
+});
+app.get('/blog-sitemap.xml', async (req, res, next) => {
+  try { res.type('application/xml').send(await blogSitemap(await getStore())); } catch (err) { next(err); }
+});
+app.get('/blog/:slug', blogPage(async (store, req) => {
+  let preview = false;
+  if (req.query.preview) {
+    const { sessionFor, isStaff: staff } = await import('./lib/portal.js');
+    preview = staff(await sessionFor(store, req).catch(() => null));
+  }
+  return blogPostPage(store, req.params.slug, { preview });
+}));
+
+/**
+ * Images and videos for Instagram and Facebook, which fetch media from a public address. The
+ * address is signed, so it can't be guessed, and it works only once the post is approved.
+ */
+app.get('/social-media/:file', async (req, res, next) => {
+  try {
+    const m = /^([0-9a-f-]{36})(?:\.(square|portrait|story|landscape))?\.([A-Za-z0-9_-]{22})\.(png|jpg|jpeg|webp|gif|mp4|mov)$/.exec(req.params.file);
+    if (!m) return next();
+    const key = m[2] ? `${m[1]}.${m[2]}` : m[1];
+    if (!verifyMediaKey(key, m[3])) return next();
+    const file = await publicMedia(await getStore(), m[1], m[2] || null);
+    if (!file) return next();
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return res.type(file.contentType).send(file.data);
+  } catch (err) { return next(err); }
+});
 
 /* ------------------------------------------------------------- static --- */
 

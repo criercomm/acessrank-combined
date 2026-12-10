@@ -1,0 +1,83 @@
+<section class="portal-main" data-portal-social-post>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <p class="back-link"><a href="/portal/social">&larr; Calendar</a></p>
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+    <p class="portal-empty" data-post-missing hidden>That post no longer exists. <a href="/portal/social">Back to the calendar</a>.</p>
+
+    <div data-post hidden>
+      <header class="portal-head">
+        <div class="portal-head-text">
+          <p class="portal-kicker" data-post-kicker></p>
+          <h1 tabindex="-1" data-post-title>Post</h1>
+          <p class="portal-meta" data-post-meta></p>
+        </div>
+      </header>
+
+      <section class="portal-section social-approve" aria-labelledby="sp-approve-heading">
+        <h2 id="sp-approve-heading">Approve and schedule</h2>
+        <p data-approve-state></p>
+        <ul class="social-approvers" data-approvers></ul>
+        <div class="row-actions">
+          <button class="btn-small" type="button" data-act="review">Send for review</button>
+          <button class="btn-small btn-small--brand" type="button" data-act="approve">Approve this version</button>
+          <button class="btn-small" type="button" data-act="withdraw">Withdraw my approval</button>
+          <button class="btn-small btn-small--brand" type="button" data-act="schedule">Schedule</button>
+          <button class="btn-small" type="button" data-act="unschedule">Unschedule</button>
+          <button class="btn-small" type="button" data-act="hold">Hold</button>
+          <button class="btn-small" type="button" data-act="release">Release hold</button>
+        </div>
+        <p class="field-hint">Approvals cover this exact version: the copy for every platform and every design. Any edit afterwards clears them and takes the post off the schedule.</p>
+      </section>
+
+      <section class="portal-section" aria-labelledby="sp-details-heading">
+        <h2 id="sp-details-heading">Details</h2>
+        <form class="social-details" data-details novalidate>
+          <div class="social-grid">
+            <div class="field"><label for="sp-title">Working title</label><input type="text" id="sp-title" name="title" maxlength="200"></div>
+            <div class="field"><label for="sp-date">Date</label><input type="date" id="sp-date" name="date"></div>
+            <div class="field"><label for="sp-bucket">Bucket</label><select id="sp-bucket" name="bucket" data-bucket-select></select></div>
+            <div class="field"><label for="sp-cta">One action</label><select id="sp-cta" name="cta" data-cta-select></select></div>
+          </div>
+          <div class="field"><label for="sp-angle">Angle</label><textarea id="sp-angle" name="angle" rows="2" maxlength="600"></textarea></div>
+          <div class="field"><label for="sp-sources">Sources, one per line</label><textarea id="sp-sources" name="sources" rows="2"></textarea></div>
+          <div class="field"><label for="sp-alt">Alt text for the main image</label><textarea id="sp-alt" name="altText" rows="2" maxlength="1000"></textarea></div>
+          <div class="field"><label for="sp-notes">Team notes <span class="field-hint">(never published; editing them doesn't clear approvals)</span></label><textarea id="sp-notes" name="notes" rows="3" maxlength="4000"></textarea></div>
+          <div class="row-actions"><button class="btn-small btn-small--brand" type="submit">Save details</button></div>
+        </form>
+      </section>
+
+      <section class="portal-section" aria-labelledby="sp-design-heading">
+        <div class="portal-section-head">
+          <h2 id="sp-design-heading">Designs <span class="portal-count" data-slide-count></span></h2>
+          <div class="row-actions">
+            <button class="btn-small" type="button" data-slide-add>Add slide</button>
+            <button class="btn-small btn-small--brand" type="button" data-slides-save>Save designs</button>
+          </div>
+        </div>
+        <p class="field-hint">Build each slide once. Saving renders it at every platform size: square for LinkedIn and Facebook, portrait for the Instagram carousel, story, and landscape for X.</p>
+        <div class="social-slides" data-slides></div>
+      </section>
+
+      <section class="portal-section" aria-labelledby="sp-media-heading">
+        <h2 id="sp-media-heading">Photos and video for this post</h2>
+        <p class="field-hint">Attach files from the media library to a platform version below, or upload one here.</p>
+        <label class="btn-small upload-button" for="sp-media-upload">Upload to this post</label>
+        <input class="visually-hidden" type="file" id="sp-media-upload" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime" data-post-media-input>
+        <ul class="social-media-list" data-post-media></ul>
+      </section>
+
+      <section class="portal-section" aria-labelledby="sp-variants-heading">
+        <h2 id="sp-variants-heading">Platform versions</h2>
+        <div class="social-variants" data-variants></div>
+      </section>
+
+      <section class="portal-section" aria-labelledby="sp-log-heading">
+        <h2 id="sp-log-heading">Activity</h2>
+        <ul class="social-log" data-log></ul>
+        <div class="row-actions"><button class="btn-small btn-small--danger" type="button" data-act="delete">Delete post</button></div>
+      </section>
+    </div>
+  </div>
+</section>

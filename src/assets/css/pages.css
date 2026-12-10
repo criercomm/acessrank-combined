@@ -382,3 +382,22 @@ select { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; t
 @media (max-width: 560px) {
   body[data-page="/client-login"] .trust-row { display: none; }
 }
+
+/* ---- Blog (/blog, served from the database by server/lib/blog.js) ---- */
+.blog-list { list-style: none; padding: 0; margin: 8px 0 28px; }
+.blog-item { padding: 22px 0; border-top: 1px solid var(--hairline); margin: 0; }
+.blog-item:last-child { border-bottom: 1px solid var(--hairline); }
+.doc .blog-item-title { font-size: 19px; margin: 0 0 6px; }
+.blog-item-title a { color: var(--text); text-decoration: none; }
+.blog-item-title a:hover, .blog-item-title a:focus-visible { color: var(--brand-text); text-decoration: underline; }
+.doc .blog-item-meta { font-size: 13px; margin: 0 0 8px; }
+.doc .blog-item-desc { margin: 0; }
+.doc .blog-empty, .doc .blog-feed { font-size: 14px; }
+.blog-body h2 { margin-top: 30px; }
+.doc .blog-body ol { margin: 0 0 14px; padding-left: 22px; }
+.doc .blog-body blockquote { margin: 0 0 16px; padding: 4px 0 4px 18px; border-left: 2px solid var(--hairline-strong); }
+.doc .blog-body code { font-family: 'JetBrains Mono', monospace; font-size: 0.92em; }
+.doc .blog-body hr { border: 0; border-top: 1px solid var(--hairline); margin: 26px 0; }
+.doc .blog-related { margin-top: 24px; }
+.blog-cta { margin: 30px 0 10px; padding: 22px 0 0; border-top: 1px solid var(--hairline); }
+.blog-cta .btn { display: inline-block; text-decoration: none; }

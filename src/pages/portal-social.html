@@ -1,0 +1,54 @@
+<section class="portal-main" data-portal-social>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1" data-social-title>Social</h1>
+        <p class="portal-meta">Every weekly post, its version for each platform, its designs at every size, and when it goes out. Nothing is posted until Carlos and JP have both approved the exact version.</p>
+      </div>
+    </header>
+
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section" aria-labelledby="social-cal-heading">
+      <div class="portal-section-head social-toolbar">
+        <h2 id="social-cal-heading">Calendar <span class="portal-count" data-social-count></span></h2>
+        <div class="row-actions">
+          <button class="btn-small btn-small--brand" type="button" data-social-new>New post</button>
+          <button class="btn-small" type="button" data-social-import>Load the 2027 plan</button>
+        </div>
+      </div>
+      <form class="social-new" data-social-new-form hidden novalidate>
+        <div class="field"><label for="sn-title">Working title</label><input type="text" id="sn-title" name="title" maxlength="200" required></div>
+        <div class="field"><label for="sn-date">Date</label><input type="date" id="sn-date" name="date"></div>
+        <div class="field"><label for="sn-bucket">Bucket</label><select id="sn-bucket" name="bucket" data-bucket-select></select></div>
+        <div class="row-actions"><button class="btn-small btn-small--brand" type="submit">Create post</button><button class="btn-small" type="button" data-social-new-cancel>Cancel</button></div>
+      </form>
+      <div class="social-filters" role="group" aria-label="Filter the calendar">
+        <div class="field"><label for="sf-status">Status</label><select id="sf-status" data-filter="status"><option value="">All</option></select></div>
+        <div class="field"><label for="sf-bucket">Bucket</label><select id="sf-bucket" data-filter="bucket"><option value="">All</option></select></div>
+        <p class="social-mix" data-social-mix></p>
+      </div>
+      <p class="portal-empty" data-social-loading>Loading&hellip;</p>
+      <p class="portal-empty" data-social-empty hidden>No posts yet. Load the 2027 plan to start with January written in full and topics through June, or create a post.</p>
+      <div data-social-calendar></div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="social-media-heading">
+      <div class="files-head">
+        <h2 id="social-media-heading">Media library <span class="portal-count" data-media-count></span></h2>
+        <label class="btn-small btn-small--brand upload-button" for="social-media-upload">Upload images or video</label>
+        <input class="visually-hidden" type="file" id="social-media-upload" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime" data-media-input>
+      </div>
+      <p class="field-hint">Photos and finished videos for any post. Designs made in a post's builder stay with that post. Add alt text to every file before it's used.</p>
+      <ul class="social-media-list" data-media-list></ul>
+    </section>
+
+    <section class="portal-section" aria-labelledby="social-conn-heading">
+      <h2 id="social-conn-heading">Connections</h2>
+      <p class="field-hint">Each platform posts on its own once its keys are set with <code>fly secrets set</code>. Until then its posts wait here, ready to copy and post by hand.</p>
+      <ul class="social-conn-list" data-conn-list></ul>
+    </section>
+  </div>
+</section>

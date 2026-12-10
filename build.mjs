@@ -242,9 +242,9 @@ async function build() {
   // stylesheet and script, linked only from pages marked `portal` in site.json.
   // Bundling them into the files above would put admin-screen CSS inline in the
   // <head> of every marketing page, and its JS in front of every visitor.
-  const portalCss = minifyCss(bundle(['portal.css'], cssDir));
+  const portalCss = minifyCss(bundle(['portal.css', 'social.css'], cssDir));
   const portalCssName = `portal.${hashOf(portalCss)}.css`;
-  const portalJs = bundle(['portal.js'], jsDir);
+  const portalJs = bundle(['portal.js', 'social.js'], jsDir);
   const portalJsName = `portal.${hashOf(portalJs)}.js`;
   // The home page headline animation: GSAP plus hero-motion.js, linked only from pages marked `heroMotion`.
   const heroJs = bundle(['vendor/gsap.min.js', 'hero-motion.js'], jsDir);
@@ -435,6 +435,8 @@ async function build() {
       'Disallow: /portal',
       '',
       `Sitemap: ${SITE_URL}/sitemap.xml`,
+      // The blog is written in the portal and served from the database, so it has its own sitemap.
+      `Sitemap: ${SITE_URL}/blog-sitemap.xml`,
       '',
     ].join('\n'),
   );

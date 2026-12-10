@@ -1,0 +1,49 @@
+<section class="portal-main" data-portal-blog>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Blog</h1>
+        <p class="portal-meta">Articles for accessrank.ai/blog. Write in plain text with simple formatting; the preview shows exactly what goes live. Carlos fact-checks and JP approves before anything is published.</p>
+      </div>
+    </header>
+
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section" aria-labelledby="blog-list-heading">
+      <div class="portal-section-head">
+        <h2 id="blog-list-heading">Articles <span class="portal-count" data-blog-count></span></h2>
+        <button class="btn-small btn-small--brand" type="button" data-blog-new>New article</button>
+      </div>
+      <p class="portal-empty" data-blog-empty hidden>No articles yet.</p>
+      <ul class="social-blog-list" data-blog-list></ul>
+    </section>
+
+    <section class="portal-section" aria-labelledby="blog-edit-heading" data-blog-editor hidden>
+      <h2 id="blog-edit-heading" tabindex="-1" data-blog-edit-title>Article</h2>
+      <form class="social-blog-form" data-blog-form novalidate>
+        <div class="social-grid">
+          <div class="field"><label for="bl-title">Title</label><input type="text" id="bl-title" name="title" maxlength="200"></div>
+          <div class="field"><label for="bl-slug">Address</label><input type="text" id="bl-slug" name="slug" maxlength="80" aria-describedby="bl-slug-hint"><p class="field-hint" id="bl-slug-hint">accessrank.ai/blog/<span data-slug-echo></span></p></div>
+          <div class="field"><label for="bl-author">Author</label><select id="bl-author" name="author"><option value="jp">JP Lincoln</option><option value="carlos">Carlos Marruffo</option><option value="team">Accessrank team</option></select></div>
+          <div class="field"><label for="bl-bucket">Bucket</label><select id="bl-bucket" name="bucket" data-bucket-select></select></div>
+        </div>
+        <div class="field"><label for="bl-desc">Description <span class="field-hint" data-desc-count></span></label><textarea id="bl-desc" name="description" rows="2" maxlength="300" aria-describedby="bl-desc-hint"></textarea><p class="field-hint" id="bl-desc-hint">Shown in Google and social previews. Aim for 120 to 160 characters.</p></div>
+        <div class="field"><label for="bl-related">Related guide</label><input type="text" id="bl-related" name="relatedUrl" maxlength="300" placeholder="/guide/ada-website-compliance"></div>
+        <div class="social-blog-panes">
+          <div class="field"><label for="bl-body">Article</label><textarea id="bl-body" name="body" rows="28" aria-describedby="bl-body-hint"></textarea>
+            <p class="field-hint" id="bl-body-hint">## for a heading, - for a bullet, 1. for a numbered step, **bold**, *italic*, [link text](/page or https://…). Start with a one-paragraph answer.</p></div>
+          <div class="social-blog-preview" aria-label="Preview" data-blog-preview></div>
+        </div>
+        <div class="row-actions">
+          <button class="btn-small btn-small--brand" type="submit">Save</button>
+          <button class="btn-small" type="button" data-blog-publish>Publish</button>
+          <a class="btn-small" href="/blog" target="_blank" rel="noopener" data-blog-view>Open on the site</a>
+          <button class="btn-small btn-small--danger" type="button" data-blog-delete>Delete</button>
+        </div>
+        <p class="field-hint" data-blog-meta></p>
+      </form>
+    </section>
+  </div>
+</section>

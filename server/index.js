@@ -3,6 +3,7 @@ import { log } from './lib/logger.js';
 import { getStore } from './lib/store.js';
 import { closeBrowser } from './lib/browser.js';
 import app from './app.js';
+import { startSocialScheduler, stopSocialScheduler } from './lib/social-publish.js';
 
 /**
  * Production entry point: validate configuration, listen, and shut down cleanly.
@@ -33,6 +34,10 @@ getStore().catch((err) => {
   log.error('store unavailable at boot — continuing without it; lead capture will retry on next request', { err: err.message });
 });
 
+// The posting engine's scheduler: once a minute, post anything approved and due. Each due version
+// is claimed in the database first, so a second machine can never post it twice.
+startSocialScheduler(getStore);
+
 let shuttingDown = false;
 
 async function shutdown(signal) {
@@ -41,6 +46,7 @@ async function shutdown(signal) {
   log.info(`${signal} received — shutting down`);
 
   // Stop accepting connections, then release Chromium and the connection pool.
+  stopSocialScheduler();
   await new Promise((resolve) => server.close(resolve));
   await closeBrowser();
   const store = await getStore().catch(() => null);

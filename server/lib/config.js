@@ -179,6 +179,39 @@ const config = Object.freeze({
     adminBurstPerMinute: int(env.LIMIT_PORTAL_ADMIN_BURST_PER_MIN, 600),
   },
 
+  /**
+   * Social posting engine (/portal/social). Each platform turns on when its credentials are set
+   * with `fly secrets set`; until then its posts wait as "post by hand" with the text and images
+   * ready to copy. Nothing here is needed for the rest of the site.
+   */
+  social: {
+    /** Emails that must all approve a post before it can be scheduled. Empty = any two different team members. */
+    approvers: list(env.SOCIAL_APPROVERS).map((e) => e.toLowerCase()),
+    /** How often the scheduler looks for due posts. */
+    tickSeconds: int(env.SOCIAL_TICK_SECONDS, 60),
+    /** Turn the scheduler off on a machine (e.g. a second Fly machine) with SOCIAL_SCHEDULER=off. */
+    schedulerEnabled: (env.SOCIAL_SCHEDULER || 'on').toLowerCase() !== 'off',
+    timezone: env.SOCIAL_TIMEZONE || 'America/Los_Angeles',
+    linkedin: {
+      accessToken: env.LINKEDIN_ACCESS_TOKEN || '',
+      /** The Accessrank company page's numeric id (from its admin URL). */
+      orgId: env.LINKEDIN_ORG_ID || '',
+      apiVersion: env.LINKEDIN_API_VERSION || '202611',
+    },
+    meta: {
+      graphVersion: env.META_GRAPH_VERSION || 'v24.0',
+      pageId: env.META_PAGE_ID || '',
+      pageToken: env.META_PAGE_ACCESS_TOKEN || '',
+      igUserId: env.META_IG_USER_ID || '',
+    },
+    x: {
+      apiKey: env.X_API_KEY || '',
+      apiSecret: env.X_API_SECRET || '',
+      accessToken: env.X_ACCESS_TOKEN || '',
+      accessSecret: env.X_ACCESS_SECRET || '',
+    },
+  },
+
   analytics: {
     /** Cookieless analytics only — a cookie banner would be required otherwise. */
     plausibleDomain: env.PLAUSIBLE_DOMAIN || '',

@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderMarkdown } from '../../server/lib/markdown.js';
+import { zonedToUtc, createPost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState } from '../../server/lib/social.js';
+import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
+import { cleanDesign } from '../../server/lib/social-layouts.js';
+import { tick } from '../../server/lib/social-publish.js';
+
+// The in-memory store, shaped like store.js's MemoryStore as far as the social repo is concerned.
+const memStore = () => ({ kind: 'memory' });
+const jp = { email: 'jp@accessrank.ai', name: 'JP Lincoln', role: 'admin', isMaster: true };
+const carlos = { email: 'carlos@accessrank.ai', name: 'Carlos Marruffo', role: 'operator', isMaster: true };
+
+test('markdown escapes markup and keeps only safe links', () => {
+  const { html } = renderMarkdown('## Title <b>x</b>\n\nHi <script>alert(1)</script> [ok](/home) [bad](javascript:alert(1)) **bold**\n\n- one\n- two');
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('<a href="/home">ok</a>'));
+  assert.ok(!html.includes('javascript:'));
+  assert.ok(html.includes('<strong>bold</strong>'));
+  assert.ok(html.includes('<ul><li>one</li><li>two</li></ul>'));
+  assert.ok(html.startsWith('<h2 id="title-b-x-b">'));
+});
+
+test('Pacific wall-clock times convert across daylight saving', () => {
+  assert.equal(zonedToUtc('2027-01-13', '08:00', 'America/Los_Angeles').toISOString(), '2027-01-13T16:00:00.000Z');
+  assert.equal(zonedToUtc('2027-06-02', '08:00', 'America/Los_Angeles').toISOString(), '2027-06-02T15:00:00.000Z');
+});
+
+test('designs are cleaned to known layouts, themes and limits', () => {
+  const d = cleanDesign({ layout: 'nope', theme: 'pink', headline: 'x'.repeat(500), imageId: 'not-a-uuid' });
+  assert.equal(d.layout, 'headline');
+  assert.equal(d.theme, 'navy');
+  assert.equal(d.headline.length, 140);
+  assert.equal(d.imageId, undefined);
+});
+
+test('a post needs two approvals on the exact version, and an edit clears them', async () => {
+  const store = memStore();
+  let post = await createPost(store, jp, { title: 'Test post', date: '2027-01-13', bucket: 'lawsuit', cta: 'check' });
+  post = await saveVariant(store, carlos, post.id, 'linkedin', { body: 'Hello LinkedIn' });
+  post = await saveVariant(store, carlos, post.id, 'x', { body: 'Hello X' });
+  post = await submitForReview(store, carlos, post.id);
+  assert.equal(post.status, 'review');
+
+  post = await approve(store, jp, post.id, post.version);
+  assert.equal(post.status, 'review');
+  await assert.rejects(schedule(store, jp, post.id), /approvals/);
+  post = await approve(store, carlos, post.id, post.version);
+  assert.equal(post.status, 'approved');
+
+  // An edit raises the version and clears both approvals.
+  const before = post.version;
+  post = await saveVariant(store, carlos, post.id, 'x', { body: 'Changed' });
+  assert.equal(post.version, before + 1);
+  assert.equal(post.status, 'review');
+  assert.equal(post.approval.approvedBy.length, 0);
+  await assert.rejects(approve(store, jp, post.id, before), /changed/);
+
+  post = await approve(store, jp, post.id, post.version);
+  post = await approve(store, carlos, post.id, post.version);
+  post = await schedule(store, jp, post.id);
+  assert.equal(post.status, 'scheduled');
+  const li = post.variants.find((v) => v.platform === 'linkedin');
+  assert.equal(li.status, 'queued');
+  assert.equal(li.scheduledAt, '2027-01-13T16:00:00.000Z');
+
+  // Due and not connected: it waits to be posted by hand.
+  assert.equal(await tick(store, new Date('2027-01-13T16:01:00Z')), 2);
+  post = await getPost(store, post.id);
+  assert.equal(post.variants.find((v) => v.platform === 'linkedin').status, 'manual');
+
+  post = await markPosted(store, jp, post.id, 'linkedin', 'https://www.linkedin.com/feed/update/1');
+  post = await markPosted(store, jp, post.id, 'x', '');
+  assert.equal(post.status, 'published');
+  assert.equal((await listPosts(store))[0].status, 'published');
+});
+
+test('unscheduling keeps approvals; text over a platform limit is refused', async () => {
+  const store = memStore();
+  let post = await createPost(store, jp, { title: 'Limits', date: '2027-02-03' });
+  await assert.rejects(saveVariant(store, jp, post.id, 'x', { body: 'x'.repeat(281) }), /280/);
+  post = await saveVariant(store, jp, post.id, 'facebook', { body: 'ok' });
+  post = await approve(store, jp, post.id, post.version);
+  post = await approve(store, carlos, post.id, post.version);
+  post = await schedule(store, jp, post.id);
+  post = await unschedule(store, jp, post.id);
+  assert.equal(post.status, 'approved');
+  assert.ok(approvalState({ version: post.version }, post.approval.approvedBy.map((a) => ({ version: post.version, approver_email: a.email }))).complete);
+});
+
+test('blog articles need a title, a description and enough words before publishing', async () => {
+  const store = memStore();
+  const a = await createBlog(store, jp, { title: 'Is Shopify ADA compliant?' });
+  assert.equal(a.slug, 'is-shopify-ada-compliant');
+  await assert.rejects(setBlogPublished(store, jp, a.id, true), /description/);
+  await updateBlog(store, jp, a.id, { description: 'A short answer.', body: 'word '.repeat(130) });
+  const live = await setBlogPublished(store, jp, a.id, true);
+  assert.equal(live.status, 'published');
+  await assert.rejects(updateBlog(store, jp, a.id, { slug: 'new-address' }), /live/);
+  await assert.rejects(createBlog(store, jp, { title: 'Is Shopify ADA compliant?' }), /address/);
+});

@@ -1,0 +1,681 @@
+{
+ "buckets": [
+  {
+   "id": "lawsuit",
+   "name": "Lawsuit watch",
+   "pillar": "access",
+   "posts": 9,
+   "share": "35%",
+   "job": "Make the risk real: sourced lawsuit numbers, how stores get targeted, what a suit costs, owner stories.",
+   "lead": "Fear"
+  },
+  {
+   "id": "overlay",
+   "name": "Overlay reality check",
+   "pillar": "access",
+   "posts": 5,
+   "share": "19%",
+   "job": "Show why accessibility widgets, plug-ins and toolbars don't fix the code and don't keep stores out of court.",
+   "lead": "Fear"
+  },
+  {
+   "id": "agent",
+   "name": "Found by AI",
+   "pillar": "rank",
+   "posts": 5,
+   "share": "19%",
+   "job": "Agent visibility: what AI shopping assistants read, what stores miss, and why assistants recommend a competitor.",
+   "lead": "Greed"
+  },
+  {
+   "id": "rank",
+   "name": "Rank and speed",
+   "pillar": "rank",
+   "posts": 4,
+   "share": "15%",
+   "job": "More customers: how the same fixes help Google, image search and page speed, and what a slow page costs.",
+   "lead": "Greed"
+  },
+  {
+   "id": "origin",
+   "name": "Our story",
+   "pillar": "story",
+   "posts": 3,
+   "share": "12%",
+   "job": "The origin story, told often: a marketing agency and its developers started Accessrank after a client got sued.",
+   "lead": "Trust"
+  }
+ ],
+ "originShort": "Accessrank was started by a marketing agency and its development team after one of our clients got sued over their website.",
+ "originLong": "We're a marketing agency. For years our job was getting brands found. Then one of our clients was sued over their website, because shoppers using screen readers couldn't buy from it. Our development team learned how these lawsuits work and what it takes to fix a store's code. Along the way we saw that the same fixes make a store easier for Google and AI shopping assistants to read. That's Accessrank: fewer reasons to get sued, more ways to get found.",
+ "strategy": {
+  "summary": "One hero post every Wednesday, adapted for LinkedIn, Facebook, Instagram and X. Every post leads with fear or greed: the risk of a lawsuit, or the customers a store is missing. Lawsuits are the most common post, overlays second. Access and Rank posts run 60/40 to start. We tell the origin story often.",
+  "changes": [
+   "Lawsuit risk is the most common post: 9 of 26 Wednesdays, plus a monthly owner story inside that bucket.",
+   "Overlays, plug-ins and widgets are second: 5 of 26, up from 4.",
+   "Access and Rank run 60/40: 14 Access posts (lawsuits and overlays) to 9 Rank posts (AI visibility, SEO and speed). The other 3 are the origin story.",
+   "Found by AI becomes a permanent bucket about agent visibility: what stores miss, how accessibility helps assistants read a store, and the product data that decides who gets recommended.",
+   "New Rank and speed bucket: Google, image search and page speed, framed as more customers.",
+   "Fix of the week is retired as a bucket. Practical fixes now appear inside lawsuit and Rank posts, framed by what they cost or earn, not how the code works.",
+   "Less technical: lead with the business consequence (sued, or invisible to shoppers), then one thing to check. Code details go in replies.",
+   "The origin story opens the plan (Jan 6), returns in April and June, sits in every bio and pinned post, and closes every 'Inside Accessrank' moment.",
+   "Carlos's characters (Maya and Eli), illustration style, owner-story permissions, three LinkedIn voices and approval workflow all stay."
+  ],
+  "rules": [
+   "Lead with fear or greed in the first line: the lawsuit risk, or the customers and visibility a store is losing.",
+   "One action per post: run the free check, apply for the beta, or follow.",
+   "Every number carries its source on the graphic or in the first comment.",
+   "Fear has to be true: real counts, real cases, real costs. Never imply a store will be sued or that we can prevent it.",
+   "Greed has to be true too: we raise scores and make stores easier to read. Never promise rankings, traffic, AI recommendations or compliance.",
+   "No plaintiffs or law firms named. Overlay vendors stay unnamed in posts (the FTC order can be cited).",
+   "Owner stories only with permission on file; share their video the platform's way, never re-upload it.",
+   "Carlos and JP both approve the exact version before anything goes out."
+  ]
+ },
+ "formats": [
+  {
+   "platform": "LinkedIn (Accessrank page)",
+   "asset": "1200 × 1200 image, or 1080 × 1350 PDF carousel of 3–5 slides",
+   "copy": "120–200 words. Hook in the first two lines (before 'see more'). Source in the post or first comment.",
+   "when": "Wednesday 8 a.m. PT"
+  },
+  {
+   "platform": "LinkedIn (JP and Carlos)",
+   "asset": "Reshare of the page post",
+   "copy": "Two or three sentences in their own voice. JP: the owner's and marketer's view. Carlos: the hands-on test.",
+   "when": "Wednesday, within two hours"
+  },
+  {
+   "platform": "Facebook page",
+   "asset": "1200 × 1200 image (same as LinkedIn)",
+   "copy": "Two short paragraphs: the hook and the action.",
+   "when": "Wednesday 8 a.m. PT"
+  },
+  {
+   "platform": "Instagram feed",
+   "asset": "Carousel of 3–5 slides at 1080 × 1350",
+   "copy": "50–100 words. 'Link in bio' for the action. Alt text on every slide.",
+   "when": "Wednesday noon PT"
+  },
+  {
+   "platform": "Instagram Story",
+   "asset": "1080 × 1920, one frame",
+   "copy": "One line plus a link sticker.",
+   "when": "Wednesday noon PT"
+  },
+  {
+   "platform": "X",
+   "asset": "1600 × 900 image (optional)",
+   "copy": "Under 280 characters with the link.",
+   "when": "Wednesday, once access is set up"
+  }
+ ],
+ "ctas": {
+  "check": "Run the free check",
+  "beta": "Apply for the beta",
+  "follow": "Follow"
+ },
+ "calendar": [
+  {
+   "date": "2027-01-06",
+   "bucket": "origin",
+   "title": "Our client got sued. So we built Accessrank.",
+   "angle": "The origin story: a marketing agency, a client lawsuit, and the fixes that also help stores get found.",
+   "cta": "follow",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-01-13",
+   "bucket": "lawsuit",
+   "title": "14 online stores sued every business day",
+   "angle": "5,114 lawsuits in 2025, 70% against online stores. Many start with a scan that finds obvious barriers.",
+   "cta": "check",
+   "ownerStory": "Orlando florist / WFTV (optional, with permission)"
+  },
+  {
+   "date": "2027-01-20",
+   "bucket": "overlay",
+   "title": "Your widget won't keep you out of court",
+   "angle": "Stores running widgets still get sued; the FTC ordered one vendor to pay $1 million over its claims.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-01-27",
+   "bucket": "agent",
+   "title": "Ask ChatGPT for your product. Are you in the answer?",
+   "angle": "Shoppers ask assistants what to buy. Readable pages and complete product data decide who gets named.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-02-03",
+   "bucket": "lawsuit",
+   "title": "How a lawsuit finds your store",
+   "angle": "Plaintiff firms can scan thousands of stores for the same obvious barriers. Don't be the easy one.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-02-10",
+   "bucket": "rank",
+   "title": "The fixes that lower lawsuit risk also help Google",
+   "angle": "Image descriptions, headings and labels help shoppers with disabilities and search engines alike.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-02-17",
+   "bucket": "lawsuit",
+   "title": "Owner story: when a small shop gets sued",
+   "angle": "A real owner's experience, with permission. Alternative: a small shop's keyboard checkout test.",
+   "cta": "check",
+   "ownerStory": "Candycopia / Wednesday Journal"
+  },
+  {
+   "date": "2027-02-24",
+   "bucket": "overlay",
+   "title": "Widget installed. Still sued.",
+   "angle": "UsableNet's tracker: about 1 in 4 recent suits targeted sites already running a widget.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-03-03",
+   "bucket": "agent",
+   "title": "In stock on your site. Sold out to AI.",
+   "angle": "When the feed and the page disagree, assistants skip you. Check stock, price and size data.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-03-10",
+   "bucket": "lawsuit",
+   "title": "Sued twice: why repeat lawsuits happen",
+   "angle": "1,427 of 2025's suits hit companies already sued once (UsableNet). Fixing one letter's list isn't enough.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-03-17",
+   "bucket": "rank",
+   "title": "Slow pages cost you shoppers and rankings",
+   "angle": "Speed is part of how Google ranks pages and how many shoppers stay. See where your store stands.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-03-24",
+   "bucket": "lawsuit",
+   "title": "Owner story: the relaunch that reopened the risk",
+   "angle": "A real owner's experience, with permission. Alternative: testing a phone purchase after a relaunch.",
+   "cta": "check",
+   "ownerStory": "Sara Campbell / Boston 25"
+  },
+  {
+   "date": "2027-03-31",
+   "bucket": "overlay",
+   "title": "What does the widget actually fix?",
+   "angle": "Bigger text isn't a working size picker. Ask the vendor to show a full purchase by keyboard.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-04-07",
+   "bucket": "origin",
+   "title": "Why a marketing agency started an accessibility company",
+   "angle": "The origin story again, from the marketer's side: we spent years getting clients found, then a lawsuit found one first.",
+   "cta": "follow",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-04-14",
+   "bucket": "lawsuit",
+   "title": "A new theme can reopen your lawsuit risk",
+   "angle": "Redesigns and new apps quietly undo fixes. Re-test after every change.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-04-21",
+   "bucket": "agent",
+   "title": "Why AI recommends your competitor instead of you",
+   "angle": "Titles, ratings, brand facts and feeds decide who gets named. Most stores leave gaps.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-04-28",
+   "bucket": "lawsuit",
+   "title": "Owner story: sued twice",
+   "angle": "A real owner's experience, with permission. Alternative: UsableNet's data on repeat defendants.",
+   "cta": "check",
+   "ownerStory": "Mānoa Chocolate / owner video"
+  },
+  {
+   "date": "2027-05-05",
+   "bucket": "overlay",
+   "title": "Five questions to ask your widget vendor",
+   "angle": "Does it change my code? Can you show a keyboard purchase? What happens after my next theme update?",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-05-12",
+   "bucket": "rank",
+   "title": "Image descriptions: fewer lawsuits, more Google Images traffic",
+   "angle": "The most-cited barrier in demand letters is also a search opportunity.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-05-19",
+   "bucket": "lawsuit",
+   "title": "What a website lawsuit costs a small store",
+   "angle": "Legal fees and settlements add up fast for a five-person business. Owner story slot.",
+   "cta": "check",
+   "ownerStory": "Annie Grossman / UnHerd"
+  },
+  {
+   "date": "2027-05-26",
+   "bucket": "agent",
+   "title": "One shirt, two prices. Which one does AI believe?",
+   "angle": "Sale prices that differ between page and feed cost you the recommendation.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-06-02",
+   "bucket": "lawsuit",
+   "title": "Owner story: what they wish they'd checked",
+   "angle": "A real owner's experience, with permission. Alternative: three checks before your next store update.",
+   "cta": "check",
+   "ownerStory": "Nayan Padrai / WFTV"
+  },
+  {
+   "date": "2027-06-09",
+   "bucket": "rank",
+   "title": "Faster, clearer, found: what our free check measures",
+   "angle": "Walk through the Access and Rank scores an owner gets in under a minute.",
+   "cta": "check",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-06-16",
+   "bucket": "overlay",
+   "title": "The toolbar is open. Can your shopper close it?",
+   "angle": "Widgets can add new barriers of their own. Test before you trust.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-06-23",
+   "bucket": "agent",
+   "title": "Would an assistant find a linen shirt under $80?",
+   "angle": "Run the test on your own catalog: fabric, price, size and stock in the data.",
+   "cta": "beta",
+   "ownerStory": null
+  },
+  {
+   "date": "2027-06-30",
+   "bucket": "origin",
+   "title": "Six months of fixing stores: what we've learned",
+   "angle": "Back to the origin story, with what the beta stores taught us (results only with written consent).",
+   "cta": "beta",
+   "ownerStory": null
+  }
+ ],
+ "january": [
+  {
+   "date": "2027-01-06",
+   "bucket": "origin",
+   "cta": "follow",
+   "title": "Our client got sued. So we built Accessrank.",
+   "note": "Confirm the origin details with JP before publishing. Don't name the client.",
+   "sources": [],
+   "variants": {
+    "linkedin": "One of our clients got sued over their website.\n\nNot over a bad product or a broken promise. Over a store that shoppers using screen readers couldn't buy from.\n\nWe're a marketing agency. For years, our job was getting brands like theirs found. Then a demand letter found them first.\n\nSo our development team learned how these lawsuits work and what it takes to fix a store's code. Along the way we noticed something: the fixes that make a store usable for people with disabilities also make it easier for Google and AI shopping assistants to read.\n\nThat's Accessrank. We fix the barriers that put online stores at risk of a lawsuit, and we help their products get found.\n\nFollow Accessrank. Every week: one lawsuit risk, or one way to win more customers.",
+    "facebook": "One of our clients got sued over their website. We're a marketing agency, so we did what we know: we learned how these lawsuits work and fixed the store.\n\nNow we do it for other online stores, and help their products get found in Google and AI search. Follow Accessrank for a weekly look at both.",
+    "instagram": "Our client got sued over their website. So our agency's developers learned how these lawsuits work and fixed the store. Turns out the same fixes help Google and AI assistants read it too. That's Accessrank: fewer reasons to get sued, more ways to get found. Follow for one lawsuit risk or one growth idea every week.",
+    "story": "Our client got sued over their website. So we built Accessrank. / Follow for a weekly store check.",
+    "x": "One of our clients got sued over their website. So our agency's developers learned how to fix stores like theirs. Now that's Accessrank: fewer reasons to get sued, more ways to get found. Follow for one store check a week."
+   },
+   "slides": [
+    {
+     "layout": "headline",
+     "theme": "navy",
+     "kicker": "OUR STORY",
+     "headline": "Our client got sued over their website.",
+     "body": "So we built Accessrank."
+    },
+    {
+     "layout": "headline",
+     "theme": "light",
+     "kicker": "WHO WE ARE",
+     "headline": "A marketing agency and its developers.",
+     "body": "Our job was getting brands found. A demand letter found one first."
+    },
+    {
+     "layout": "headline",
+     "theme": "blue",
+     "kicker": "WHAT WE LEARNED",
+     "headline": "The fixes that lower lawsuit risk help Google and AI read a store too.",
+     "body": ""
+    },
+    {
+     "layout": "headline",
+     "theme": "navy",
+     "kicker": "ACCESSRANK",
+     "headline": "Fewer reasons to get sued. More ways to get found.",
+     "body": "Follow for a weekly store check."
+    }
+   ],
+   "alt": "Accessrank: our client got sued over their website, so we built Accessrank."
+  },
+  {
+   "date": "2027-01-13",
+   "bucket": "lawsuit",
+   "cta": "check",
+   "title": "14 online stores sued every business day",
+   "note": "14 a day = 70% of 5,114 (3,580) over about 250 business days. Owner story option: Orlando florist (WFTV), only with permission.",
+   "sources": [
+    "UsableNet, 2025 Year-End Digital Accessibility Lawsuit Report"
+   ],
+   "variants": {
+    "linkedin": "5,114 website accessibility lawsuits were filed in the US in 2025. 70% targeted online stores.\n\nThat's roughly 14 online stores sued every business day.\n\nMost of these suits don't start with an unhappy customer. Many start with an automated scan that finds obvious barriers: product photos with no description, buttons a keyboard can't reach, checkout fields with no labels.\n\nIf a free scanner can find them, so can a plaintiff's firm.\n\nFixing them in your store's code makes your store a much less obvious target. It doesn't guarantee you won't be sued; nothing can.\n\nSee what a scan sees on your store. Run the free check at accessrank.ai\n\nSource: UsableNet, 2025 Year-End Digital Accessibility Lawsuit Report",
+    "facebook": "Roughly 14 online stores were sued over their websites every business day in 2025 (UsableNet).\n\nMany of those suits start with a scan for obvious barriers. See what a scan sees on your store: run the free check at accessrank.ai",
+    "instagram": "5,114 website accessibility lawsuits in 2025. 70% against online stores. That's roughly 14 stores every business day. Many start with a scan for obvious barriers like product photos with no description. See what a scan sees on your store. Free check, link in bio. Source: UsableNet 2025 year-end report.",
+    "story": "14 online stores sued every business day. / Link sticker: Free accessibility check",
+    "x": "5,114 website accessibility lawsuits in 2025. 70% hit online stores: roughly 14 a business day (UsableNet). Many start with a scan for obvious barriers. See what a scan sees on your store: accessrank.ai"
+   },
+   "slides": [
+    {
+     "layout": "stat",
+     "theme": "light",
+     "kicker": "LAWSUIT WATCH",
+     "stat": "5,114",
+     "statLabel": "website accessibility lawsuits filed in 2025",
+     "band": "70%",
+     "bandLabel": "targeted online stores",
+     "source": "Source: UsableNet, 2025 Year-End Digital Accessibility Lawsuit Report"
+    },
+    {
+     "layout": "headline",
+     "theme": "navy",
+     "kicker": "LAWSUIT WATCH",
+     "headline": "Roughly 14 online stores sued every business day.",
+     "body": ""
+    },
+    {
+     "layout": "headline",
+     "theme": "light",
+     "kicker": "HOW IT STARTS",
+     "headline": "An automated scan finds obvious barriers.",
+     "body": "Photos with no description. Buttons a keyboard can't reach. Checkout fields with no labels."
+    },
+    {
+     "layout": "headline",
+     "theme": "blue",
+     "kicker": "YOUR MOVE",
+     "headline": "See what a scan sees on your store.",
+     "body": "Free check. Link in bio."
+    }
+   ],
+   "alt": "5,114 website accessibility lawsuits filed in 2025; 70% targeted online stores. Source: UsableNet."
+  },
+  {
+   "date": "2027-01-20",
+   "bucket": "overlay",
+   "cta": "beta",
+   "title": "Your widget won't keep you out of court",
+   "note": "Keep the vendor unnamed. 91 of 360 is UsableNet's September 2026 monthly tracker; check the latest month before publishing.",
+   "sources": [
+    "UsableNet monthly lawsuit tracker, September 2026",
+    "FTC final order, April 22, 2025"
+   ],
+   "variants": {
+    "linkedin": "Did you add an accessibility widget to your store to avoid a lawsuit?\n\nIn September 2026, 91 of the 360 website accessibility lawsuits UsableNet tracked were filed against sites already running a third-party accessibility widget.\n\nA widget adds a toolbar on top of your store. It can make text bigger. It doesn't change the code underneath, and the code is what scans and plaintiff firms test.\n\nIn April 2025 the FTC finalized an order requiring one widget vendor to pay $1 million over claims that its tool could make any website compliant.\n\nWe fix the code itself and keep a dated record of every fix. Apply for the free Accessrank beta: accessrank.ai/beta",
+    "facebook": "About 1 in 4 recent website accessibility lawsuits hit stores that already had an accessibility widget (UsableNet, Sept 2026).\n\nA widget sits on top of your store; the code underneath stays the same. We fix the code. Apply for the free beta: accessrank.ai/beta",
+    "instagram": "Your accessibility widget won't keep you out of court. About 1 in 4 recent lawsuits UsableNet tracked hit sites that already had one. A widget sits on top of your store. The code underneath, which scans and lawyers test, stays the same. We fix the code. Apply for the free beta, link in bio.",
+    "story": "Widget installed. Still sued. / Link sticker: Apply for the free beta",
+    "x": "About 1 in 4 recent website accessibility lawsuits hit sites already running an accessibility widget (UsableNet, Sept 2026). Widgets sit on top; the code stays the same. We fix the code. Free beta: accessrank.ai/beta"
+   },
+   "slides": [
+    {
+     "layout": "headline",
+     "theme": "navy",
+     "kicker": "OVERLAY REALITY CHECK",
+     "headline": "Your widget won't keep you out of court.",
+     "body": ""
+    },
+    {
+     "layout": "stat",
+     "theme": "light",
+     "kicker": "OVERLAY REALITY CHECK",
+     "stat": "1 in 4",
+     "statLabel": "recent website accessibility lawsuits hit sites already running a widget",
+     "band": "91 of 360",
+     "bandLabel": "suits tracked in September 2026",
+     "source": "Source: UsableNet monthly lawsuit tracker, September 2026"
+    },
+    {
+     "layout": "compare",
+     "theme": "light",
+     "kicker": "WHAT CHANGES",
+     "headline": "Toolbar on top. Same code underneath.",
+     "badLabel": "A widget",
+     "bad": "Bigger text, higher contrast",
+     "goodLabel": "A lawsuit tests",
+     "good": "Your store's code"
+    },
+    {
+     "layout": "headline",
+     "theme": "blue",
+     "kicker": "ACCESSRANK",
+     "headline": "We fix the code, and keep a dated record of every fix.",
+     "body": "Apply for the free beta. Link in bio."
+    }
+   ],
+   "alt": "Your widget won't keep you out of court: about 1 in 4 recent lawsuits hit sites already running one."
+  },
+  {
+   "date": "2027-01-27",
+   "bucket": "agent",
+   "cta": "check",
+   "title": "Ask ChatGPT for your product. Are you in the answer?",
+   "note": "No promise that fixes lead to recommendations. 'Can help' and 'decides' language only.",
+   "sources": [],
+   "variants": {
+    "linkedin": "Try this. Ask ChatGPT, Gemini or Perplexity: \"What's the best [your product] under [your price]?\"\n\nIs your store in the answer? Or your competitor's?\n\nMore shoppers are asking AI assistants what to buy. The assistant names a few brands. For that shopper, the rest don't exist.\n\nAssistants read your store much like a screen reader does: product names, labels, headings and image descriptions. Then they check your product data: titles, prices, stock, ratings and feeds.\n\nAccessibility fixes make your store readable. Complete, accurate product data decides who gets recommended. Most stores have gaps in both.\n\nRun the free check to see how readable your store is: accessrank.ai",
+    "facebook": "Ask an AI assistant for the best product in your category. Is your store in the answer?\n\nAssistants read your pages and your product data. Gaps in either can leave you out. Run the free check: accessrank.ai",
+    "instagram": "Ask ChatGPT for the best product in your category. Are you in the answer? Assistants read your store much like a screen reader does, then check your product data. Gaps in either can leave you out of the recommendation. See how readable your store is. Free check, link in bio.",
+    "story": "Ask ChatGPT for your product. Are you in the answer? / Link sticker: Free check",
+    "x": "Ask ChatGPT for the best [your product] under [your price]. Are you in the answer? Assistants read your pages and your product data; gaps in either leave you out. Free check: accessrank.ai"
+   },
+   "slides": [
+    {
+     "layout": "headline",
+     "theme": "blue",
+     "kicker": "FOUND BY AI",
+     "headline": "Ask ChatGPT for your product. Are you in the answer?",
+     "body": ""
+    },
+    {
+     "layout": "compare",
+     "theme": "light",
+     "kicker": "WHAT ASSISTANTS READ",
+     "headline": "Two things decide who gets named.",
+     "badLabel": "Readable pages",
+     "bad": "Names, labels, headings, image descriptions",
+     "goodLabel": "Product data",
+     "good": "Titles, prices, stock, ratings, feeds"
+    },
+    {
+     "layout": "headline",
+     "theme": "navy",
+     "kicker": "FOUND BY AI",
+     "headline": "Most stores have gaps in both.",
+     "body": ""
+    },
+    {
+     "layout": "headline",
+     "theme": "blue",
+     "kicker": "YOUR MOVE",
+     "headline": "See how readable your store is.",
+     "body": "Free check. Link in bio."
+    }
+   ],
+   "alt": "Ask ChatGPT for your product. Are you in the answer?"
+  }
+ ],
+ "voices": {
+  "2027-01-06": {
+   "jp": "We spent years getting this client found. A demand letter found them first. I don't want that to happen to another store owner.",
+   "carlos": "The first thing I learned: most of what a scan flags is fixable in the theme code. The fixes also make the page easier for search engines to read."
+  },
+  "2027-01-13": {
+   "jp": "Fourteen stores a business day. If you run an online store, that number should get your attention.",
+   "carlos": "I start where scans start: product images, the size selector and the checkout fields. If I can't finish a purchase by keyboard, neither can a shopper."
+  },
+  "2027-01-20": {
+   "jp": "My question for any widget vendor: can you show me a full purchase, start to finish, using only the keyboard?",
+   "carlos": "After a theme update, I repeat the same purchase. It's the fastest way to see whether a toolbar changed anything underneath."
+  },
+  "2027-01-27": {
+   "jp": "We used to fight for page one of Google. Now the fight is to be one of the three products an assistant names.",
+   "carlos": "When I test a product page, I check what the feed says about size, color and stock. If it disagrees with the page, that's a gap."
+  }
+ },
+ "ownerStories": [
+  {
+   "slot": "Jan 13",
+   "lead": "Orlando florist / WFTV",
+   "alternative": "The 2025 case count and industry split"
+  },
+  {
+   "slot": "Feb 17",
+   "lead": "Candycopia / Wednesday Journal",
+   "alternative": "A small shop's keyboard checkout test"
+  },
+  {
+   "slot": "Mar 24",
+   "lead": "Sara Campbell / Boston 25",
+   "alternative": "Testing a phone purchase after a relaunch"
+  },
+  {
+   "slot": "Apr 28",
+   "lead": "Mānoa Chocolate / owner video",
+   "alternative": "UsableNet's data on repeat defendants"
+  },
+  {
+   "slot": "May 19",
+   "lead": "Annie Grossman / UnHerd",
+   "alternative": "What a lawsuit costs a small store"
+  },
+  {
+   "slot": "Jun 2",
+   "lead": "Nayan Padrai / WFTV",
+   "alternative": "Three checks before your next store update"
+  }
+ ],
+ "blogStrategy": [
+  "Posts live at accessrank.ai/blog, written and edited in the operator portal's Blog tab and published straight to the site.",
+  "One or two posts a week, each answering one question a store owner actually asks. AI can draft; Carlos fact-checks and JP approves.",
+  "Same 60/40 Access/Rank mix and the same fear-or-greed lead as the socials. Each week's social post links to its matching article.",
+  "Every post: a plain-language answer in the first paragraph, sources linked, a named author (JP or Carlos), one action, and a link to the matching guide.",
+  "The five guides stay the cornerstone pages. Posts answer narrower questions and link up to them.",
+  "Original data beats volume: anonymized free-check findings and owner stories are what AI tools cite."
+ ],
+ "blogTopics": [
+  {
+   "title": "How many online stores get sued over website accessibility?",
+   "bucket": "Lawsuit",
+   "links": "/guide/ada-website-compliance",
+   "why": "Sourced 2025 numbers; the post AI tools will quote."
+  },
+  {
+   "title": "Got an ADA demand letter? What to do in the first 48 hours",
+   "bucket": "Lawsuit",
+   "links": "/home#lawsuit-response",
+   "why": "High-intent search from owners who need help now."
+  },
+  {
+   "title": "Do accessibility widgets stop lawsuits?",
+   "bucket": "Overlay",
+   "links": "/overlays",
+   "why": "Pairs with Jan 20; the FTC order and lawsuit data."
+  },
+  {
+   "title": "Is Shopify ADA compliant out of the box?",
+   "bucket": "Lawsuit",
+   "links": "/guide/shopify-ada-compliance",
+   "why": "One of the most-asked questions in the category."
+  },
+  {
+   "title": "Why AI assistants recommend your competitor instead of you",
+   "bucket": "Found by AI",
+   "links": "/guide/ai-shopping-assistants",
+   "why": "Agent visibility; links accessibility to sales."
+  },
+  {
+   "title": "Accessibility fixes that also help your Google rankings",
+   "bucket": "Rank",
+   "links": "/methodology",
+   "why": "The overlap, worded carefully."
+  },
+  {
+   "title": "How slow pages cost you shoppers and rankings",
+   "bucket": "Rank",
+   "links": "/home",
+   "why": "Site speed, framed as lost customers."
+  },
+  {
+   "title": "What does a website accessibility lawsuit cost a small store?",
+   "bucket": "Lawsuit",
+   "links": "/home#lawsuit-response",
+   "why": "Fees and settlements from public reporting."
+  },
+  {
+   "title": "Sued twice: why stores get repeat accessibility lawsuits",
+   "bucket": "Lawsuit",
+   "links": "/guide/ada-compliance-checklist",
+   "why": "Why one fix list isn't enough."
+  },
+  {
+   "title": "Your product feed is telling AI shoppers the wrong thing",
+   "bucket": "Found by AI",
+   "links": "/guide/ai-shopping-assistants",
+   "why": "Stock, price and variant mismatches."
+  },
+  {
+   "title": "What we found scanning [N] online stores",
+   "bucket": "Lawsuit + Rank",
+   "links": "/home",
+   "why": "Original data from the free check. The most citable post."
+  },
+  {
+   "title": "Why a marketing agency started an accessibility company",
+   "bucket": "Our story",
+   "links": "/about",
+   "why": "The origin story, long form."
+  }
+ ],
+ "blogDrafts": [
+  {
+   "slug": "how-many-online-stores-get-sued",
+   "title": "How many online stores get sued over website accessibility?",
+   "description": "5,114 website accessibility lawsuits were filed in the US in 2025, and 70% targeted online stores. What the numbers mean for your store, and what to check first.",
+   "author": "jp",
+   "related": "/guide/ada-website-compliance",
+   "body": "**Short answer:** UsableNet counted 5,114 digital accessibility lawsuits in US courts in 2025, up from 4,187 in 2024. About 70% of them targeted ecommerce. That's roughly 14 online stores sued every business day.\n\n## The numbers\n\n- **5,114** website and app accessibility lawsuits filed in 2025 ([UsableNet, 2025 year-end report](https://info.usablenet.com/2025-year-end-digital-accessibility-lawsuit-report-plain-text)).\n- **70%** were against ecommerce businesses.\n- **4,187** were filed in 2024, so the count rose by more than 900 in a year.\n\nThese counts cover federal courts plus state courts in New York and California. They don't include demand letters that settle before anyone files, which means the real number of stores contacted is higher.\n\n## Why online stores are the main target\n\nAn online store is open to the public, it sells to people across the country, and it can be tested from anywhere. Many of these cases start the same way: an automated scan finds obvious barriers, such as:\n\n- product photos with no description, so a shopper using a screen reader can't tell what's for sale\n- buttons and size pickers a keyboard can't reach\n- checkout fields with no labels\n\nIf a free scanner can find those problems on your store, so can a plaintiff's firm.\n\n## Does a small store need to worry?\n\nYes. Small stores are sued too, and a settlement plus legal fees can cost a five-person business thousands of dollars. Size doesn't make a store safe. Obvious barriers make it an easy target.\n\n## What lowers the risk\n\nNothing guarantees a store won't be sued. What helps is not being the easy one on the list:\n\n1. **Fix the code, not just the surface.** Accessibility widgets add a toolbar on top of the store; stores running them are still sued. See [why widgets don't stop lawsuits](/overlays).\n2. **Start with what scans find.** Image descriptions, keyboard access to the size picker and cart, and labeled checkout fields.\n3. **Re-test after every change.** New themes, apps and products can quietly undo fixes.\n4. **Keep a dated record** of what you fixed and when, so you can show the work if a letter arrives.\n\n## See what a scan sees on your store\n\nOur [free accessibility check](/home) loads your store in a real browser and tests it against the WCAG 2.2 Level A and AA checks demand letters cite. It takes under a minute.\n\n*This article is general information, not legal advice.*"
+  },
+  {
+   "slug": "ada-demand-letter-first-48-hours",
+   "title": "Got an ADA demand letter? What to do in the first 48 hours",
+   "description": "A website accessibility demand letter has a deadline. What to do first, what not to do, and how to show you're fixing the problems it cites.",
+   "author": "jp",
+   "related": "/home#lawsuit-response",
+   "body": "**Short answer:** Don't ignore it and don't panic. Send it to a lawyer, save a copy of your site as it is today, and start testing the barriers the letter names.\n\nA demand letter usually claims that a person with a disability couldn't use your website, lists the problems they found, and asks for a settlement by a deadline. Here's what to do first.\n\n## In the first 24 hours\n\n1. **Send it to a lawyer.** Ideally one who handles ADA website claims. Deadlines in these letters are short, and only a lawyer can advise you on your response. Accessrank isn't a law firm.\n2. **Don't reply to the sender yourself.** Let your lawyer handle all contact.\n3. **Record where your site stands today.** Take dated screenshots of the pages the letter names and save your theme files. This is your starting point.\n4. **Tell your web team or developer.** Changes to the site from here on should be tracked.\n\n## In the next 24 hours\n\n5. **Check the barriers the letter cites.** Can you add a product to the cart and reach checkout using only the keyboard? Do product images have descriptions? Do checkout fields have labels?\n6. **Run an automated scan.** It won't find everything, but it shows the obvious problems a plaintiff's firm sees first. Our [free check](/home) takes under a minute.\n7. **Don't rely on a widget.** Adding an accessibility toolbar now doesn't change the code the letter is about. See [why widgets don't stop lawsuits](/overlays).\n\n## What helps your response\n\nYour lawyer will want evidence that problems are being fixed in the site's code, with dates. That usually means:\n\n- a baseline audit showing where the site stood\n- a log of each fix and the re-test that confirms it\n- a published accessibility statement with a way for shoppers to reach you\n- human testing of the main shopping path with a keyboard and a screen reader\n\nThat's what our [Accessibility Evidence File](/samples/accessibility-evidence-file) contains. If you've already been served, [we can start right away](/home#lawsuit-response).\n\n*This article is general information, not legal advice. Talk to a lawyer about your situation.*"
+  }
+ ]
+}
