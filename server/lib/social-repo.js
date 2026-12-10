@@ -113,6 +113,11 @@ function pgRepo(store) {
       await q('DELETE FROM social_approvals WHERE post_id = $1 AND version = $2 AND approver_email = $3', [postId, version, email]);
     },
 
+    async getSetting(key) { return (await q('SELECT value FROM social_settings WHERE key = $1', [key])).rows[0]?.value ?? null; },
+    async setSetting(key, value, by = '') {
+      await q(`INSERT INTO social_settings (key, value, updated_by) VALUES ($1, $2::jsonb, $3)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [key, JSON.stringify(value), by]);
+    },
     async addLog(row) { await q('INSERT INTO social_log (post_id, actor, action, detail) VALUES ($1, $2, $3, $4)', [row.post_id ?? null, row.actor ?? '', row.action, row.detail ?? '']); },
     async listLog(postId, limit = 50) { return (await q('SELECT * FROM social_log WHERE post_id = $1 ORDER BY at DESC, id DESC LIMIT $2', [postId, limit])).rows; },
 
@@ -134,7 +139,7 @@ function pgRepo(store) {
 function memRepo(store) {
   const db = store.social ??= {
     posts: new Map(), variants: new Map(), assets: new Map(), renders: new Map(),
-    approvals: [], log: [], blog: new Map(), logId: 0,
+    approvals: [], log: [], blog: new Map(), logId: 0, settings: new Map(),
   };
   const uuid = () => crypto.randomUUID();
   const now = () => new Date();
@@ -221,6 +226,8 @@ function memRepo(store) {
       db.approvals = db.approvals.filter((a) => !(a.post_id === postId && a.version === version && a.approver_email === email));
     },
 
+    async getSetting(key) { return db.settings.has(key) ? JSON.parse(JSON.stringify(db.settings.get(key))) : null; },
+    async setSetting(key, value) { db.settings.set(key, JSON.parse(JSON.stringify(value))); },
     async addLog(row) { db.log.push({ id: ++db.logId, at: now(), post_id: row.post_id ?? null, actor: row.actor ?? '', action: row.action, detail: row.detail ?? '' }); },
     async listLog(postId, limit = 50) { return db.log.filter((l) => l.post_id === postId).sort((a, b) => b.id - a.id).slice(0, limit).map(copy); },
 

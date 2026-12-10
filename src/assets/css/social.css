@@ -102,3 +102,5 @@
 .field.field--check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; }
 .field.field--check label { margin: 0; }
 .social-blog-row .link-button { justify-self: start; text-align: left; }
+
+.social-sources-actions { margin-top: 8px; flex-wrap: wrap; justify-content: flex-start; }

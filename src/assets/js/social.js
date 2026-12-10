@@ -102,6 +102,11 @@
   var LONG_FIELDS = { body: 1, statLabel: 1, quote: 1, facts: 1, bad: 1, good: 1, headline: 1, source: 1, bandLabel: 1 };
 
   var cfg = null;
+  /** "Sources:" plus one line per source, the way a first comment reads. */
+  function sourcesComment(lines) {
+    lines = (lines || []).filter(Boolean);
+    return lines.length ? 'Sources:\n' + lines.map(function (l) { return '• ' + l; }).join('\n') : '';
+  }
   function loadConfig() { return cfg ? Promise.resolve(cfg) : api('GET', '/api/portal/social/config').then(function (d) { cfg = d; return d; }); }
   function bucketEntries() { return Object.keys(cfg.builder.buckets).map(function (k) { return [k, cfg.builder.buckets[k].label]; }); }
   function fillBuckets(root, current) { Array.prototype.forEach.call(root.querySelectorAll('[data-bucket-select]'), function (s) { fillSelect(s, bucketEntries(), current); }); }
@@ -530,6 +535,17 @@
           navigator.clipboard.writeText(text).then(function () { setStatus(status, p.label + ' text copied.', 'success'); }, function () { setStatus(status, 'Your browser blocked copying. Select the text and copy it.', 'error'); });
         });
         var actions = [save, copy];
+        if (key !== 'instagram_story') {
+          var fill = h('button', { class: 'btn-small', type: 'button', text: 'Fill first comment from sources' });
+          fill.addEventListener('click', function () {
+            var lines = (state.post.sources && state.post.sources.length) ? state.post.sources : (cfg.savedSources || []);
+            if (!lines.length) { setStatus(status, 'Add sources to the post’s details first.', 'error'); return; }
+            comment.value = sourcesComment(lines);
+            setStatus(status, p.label + ': first comment filled from the sources. Save to keep it.', 'success');
+            comment.focus();
+          });
+          actions.splice(2, 0, fill);
+        }
         if (p.auto && approved && ['draft', 'queued', 'failed', 'manual'].indexOf(v.status) >= 0 && v.body) {
           var now = h('button', { class: 'btn-small', type: 'button', text: conn.connected ? 'Post now' : 'Post now (not connected)' , disabled: !conn.connected });
           var armed = false;
@@ -617,6 +633,24 @@
         setStatus(status, e.message, 'error');
       });
     }
+
+    root.querySelector('[data-sources-add]').addEventListener('click', function () {
+      var have = details.sources.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+      var saved = cfg.savedSources || [];
+      if (!saved.length) { setStatus(status, 'No standard sources are saved yet.', 'error'); return; }
+      var added = saved.filter(function (l) { return have.indexOf(l) < 0; });
+      details.sources.value = have.concat(added).join('\n');
+      setStatus(status, added.length ? 'Added ' + added.length + ' saved source' + (added.length === 1 ? '' : 's') + '. Save details to keep them.' : 'The saved sources are already here.', 'success');
+    });
+    root.querySelector('[data-sources-save]').addEventListener('click', function (e) {
+      var lines = details.sources.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) { setStatus(status, 'Write at least one source first.', 'error'); return; }
+      var done = busy(e.currentTarget, 'Saving…');
+      api('PUT', '/api/portal/social/saved-sources', { sources: lines }).then(function (d) {
+        cfg.savedSources = d.sources;
+        setStatus(status, 'Saved as the standard sources. "Add saved sources" adds them to any post.', 'success');
+      }, fail).catch(function () {}).then(done);
+    });
 
     details.addEventListener('submit', function (e) {
       e.preventDefault();

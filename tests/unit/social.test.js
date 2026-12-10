@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState } from '../../server/lib/social.js';
+import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources } from '../../server/lib/social.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign } from '../../server/lib/social-layouts.js';
 import { tick } from '../../server/lib/social-publish.js';
@@ -146,4 +146,12 @@ test('moving a post to another date keeps its approval and moves its queued time
   // A wording change still clears it.
   post = await updatePost(store, jp, post.id, { title: 'New title' });
   assert.equal(post.approval.complete, false);
+});
+
+test('standard sources are saved for the team, cleaned and capped', async () => {
+  const store = memStore();
+  assert.deepEqual(await getSavedSources(store), []);
+  const saved = await setSavedSources(store, jp, ' Source one: https://example.com \n\n Source two ');
+  assert.deepEqual(saved, ['Source one: https://example.com', 'Source two']);
+  assert.deepEqual(await getSavedSources(store), saved);
 });

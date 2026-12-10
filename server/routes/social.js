@@ -6,7 +6,7 @@ import { PortalError, sessionFor, isStaff, contentDisposition, clearSessionCooki
 import {
   BUILDER, listPosts, getPost, createPost, updatePost, deletePost, saveVariant, saveSlides, previewDesign,
   listMedia, addMedia, updateMedia, deleteMedia, mediaFile, renderFile, submitForReview, approve, withdrawApproval,
-  schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, PLATFORMS,
+  schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, getSavedSources, setSavedSources, PLATFORMS,
 } from '../lib/social.js';
 import { socialRepo } from '../lib/social-repo.js';
 import { connectionStatus, runVariant, testConnection } from '../lib/social-publish.js';
@@ -47,8 +47,11 @@ function errorHandler(err, req, res, _next) {
 export const social = express.Router();
 social.use(staffOnly);
 
+social.get('/saved-sources', wrap(async (req, res) => { res.json({ ok: true, sources: await getSavedSources(await getStore()) }); }));
+social.put('/saved-sources', wrap(async (req, res) => { res.json({ ok: true, sources: await setSavedSources(await getStore(), req.portal, req.body?.sources) }); }));
+
 social.get('/config', wrap(async (req, res) => {
-  res.json({ ok: true, builder: BUILDER, connections: connectionStatus(), approvers: config.social.approvers, me: { email: req.portal.email, name: req.portal.name, canOverride: canOverride(req.portal) } });
+  res.json({ ok: true, builder: BUILDER, connections: connectionStatus(), approvers: config.social.approvers, savedSources: await getSavedSources(await getStore()), me: { email: req.portal.email, name: req.portal.name, canOverride: canOverride(req.portal) } });
 }));
 
 social.get('/posts', wrap(async (req, res) => {

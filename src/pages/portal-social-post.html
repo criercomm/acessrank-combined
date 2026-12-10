@@ -43,7 +43,12 @@
             <div class="field"><label for="sp-cta">One action</label><select id="sp-cta" name="cta" data-cta-select></select></div>
           </div>
           <div class="field"><label for="sp-angle">Angle</label><textarea id="sp-angle" name="angle" rows="2" maxlength="600"></textarea></div>
-          <div class="field"><label for="sp-sources">Sources, one per line</label><textarea id="sp-sources" name="sources" rows="2"></textarea></div>
+          <div class="field"><label for="sp-sources">Sources, one per line <span class="field-hint">(where each stat comes from; they go out as the first comment)</span></label><textarea id="sp-sources" name="sources" rows="3"></textarea>
+            <div class="row-actions social-sources-actions">
+              <button class="btn-small" type="button" data-sources-add>Add saved sources</button>
+              <button class="btn-small" type="button" data-sources-save>Save these as the standard sources</button>
+            </div>
+          </div>
           <div class="field"><label for="sp-alt">Alt text for the main image</label><textarea id="sp-alt" name="altText" rows="2" maxlength="1000"></textarea></div>
           <div class="field"><label for="sp-notes">Team notes <span class="field-hint">(never published; editing them doesn't clear approvals)</span></label><textarea id="sp-notes" name="notes" rows="3" maxlength="4000"></textarea></div>
           <div class="row-actions"><button class="btn-small btn-small--brand" type="submit">Save details</button></div>

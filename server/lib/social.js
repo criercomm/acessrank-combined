@@ -654,3 +654,18 @@ export const BUILDER = {
   platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, limit: v.limit, format: v.format, auto: v.auto, note: v.note ?? '', time: v.time }])),
   statuses: STATUSES,
 };
+
+/* ------------------------------------------------------- saved sources --- */
+
+/** The team's standard source lines, ready to add to any post (see migration 019). */
+export async function getSavedSources(store) {
+  const value = await socialRepo(store).getSetting('saved_sources');
+  return Array.isArray(value) ? value.filter((x) => typeof x === 'string') : [];
+}
+
+export async function setSavedSources(store, session, lines) {
+  const clean = (Array.isArray(lines) ? lines : String(lines ?? '').split('\n'))
+    .map((s) => str(s, 400).trim()).filter(Boolean).slice(0, 12);
+  await socialRepo(store).setSetting('saved_sources', clean, by(session));
+  return clean;
+}
