@@ -516,6 +516,16 @@
       "excludeFromSitemap": true
     },
     {
+      "file": "portal-walk.html",
+      "url": "/portal/walk",
+      "layout": "page",
+      "title": "Walk-through — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
       "file": "portal-social-post.html",
       "url": "/portal/social-post",
       "layout": "page",

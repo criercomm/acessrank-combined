@@ -1,0 +1,142 @@
+<section class="portal-main" data-portal-walk>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Walk-through</h1>
+        <p class="portal-meta">Shops a store with only a keyboard, the way a human tester does: menus, pop-ups, the photo gallery, the cart drawer and the cart page, with the axe rules run in every state it opens. It takes one to two minutes. It adds one item to the cart, removes it again and never goes to checkout. Team use only for now; the free check on the site is unchanged. <a href="#walk-about-heading">How it works and what it can't do</a>.</p>
+      </div>
+    </header>
+
+    <form class="walk-form" data-walk-form novalidate>
+      <div class="social-grid">
+        <div class="field">
+          <label for="walk-url">Store address</label>
+          <input type="url" id="walk-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="walk-url-hint">
+          <p class="field-hint" id="walk-url-hint">The home page. Password-protected stores and stores behind a bot check can't be walked.</p>
+        </div>
+        <div class="field">
+          <label for="walk-product">Product to shop (optional)</label>
+          <input type="text" id="walk-product" name="product" placeholder="/products/some-product" aria-describedby="walk-product-hint">
+          <p class="field-hint" id="walk-product-hint">Leave empty to let it pick an in-stock product. Use this when everything is sold out except a test product.</p>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-small btn-small--brand" type="submit" data-walk-start>Start walk-through</button>
+      </div>
+    </form>
+
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section walk-result" aria-labelledby="walk-result-heading" data-walk-result hidden>
+      <div class="portal-section-head">
+        <h2 id="walk-result-heading" tabindex="-1" data-walk-result-title>Results</h2>
+        <button class="btn-small" type="button" data-walk-download>Download results (JSON)</button>
+      </div>
+      <p class="portal-meta" data-walk-result-meta></p>
+      <p class="walk-counts" data-walk-counts></p>
+
+      <h3 class="walk-subhead">Findings</h3>
+      <p class="portal-empty" data-walk-none hidden>No problems found in the steps it could run.</p>
+      <ol class="walk-findings" data-walk-findings></ol>
+
+      <h3 class="walk-subhead">Steps</h3>
+      <ul class="walk-steps" data-walk-steps></ul>
+
+      <p class="portal-help" data-walk-notes></p>
+    </section>
+
+    <section class="portal-section" aria-labelledby="walk-runs-heading">
+      <div class="portal-section-head">
+        <h2 id="walk-runs-heading">Recent runs <span class="portal-count" data-walk-count></span></h2>
+      </div>
+      <p class="portal-empty" data-walk-empty>No walk-throughs yet. Runs are kept for a day.</p>
+      <ul class="walk-runs" data-walk-runs></ul>
+    </section>
+
+    <section class="portal-section walk-about" aria-labelledby="walk-about-heading">
+      <div class="portal-section-head">
+        <h2 id="walk-about-heading" tabindex="-1">How the walk-through works</h2>
+      </div>
+      <p>The free check on our site loads a page once and runs the axe rules on what it sees. Most of the problems a human tester finds on a Shopify store only show up after someone does something: opens the menu, adds to cart, closes a pop-up. The walk-through does those things with a keyboard, the way a tester does, and checks the page in each state it opens. Read this before sending any of its findings to a client.</p>
+
+      <h3>What it does, step by step</h3>
+      <ol class="walk-about-steps">
+        <li><strong>Opens the home page on a desktop-size screen</strong> in a fresh browser with "reduce motion" turned on. If a cookie banner appears it chooses Decline (or Accept if there's no other choice) and says so in the steps.</li>
+        <li><strong>Tabs through the home page</strong>, up to 150 presses. At each stop it checks that the focused item is visible, isn't completely hidden behind a sticky header or announcement bar, and does something when pressed. It runs the axe rules on the page and checks every button, link and form field for a name that matches its visible text, the right role, a visible outline and email autofill.</li>
+        <li><strong>Watches for pop-ups</strong> that open on their own, such as a newsletter offer. For each one it checks that focus moves into it, that Tab stays inside it, that Escape closes it and that focus goes back where it was.</li>
+        <li><strong>Checks moving content</strong>, such as sliders, marquees and videos, for anything that keeps moving with "reduce motion" on and has no visible pause button.</li>
+        <li><strong>Opens the menu at phone size</strong> (a phone-width screen with touch) and runs the same pop-up tests on it, plus the axe rules while it's open.</li>
+        <li><strong>Finds a product.</strong> It uses the product entered in the form, or picks an in-stock product from the store, preferring one with several photos.</li>
+        <li><strong>On the product page</strong> it opens the photo gallery or zoom, opens the "Write a review" form if there is one (it never submits it), and presses the quantity buttons, checking that focus isn't lost and that the change is announced.</li>
+        <li><strong>Adds the product to the cart</strong> with the keyboard and tests the cart drawer like any other pop-up: focus moves in, stays in, Escape closes it.</li>
+        <li><strong>On the cart page</strong> it changes the quantity and removes the item, checking focus and announcements after each change, then runs the axe rules on the empty cart.</li>
+        <li><strong>Empties the cart</strong> at the end, so nothing is left behind.</li>
+      </ol>
+      <p>A walk has two minutes. Anything still waiting when time runs out is marked skipped.</p>
+
+      <h3>What it changes on the store</h3>
+      <p>Very little. It runs in its own browser, so no shopper sees anything. It adds one item to its own cart and empties it again. It never types an email address, never submits a form, never signs in and never goes to checkout. Every request carries a header naming it as the Accessrank walk-through. The add to cart may show up once in the store's analytics.</p>
+
+      <h3>What each finding means</h3>
+      <dl class="walk-about-checks">
+        <dt>P01 · A pop-up, drawer or menu doesn't hold keyboard focus <span>WCAG 2.4.3 · high</span></dt>
+        <dd>Focus stays behind when it opens, Tab moves out of it to the page behind, Escape doesn't close it, or focus doesn't come back when it closes. Only pop-ups that block the page are held to this; a small flyout that leaves the page usable is not.</dd>
+        <dt>P02 · Keyboard focus is lost after an update <span>WCAG 2.4.3 · medium</span></dt>
+        <dd>After pressing a control (quantity, remove, add to cart), focus jumps back to the top of the page, so a keyboard user has to start again.</dd>
+        <dt>P04 · A change on the page isn't announced <span>WCAG 4.1.3 · medium</span></dt>
+        <dd>The cart count, total or quantity changes but nothing on the page tells a screen reader about it.</dd>
+        <dt>P05 · Keyboard focus lands on something you can't see <span>WCAG 2.4.7 and 2.4.11 · medium</span></dt>
+        <dd>The focused item is completely hidden, usually behind a sticky header or announcement bar, or is off screen. It checks again after the page has finished scrolling, and items that are only partly covered are not reported.</dd>
+        <dt>P06 · Moving content has no visible way to pause it <span>WCAG 2.2.2 · high</span></dt>
+        <dd>Something keeps moving for more than a moment even with "reduce motion" on, and its pause button is missing or off screen.</dd>
+        <dt>P08 · The spoken name doesn't match what's on screen <span>WCAG 2.5.3 · medium</span></dt>
+        <dd>A button or field says one thing on screen and something else to a screen reader, so a voice-control user saying the visible words can't reach it. Only short visible labels are compared, and small differences such as an asterisk or "(required)" are ignored.</dd>
+        <dt>P09 · A control has the wrong role or no on/off state <span>WCAG 4.1.2 · low</span></dt>
+        <dd>A link that acts as a button, or a button that looks disabled but isn't marked as disabled.</dd>
+        <dt>P10 · A form box, icon or button outline is too faint <span>WCAG 1.4.11 · medium</span></dt>
+        <dd>The edge of a field or icon button is below 3 to 1 against what's behind it. It looks at the field's own border and any ring drawn by the box around it. Over a photo or gradient it can't measure, so it says nothing.</dd>
+        <dt>P12 · A tab stop does nothing <span>best practice · low</span></dt>
+        <dd>Tab stops on something that isn't a control and does nothing when pressed. Scrolling areas, carousels and labelled regions are left out.</dd>
+        <dt>P18 · An email field isn't marked for autofill <span>WCAG 1.3.5 · medium</span></dt>
+        <dd>An email field without <code>autocomplete="email"</code>.</dd>
+        <dt>AXE · Automated rule failure in a state the page-load check never sees <span>various · high or medium</span></dt>
+        <dd>A failure of a standard axe rule inside a menu, drawer, gallery or form that only exists after someone opens it. Each rule and element is reported once, in the first state it was seen.</dd>
+      </dl>
+
+      <h3>How to read the results</h3>
+      <ul class="walk-about-list">
+        <li><strong>High, medium, low</strong> is our guide to what to fix first, not a legal rating. High means a keyboard or screen-reader user is likely stuck.</li>
+        <li><strong>Repeated findings are grouped.</strong> "×11" means the same problem was found on 11 items; the first one is shown with its location.</li>
+        <li><strong>The location</strong> under each finding is the element's address in the page code, so a developer can find it.</li>
+        <li><strong>Steps</strong> shows what ran. "Skipped" means the step couldn't happen on this store, with the reason. "Note" means something worth knowing, such as the cookie banner it closed or a crash.</li>
+        <li><strong>No findings</strong> means nothing was found in the steps that ran, not that the store is accessible.</li>
+      </ul>
+
+      <h3>What it can't do</h3>
+      <ul class="walk-about-list">
+        <li><strong>It doesn't listen to a screen reader.</strong> It reads the names, roles and announcements in the page code, which is what a screen reader uses, but it doesn't hear how VoiceOver or NVDA actually reads the page, or whether the words make sense.</li>
+        <li><strong>It doesn't judge meaning.</strong> Whether alt text describes the photo, headings are in a sensible order, link text is clear, or instructions are understandable still needs a person.</li>
+        <li><strong>It never tests checkout, sign-in or account pages,</strong> and it leaves Shop Pay, payment and other app frames alone. Problems inside those are missed.</li>
+        <li><strong>It covers one path:</strong> the home page, one product, the cart drawer and the cart page. Collection pages, search, filters, the blog, contact forms and other templates aren't walked.</li>
+        <li><strong>It checks two screen sizes only.</strong> Zoom to 200 or 400 percent, text spacing, landscape phones and tablets aren't tested.</li>
+        <li><strong>Pop-ups on a delay or exit intent may be missed</strong> if they don't appear in the first seconds, and a store can show different pop-ups to different visitors or countries.</li>
+        <li><strong>Video and audio aren't reviewed</strong> for captions, transcripts or audio description.</li>
+        <li><strong>Review, chat and other app widgets in their own frame</strong> are only partly checked.</li>
+        <li><strong>It needs a Shopify store</strong> for the product and cart steps. On other platforms only the home page, pop-ups and menu are walked.</li>
+        <li><strong>It can't get in</strong> to password-protected stores or stores behind a bot check, and some stores crash the automated browser after add to cart (we've seen this on one client store). When that happens the cart drawer step says so.</li>
+        <li><strong>It can be wrong.</strong> Custom-built menus and drawers vary a lot. A finding is a strong lead, not proof.</li>
+        <li><strong>It isn't a compliance certificate</strong> and doesn't replace a human tester. Use it to find the likely problems quickly, then confirm them.</li>
+      </ul>
+
+      <h3>Before sending findings to a client</h3>
+      <ul class="walk-about-list">
+        <li>Check every high finding yourself in Chrome: press Tab, Enter and Escape on the item named and see that it happens.</li>
+        <li>For P01 and P05, take a screenshot of focus going behind the pop-up or under the header. It's the clearest evidence.</li>
+        <li>Note which problems come from the theme and which from an app, such as a reviews or cart drawer app. The fix and who makes it are different.</li>
+        <li>Download the results if you need them later. Runs are kept for one day and a restart clears them.</li>
+      </ul>
+    </section>
+  </div>
+</section>

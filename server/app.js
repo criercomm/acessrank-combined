@@ -18,6 +18,7 @@ import { isStaff, passMatches, setStaffCookie } from './lib/staff.js';
 import portal, { portalPageGate, loginPageGate, reportPage } from './routes/portal.js';
 import { reportCsp } from './lib/reportCsp.js';
 import { social as socialApi, blog as blogApi } from './routes/social.js';
+import walkApi from './routes/walk.js';
 import { getStore } from './lib/store.js';
 import { blogIndexPage, blogPostPage, blogFeed, blogSitemap } from './lib/blog.js';
 import { publicMedia, verifyMediaKey } from './lib/social.js';
@@ -218,7 +219,8 @@ const burst = (limit, code, error, options = {}) => rateLimit({
 const isPortalAdmin = (req) => req.path === '/portal/admin' || req.path.startsWith('/portal/admin/')
   || req.path === '/portal/team-files' || req.path.startsWith('/portal/team-files/')
   || req.path === '/portal/team-notes'
-  || req.path.startsWith('/portal/social') || req.path.startsWith('/portal/blog');
+  || req.path.startsWith('/portal/social') || req.path.startsWith('/portal/blog')
+  || req.path.startsWith('/portal/walk');
 
 // Coarse ceiling so no single address can flood the API.
 app.use('/api', burst(
@@ -242,7 +244,7 @@ app.use('/api/portal/team-files', burst(
 ));
 
 // The posting engine renders previews as people type, and uploads media one file at a time.
-app.use(['/api/portal/social', '/api/portal/blog'], burst(
+app.use(['/api/portal/social', '/api/portal/blog', '/api/portal/walk'], burst(
   config.portal.adminBurstPerMinute,
   'too_many_requests',
   'Too many requests. Wait a minute and try again.',
@@ -304,6 +306,8 @@ app.use('/api/report', burst(
 // The posting engine and blog editor (team only), ahead of the portal router that answers the rest.
 app.use('/api/portal/social', socialApi);
 app.use('/api/portal/blog', blogApi);
+// The keyboard walk-through (team only, internal for now); the public free check is /api/scan.
+app.use('/api/portal/walk', walkApi);
 // Mounted ahead of the general router so /api/portal/* never falls through to it.
 app.use('/api/portal', portal);
 app.use('/api', api);

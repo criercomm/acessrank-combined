@@ -1,0 +1,77 @@
+/**
+ * The keyboard walk-through against the practice store (tests/fixtures/walk-store).
+ * "broken" plants the problems a human tester found on a real Shopify store in Dec 2026;
+ * "good" is the same store with them fixed, so a check that cries wolf fails here too.
+ */
+process.env.SCAN_ALLOW_PRIVATE = '1';
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startWalkStore } from '../fixtures/walk-store/server.mjs';
+
+const { runWalkthrough, closeWalkBrowser } = await import('../../server/lib/walkthrough.js');
+const { closeBrowser } = await import('../../server/lib/browser.js');
+
+let broken; let good; let brokenStore; let goodStore;
+
+before(async () => {
+  brokenStore = await startWalkStore({ mode: 'broken' });
+  goodStore = await startWalkStore({ mode: 'good' });
+  broken = await runWalkthrough(brokenStore.url);
+  good = await runWalkthrough(goodStore.url);
+});
+
+after(async () => {
+  await closeWalkBrowser();
+  await closeBrowser();
+  await brokenStore?.close();
+  await goodStore?.close();
+});
+
+const has = (r, pattern, re) => r.findings.some((f) => f.pattern === pattern && re.test(`${f.step} ${f.detail}`));
+
+test('every step runs on the practice store', () => {
+  for (const r of [broken, good]) {
+    // The practice store has no review button, so that step is skipped by design.
+    assert.deepEqual(r.steps.filter((s) => s.status === 'skipped' && !/review form/.test(s.label)).map((s) => s.label), []);
+  }
+});
+
+test('pop-ups, the menu, the gallery and the cart drawer must hold focus (P01)', () => {
+  assert.ok(has(broken, 'P01', /Save 10% off.*focus stays behind/));
+  assert.ok(has(broken, 'P01', /Phone menu.*Tab moves out/));
+  assert.ok(has(broken, 'P01', /Phone menu.*Escape doesn't close/));
+  assert.ok(has(broken, 'P01', /photo gallery opens, keyboard focus stays behind/));
+  assert.ok(has(broken, 'P01', /cart drawer opens, keyboard focus stays behind/));
+  assert.ok(has(broken, 'P01', /empty cart drawer is open, Tab moves out/));
+});
+
+test('the cart keeps the shopper in place and says what changed (P02, P04)', () => {
+  assert.ok(has(broken, 'P02', /Cart drawer: remove item/));
+  assert.ok(has(broken, 'P02', /Cart page: remove item/));
+  assert.ok(has(broken, 'P04', /Cart drawer: remove item/));
+  assert.ok(has(broken, 'P04', /Product page: quantity/));
+});
+
+test('names, roles, autofill, faint outlines, moving content and dead tab stops', () => {
+  assert.ok(has(broken, 'P08', /"Send my code".*"Send Form"/));
+  assert.ok(has(broken, 'P08', /"Cart 1 item".*"View Cart"/));
+  assert.ok(has(broken, 'P09', /announced as a button/));
+  assert.ok(has(broken, 'P09', /Looks disabled/));
+  assert.ok(has(broken, 'P18', /autocomplete/));
+  assert.ok(has(broken, 'P10', /outline is/));
+  assert.ok(has(broken, 'P10', /icon is/));
+  assert.ok(has(broken, 'P06', /pause button is off screen/));
+  assert.ok(has(broken, 'P05', /Pause press logos/));
+  assert.ok(has(broken, 'P12', /not a button, link or form field/));
+});
+
+test('the fixed store passes', () => {
+  assert.deepEqual(good.findings.map((f) => `${f.pattern} ${f.step}: ${f.detail}`), []);
+});
+
+test('it leaves the cart empty and never goes to checkout', () => {
+  assert.deepEqual(brokenStore.cartItems(), []);
+  assert.deepEqual(goodStore.cartItems(), []);
+  assert.match(broken.notes.join(' '), /did not go to checkout/);
+});
