@@ -63,10 +63,11 @@ export function cleanDraft(raw) {
       ingredients: one(x?.ingredients, 3000), contains: one(x?.contains, 300),
     };
   }).filter((x) => x.product);
+  const packs = (Array.isArray(d.packs) ? d.packs : []).slice(0, PANELS_MAX).map((x) => ({ product: one(x?.product, 160), items: lines(x?.items, 40).map((t) => one(t, 160)) })).filter((x) => x.product && x.items.length);
   return {
     kind: d.kind === 'nutrition' ? 'nutrition' : 'status',
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(d.date ?? '')) ? d.date : new Date().toISOString().slice(0, 10),
-    intro: text(d.intro, 4000), live: rows(d.live, 30), draft: rows(d.draft, 30), decisions, panels,
+    intro: text(d.intro, 4000), live: rows(d.live, 30), draft: rows(d.draft, 30), decisions, panels, packs,
     notice: lines(d.notice, 20), next: lines(d.next, 20),
   };
 }
@@ -353,6 +354,8 @@ ${flagged.length ? `<p><b>${flagged.length === 1 ? 'One product has' : `${flagge
 ${links(flagged)}` : ''}
 ${clean.length ? `<p>${flagged.length ? `We found no issues with the other ${clean.length === 1 ? 'product' : clean.length}` : 'We found no issues'}. You don’t need to answer for ${clean.length === 1 ? 'it' : 'these'}, but you can open ${clean.length === 1 ? 'it' : 'any of them'} to read or correct the text:</p>
 ${links(clean)}` : ''}
+${data.packs.length ? `<p>${data.packs.length === 1 ? 'One product is a pack' : 'These products are packs'} of the products above. A pack\u2019s page shows the text of each product in it, so there is nothing separate to check:</p>
+<ul>${data.packs.map((k) => `<li><b>${esc(k.product)}</b> shows the text for ${esc(k.items.join(', '))}.</li>`).join('')}</ul>` : ''}
 <p>If something is wrong, correct it right in the box, choose an answer, and save at the end. Your corrections come to us first. We check them, update your site, and tell you when they are live. Nothing on your site changes the moment you press save.</p>
 ${[...flagged, ...clean].map(panel).join('\n')}` : ''}
 <div class="send">

@@ -43,6 +43,8 @@
     status.textContent = message || '';
     status.classList.remove('is-error', 'is-success', 'is-working');
     if (message && kind) status.classList.add(kind === 'error' ? 'is-error' : kind === 'busy' ? 'is-working' : 'is-success');
+    // The message sits at the top of the page; bring it into view so a refusal near the buttons isn't missed.
+    if (message && kind && kind !== 'busy' && status.scrollIntoView) status.scrollIntoView({ block: 'center' });
   }
   function fail(error) { setStatus(error.message, 'error'); }
   var whenFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' });
@@ -242,9 +244,12 @@
     return { title: titleBox.value.trim(), data: { kind: current && current.data && current.data.kind === 'nutrition' ? 'nutrition' : 'status', date: dateBox.value, intro: introBox.value.trim(), live: readRows('live'), draft: readRows('draft'),
       decisions: Array.prototype.map.call(decisionsBox.querySelectorAll('[data-decision]'), function (b) { return b.read(); }).filter(function (d) { return d.title; }),
       panels: Array.prototype.map.call(panelsBox.querySelectorAll('[data-panel]'), function (li) { return li.read(); }),
+      packs: (current && current.data && current.data.packs) || [],
       notice: linesOf(noticeBox), next: linesOf(nextBox) } };
   }
   function show(draft) {
+    // Saving redraws the editor; the confirmation tick is kept while the same draft stays open.
+    var keepTick = !!current && current.id === draft.id && confirmBox.checked;
     current = draft; var d = draft.data || {};
     home.hidden = true; editor.hidden = false;
     editTitle.textContent = (d.kind === 'nutrition' ? 'Nutrition and ingredient review' : 'Report') + (draft.clientName ? ' for ' + draft.clientName : '');
@@ -254,10 +259,11 @@
     ['live', 'draft'].forEach(function (kind) { clear(rowsBox(kind)); (d[kind] || []).forEach(function (r) { addRow(kind, r); }); });
     clear(decisionsBox); (d.decisions || []).forEach(addDecision);
     clear(panelsBox); (d.panels || []).forEach(addPanel); panelsEmpty.hidden = (d.panels || []).length > 0;
+    (d.packs || []).forEach(function (k) { panelsBox.appendChild(h('li', { class: 'rep-panel' }, [h('div', {}, [h('strong', { text: k.product }), h('span', { class: 'nut-row-meta', text: ' a pack' })]), h('p', { class: 'field-hint', text: 'The report tells the client this pack shows the text for ' + k.items.join(', ') + '. Nothing separate to check.' })])); });
     clear(problems); (draft.problems || []).forEach(function (p) { problems.appendChild(h('li', { text: p })); });
     Array.prototype.forEach.call(root.querySelectorAll('[data-rep-status-only]'), function (box) { box.hidden = d.kind === 'nutrition'; });
-    confirmBox.checked = false;
-    editTitle.focus();
+    confirmBox.checked = keepTick;
+    if (!keepTick) editTitle.focus();
   }
   function openDraft(id) { return api('GET', BASE + '/drafts/' + id).then(function (data) { show(data.draft); }); }
   function save(quiet) {

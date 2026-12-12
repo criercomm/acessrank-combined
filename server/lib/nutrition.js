@@ -245,7 +245,9 @@ export function cleanContent(raw) {
     if (!def || seen.has(def.key)) continue;
     seen.add(def.key);
     const amount = num(r.amount, 100000); const dailyValue = num(r.dailyValue, 1000);
-    if (amount === null || Number.isNaN(amount)) throw bad(`nutrient:${def.key}`, `${def.label} needs an amount (a number).`);
+    if (Number.isNaN(amount)) throw bad(`nutrient:${def.key}`, `${def.label}: the amount should be a number.`);
+    // Some labels give a nutrient as a percentage only ("Calcium 4%"), so the amount may be empty when a % is given.
+    if (amount === null && (dailyValue === null || Number.isNaN(dailyValue))) throw bad(`nutrient:${def.key}`, `${def.label} needs an amount, or a % Daily Value if the label gives only a percentage.`);
     if (Number.isNaN(dailyValue)) throw bad(`nutrient:${def.key}`, `${def.label}: the % Daily Value should be a number, or empty.`);
     const unit = ['g', 'mg', 'mcg'].includes(r.unit) ? r.unit : def.unit;
     nutrients.push({ key: def.key, amount, unit, lessThan: !!r.lessThan, dailyValue: dailyValue === null ? null : Math.round(dailyValue) });
@@ -270,7 +272,7 @@ export function storePanel(content) {
   out.rows = content.nutrients.map((r) => {
     const n = NUTRIENTS.find((x) => x.key === r.key);
     return {
-      label: r.key === 'addedSugars' ? 'Includes Added Sugars' : n.label, amount: `${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}`,
+      label: r.key === 'addedSugars' ? 'Includes Added Sugars' : n.label, amount: r.amount === null ? '' : `${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}`,
       dv: r.dailyValue === null || r.dailyValue === undefined ? '' : `${r.dailyValue}%`, indent: n.indent || 0, bold: !n.indent && !n.micro,
     };
   });
@@ -285,31 +287,120 @@ export function storePanel(content) {
  * facts, or both carry ingredients, for one product are a conflict a person has to settle; that product is
  * held back and the rest still go.
  */
-export function buildBatch(rows) {
+/** How a panel is named to an operator: its photo number, or the kind of text it is. */
+export const sourceLabel = (p) => (p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text' : `photo ${p.position}`);
+export const productKey = (r) => r.handle || r.product_url || r.product;
+
+/** Which nutrition values differ between two panels (labels). Empty when they carry the same facts. */
+export function factDiffs(a, b) {
+  const out = [];
+  const norm = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if ((a.calories ?? null) !== (b.calories ?? null)) out.push('Calories');
+  if (norm(a.servingSize) !== norm(b.servingSize)) out.push('Serving size');
+  for (const n of NUTRIENTS) {
+    const x = a.nutrients.find((r) => r.key === n.key); const y = b.nutrients.find((r) => r.key === n.key);
+    if (!x && !y) continue;
+    if (!x || !y || x.amount !== y.amount || x.unit !== y.unit || (x.dailyValue ?? null) !== (y.dailyValue ?? null) || !!x.lessThan !== !!y.lessThan) out.push(n.label);
+  }
+  return out;
+}
+
+/**
+ * One product's pieces and where each comes from, across every photo and piece of text held for it.
+ * Each piece is "approved" (ready to send), "pending" (waiting for review), "conflict" (two approved
+ * sources disagree) or "missing". Nothing is guessed: a gap stays a gap until a person fills it.
+ */
+export function productOverview(rows, packs = []) {
   const by = new Map();
+  const packOf = new Map(packs.map((k) => [k.product_key, k]));
+  for (const r of rows) {
+    if (r.status === 'rejected') continue;
+    const key = productKey(r);
+    const g = by.get(key) ?? { handle: r.handle || '', product: r.product, productUrl: r.product_url, store: r.store, panels: [] };
+    g.panels.push(r); by.set(key, g);
+  }
+  const has = { nutrition: (p) => p.content.nutrients.length > 0, ingredients: (p) => !!p.content.ingredients, contains: (p) => !!p.content.contains };
+  const piece = (g, kind) => {
+    const ok = g.panels.filter((p) => p.status === 'approved' && has[kind](p));
+    const waiting = g.panels.filter((p) => p.status === 'pending' && has[kind](p));
+    const from = (l) => l.map((p) => ({ id: p.id, label: sourceLabel(p) }));
+    const differ = kind === 'nutrition' ? ok.length > 1 : new Set(ok.map((p) => p.content[kind])).size > 1;
+    if (differ) return { state: 'conflict', from: from(ok) };
+    if (ok.length) return { state: 'approved', from: from(ok.slice(0, 1)) };
+    if (waiting.length) return { state: 'pending', from: from(waiting) };
+    return { state: 'missing', from: [] };
+  };
+  const facts = (g) => g.panels.filter(has.nutrition);
+  // For a product with several nutrition panels: does each one repeat a panel held for another product?
+  const suggest = (key, g) => facts(g).map((p) => {
+    let match = null; let near = null;
+    for (const [k, other] of by) {
+      if (k === key || packOf.has(k)) continue;
+      for (const o of facts(other).sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1))) {
+        const d = factDiffs(p.content, o.content);
+        if (!d.length) { match = { key: k, product: other.product, likeId: other.panels[0].id }; break; }
+        if (d.length <= 3 && (!near || d.length < near.differs.length)) near = { key: k, product: other.product, likeId: other.panels[0].id, differs: d };
+      }
+      if (match) break;
+    }
+    return { id: p.id, label: sourceLabel(p), match, near: match ? null : near };
+  });
+  return [...by.entries()].map(([key, g]) => {
+    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: g.panels[0].id,
+      panels: g.panels.map((p) => ({ id: p.id, label: sourceLabel(p), status: p.status, source: p.source || 'photo', hasNutrition: has.nutrition(p), hasIngredients: has.ingredients(p), hasContains: has.contains(p) })) };
+    const pack = packOf.get(key);
+    if (pack) {
+      // A pack shows its items' panels. Its own photos are set aside, so they can't conflict.
+      const items = pack.items.map((it) => { const o = by.get(it.key); return { key: it.key, product: it.product, state: o && !packOf.has(it.key) ? piece(o, 'nutrition').state : 'missing' }; });
+      const none = { state: 'pack', from: [] };
+      return { ...base, pack: { items, setAside: g.panels.length, complete: items.every((i) => i.state === 'approved') }, nutrition: none, ingredients: none, contains: none };
+    }
+    const several = facts(g).length > 1;
+    return { ...base, nutrition: piece(g, 'nutrition'), ingredients: piece(g, 'ingredients'), contains: piece(g, 'contains'), suggest: several ? suggest(key, g) : null };
+  }).sort((a, b) => a.product.localeCompare(b.product));
+}
+
+export function buildBatch(rows, packs = []) {
+  const by = new Map();
+  const packKeys = new Set(packs.map((k) => k.product_key));
   for (const r of rows) {
     if (r.status !== 'approved') continue;
-    const key = r.handle || r.product_url || r.product;
+    const key = productKey(r);
     const g = by.get(key) ?? { handle: r.handle || '', product: r.product, productUrl: r.product_url, panels: [] };
     g.panels.push(r); by.set(key, g);
   }
-  return [...by.values()].map((g) => {
+  const singles = [...by.entries()].filter(([key]) => !packKeys.has(key)).map(([, g]) => {
     const withNutrition = g.panels.filter((p) => p.content.nutrients.length);
     const withIngredients = g.panels.filter((p) => p.content.ingredients);
     const problems = [];
     if (!g.handle) problems.push('This product has no store handle, so it can’t be matched to a product on the store.');
-    if (withNutrition.length > 1) problems.push(`${withNutrition.length} approved photos carry nutrition facts (photos ${withNutrition.map((p) => p.position).join(', ')}). Reject or delete all but one.`);
-    if (withIngredients.length > 1 && new Set(withIngredients.map((p) => p.content.ingredients)).size > 1) problems.push(`${withIngredients.length} approved photos carry different ingredient lists (photos ${withIngredients.map((p) => p.position).join(', ')}). Reject or delete all but one.`);
+    if (withNutrition.length > 1) problems.push(`${withNutrition.length} approved sources carry nutrition facts (${withNutrition.map(sourceLabel).join(', ')}). Reject or delete all but one.`);
+    if (withIngredients.length > 1 && new Set(withIngredients.map((p) => p.content.ingredients)).size > 1) problems.push(`${withIngredients.length} approved sources carry different ingredient lists (${withIngredients.map(sourceLabel).join(', ')}). Reopen all but one and clear its ingredients, or reject it.`);
     const base = withNutrition[0] ?? withIngredients[0];
     const merged = { ...base.content, ingredients: (withIngredients[0] ?? base).content.ingredients, contains: (withIngredients.find((p) => p.content.contains) ?? base).content.contains };
     const sent = g.panels.map((p) => p.sent_at).filter(Boolean).sort();
     const changedSince = sent.length === g.panels.length ? g.panels.some((p) => p.updated_at && p.sent_at && new Date(p.updated_at) > new Date(p.sent_at)) : true;
     return {
-      handle: g.handle, product: g.product, productUrl: g.productUrl, panelIds: g.panels.map((p) => p.id), photos: g.panels.map((p) => p.position),
+      handle: g.handle, product: g.product, productUrl: g.productUrl, panelIds: g.panels.map((p) => p.id), photos: g.panels.filter((p) => (p.source || 'photo') === 'photo').map((p) => p.position), sources: g.panels.map(sourceLabel),
       hasNutrition: withNutrition.length > 0, hasIngredients: withIngredients.length > 0, value: storePanel(merged), problems,
       sentAt: sent.length === g.panels.length ? sent[sent.length - 1] : null, sentHow: g.panels[0].sent_how || '', changedSinceSent: changedSince,
     };
-  }).sort((a, b) => a.product.localeCompare(b.product));
+  });
+  // A pack carries no panel of its own: it names the products whose panels its page shows.
+  const packed = packs.map((k) => {
+    const problems = [];
+    if (!k.handle) problems.push('This pack has no store handle, so it can’t be matched to a product on the store.');
+    if (!k.items.length) problems.push('No products have been chosen for this pack.');
+    for (const it of k.items) {
+      const g = packKeys.has(it.key) ? null : by.get(it.key);
+      if (!it.handle) problems.push(`${it.product} has no store handle.`);
+      else if (!g || !g.panels.some((p) => p.content.nutrients.length)) problems.push(`${it.product} has no approved nutrition facts yet.`);
+    }
+    return { handle: k.handle, product: k.product, productUrl: k.product_url, pack: true, packKey: k.product_key, items: k.items.map((it) => ({ handle: it.handle, product: it.product })),
+      panelIds: [], photos: [], sources: [], hasNutrition: false, hasIngredients: false, value: null, problems,
+      sentAt: k.sent_at ?? null, sentHow: '', changedSinceSent: !k.sent_at || new Date(k.updated_at) > new Date(k.sent_at) };
+  });
+  return [...singles, ...packed].sort((a, b) => a.product.localeCompare(b.product));
 }
 
 export function checkContent(content) {
@@ -317,7 +408,8 @@ export function checkContent(content) {
   for (const r of content.nutrients) {
     const n = NUTRIENTS.find((x) => x.key === r.key);
     const row = { ...r, label: n.label, indent: n.indent || 0, check: 'unverified', note: '' };
-    if (r.unit !== n.unit) { row.check = 'doubt'; row.note = `This is normally in ${n.unit}.`; }
+    if (r.amount === null) row.note = 'The label gives only a percentage; confirm it by eye.';
+    else if (r.unit !== n.unit) { row.check = 'doubt'; row.note = `This is normally in ${n.unit}.`; }
     else if (n.dv && r.dailyValue !== null) {
       const expect = Math.round((r.amount / n.dv) * 100);
       if (Math.abs(expect - r.dailyValue) <= 2) row.check = 'ok';
@@ -330,7 +422,7 @@ export function checkContent(content) {
   const missing = CORE.filter((k) => !get(k));
   if (rows.length && missing.length) flags.push(`Missing: ${missing.map((k) => NUTRIENTS.find((n) => n.key === k).label).join(', ')}.`);
   let caloriesFromMacros = null;
-  if (['totalFat', 'totalCarbohydrate', 'protein'].every((k) => get(k))) {
+  if (['totalFat', 'totalCarbohydrate', 'protein'].every((k) => get(k) && get(k).amount !== null)) {
     caloriesFromMacros = Math.round(9 * get('totalFat').amount + 4 * get('totalCarbohydrate').amount + 4 * get('protein').amount);
     if (content.calories !== null && Math.abs(caloriesFromMacros - content.calories) > Math.max(25, content.calories * 0.2)) {
       flags.push(`Calories are ${content.calories}, but the fat, carbohydrate and protein add up to about ${caloriesFromMacros}.`);
@@ -353,7 +445,7 @@ export function checkContent(content) {
   partOf(['addedSugars'], 'totalSugars', 'Added sugars');
   for (const r of rows) {
     const n = NUTRIENTS.find((x) => x.key === r.key);
-    if (n.dv && r.unit === n.unit && r.dailyValue === 0 && r.amount / n.dv >= 0.03 && r.check !== 'doubt') { r.check = 'doubt'; r.note = `${r.amount}${r.unit} can't be 0% of the daily value.`; }
+    if (n.dv && r.amount !== null && r.unit === n.unit && r.dailyValue === 0 && r.amount / n.dv >= 0.03 && r.check !== 'doubt') { r.check = 'doubt'; r.note = `${r.amount}${r.unit} can't be 0% of the daily value.`; }
   }
   const low = `${content.ingredients} ${content.contains}`.toLowerCase();
   const allergensSeen = ALLERGENS.filter((a) => new RegExp(`\\b${a}\\b`).test(low));
@@ -372,7 +464,7 @@ const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;'
 export function panelHtml(content, { product = '' } = {}) {
   const rows = content.nutrients.map((r) => {
     const n = NUTRIENTS.find((x) => x.key === r.key);
-    return `      <tr${n.indent ? ` class="nutrition-facts__sub nutrition-facts__sub--${n.indent}"` : ''}><th scope="row">${escHtml(n.label)}</th><td>${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}</td><td>${r.dailyValue === null ? '' : `${r.dailyValue}%`}</td></tr>`;
+    return `      <tr${n.indent ? ` class="nutrition-facts__sub nutrition-facts__sub--${n.indent}"` : ''}><th scope="row">${escHtml(n.label)}</th><td>${r.amount === null ? '' : `${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}`}</td><td>${r.dailyValue === null ? '' : `${r.dailyValue}%`}</td></tr>`;
   }).join('\n');
   const parts = [];
   if (content.nutrients.length) {

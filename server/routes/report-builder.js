@@ -128,7 +128,8 @@ builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   const site = String(req.body?.store ?? '').trim().slice(0, 500);
   if (!site) throw new PortalError('Choose a store.', { code: 'store_required', field: 'store', status: 400 });
   const rows = await nutritionRepo(store).list({ store: site, status: 'approved' });
-  const products = buildBatch(rows).filter((p) => !p.problems.length);
+  const all = buildBatch(rows, await nutritionRepo(store).packs(site)).filter((p) => !p.problems.length);
+  const products = all.filter((p) => !p.pack);
   if (!products.length) throw new PortalError('That store has no approved panels to add.', { code: 'nothing', status: 409 });
   const data = cleanDraft(draft.data);
   const have = new Set(data.panels.map((p) => p.product));
@@ -138,6 +139,8 @@ builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   if (room <= 0) throw new PortalError(`A report holds up to ${PANELS_MAX} products. Start a second report for the rest.`, { code: 'full', status: 409 });
   const photo = (p) => rows.find((r) => p.panelIds.includes(r.id) && r.content?.nutrients?.length)?.image_url ?? rows.find((r) => p.panelIds.includes(r.id))?.image_url ?? '';
   for (const p of fresh.slice(0, room)) data.panels.push({ key: '', product: p.product, photo: photo(p), ...p.value });
+  // A pack has nothing of its own to check: the report names the products whose text its page shows.
+  for (const k of all.filter((p) => p.pack)) if (!data.packs.some((x) => x.product === k.product)) data.packs.push({ product: k.product, items: k.items.map((it) => it.product) });
   const clean = cleanDraft(data);
   const photos = await attachPhotos(clean.panels);
   const saved = await repo.save(draft.id, { title: draft.title, data: cleanDraft(clean), by: who(req) });

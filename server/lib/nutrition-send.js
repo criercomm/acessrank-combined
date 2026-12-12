@@ -2,7 +2,8 @@ import { log } from './logger.js';
 
 /**
  * Sends approved nutrition panels to a Shopify store as the product field custom.nutrition_panel, which the
- * store's product page shows as text. It writes nothing else: no theme, no description, no other field.
+ * store's product page shows as text, and for a pack the list of products in it (custom.pack_contents).
+ * It writes nothing else: no theme, no description, no other field.
  *
  * A store can only be written to when its access is set in the NUTRITION_SHOPIFY setting, a JSON object keyed
  * by the storefront host:
@@ -42,13 +43,25 @@ async function gql(access, query, variables) {
  */
 export async function sendToShopify(access, products) {
   const results = [];
+  const idOf = async (handle) => {
+    const found = await gql(access, 'query($q: String!) { products(first: 2, query: $q) { nodes { id handle } } }', { q: `handle:${handle}` });
+    return found.products.nodes.find((n) => n.handle === handle)?.id ?? null;
+  };
+  const SET = 'mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { metafields { id } userErrors { field message } } }';
   for (const p of products) {
     try {
-      const found = await gql(access, 'query($q: String!) { products(first: 2, query: $q) { nodes { id handle } } }', { q: `handle:${p.handle}` });
-      const match = found.products.nodes.find((n) => n.handle === p.handle);
-      if (!match) { results.push({ handle: p.handle, ok: false, error: 'No product with this handle was found on the store.' }); continue; }
-      const set = await gql(access, 'mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { metafields { id } userErrors { field message } } }',
-        { m: [{ ownerId: match.id, namespace: 'custom', key: 'nutrition_panel', type: 'json', value: JSON.stringify(p.value) }] });
+      const owner = await idOf(p.handle);
+      if (!owner) { results.push({ handle: p.handle, ok: false, error: 'No product with this handle was found on the store.' }); continue; }
+      let field;
+      if (p.pack) {
+        // A pack names the products whose panels its page shows (custom.pack_contents, a list of products).
+        const ids = [];
+        let missing = '';
+        for (const it of p.items) { const id = await idOf(it.handle); if (!id) { missing = it.product; break; } ids.push(id); }
+        if (missing) { results.push({ handle: p.handle, ok: false, error: `${missing}, one of the products in this pack, was not found on the store.` }); continue; }
+        field = { ownerId: owner, namespace: 'custom', key: 'pack_contents', type: 'list.product_reference', value: JSON.stringify(ids) };
+      } else field = { ownerId: owner, namespace: 'custom', key: 'nutrition_panel', type: 'json', value: JSON.stringify(p.value) };
+      const set = await gql(access, SET, { m: [field] });
       const errs = set.metafieldsSet.userErrors;
       if (errs.length) results.push({ handle: p.handle, ok: false, error: String(errs[0].message).slice(0, 200) });
       else results.push({ handle: p.handle, ok: true });

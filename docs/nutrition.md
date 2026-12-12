@@ -61,3 +61,24 @@ Tests: `tests/integration/nutrition.test.js` and `tests/integration/portal-nutri
 - The value written is the product field `custom.nutrition_panel` (JSON; `storePanel`), which the store theme's "Ingredients and nutrition" block reads. Nothing else on the store is written.
 - `how: 'store'` needs the store's access in the `NUTRITION_SHOPIFY` setting, a JSON object keyed by storefront host: `{ "freshemeals.com": { "shop": "d27aba-26.myshopify.com", "token": "shpat_..." } }`. The token needs `write_products` only. Set it as a Fly secret, never in the repo. Without it only `how: 'file'` works.
 - Panels stay approved. Sending only sets `sent_at`, `sent_by`, `sent_batch`, `sent_how` (migration 021). Reopening a panel clears them.
+
+## Products with scattered information
+
+A product's nutrition facts, ingredients and allergen line don't always sit in one photo. The Nutrition tab treats the product as the unit:
+
+- **By product.** With a store chosen, `GET /api/portal/nutrition/products?store=` (`productOverview` in `server/lib/nutrition.js`) lists each product with its three pieces. Each piece is approved, waiting for review, in conflict (two approved sources disagree) or missing, and names the photo or text it comes from. Rejected panels are ignored.
+- **Text that isn't in a photo.** `POST /api/portal/nutrition/panels { like, source }` adds an empty, pending panel for the same product as panel `like`, with `source` `page` (copied from the product page) or `typed` (from the packaging or the client). It has no photo (`image_url` is `manual:<id>`; column `source`, migration 023) and is edited, checked and approved like any other panel.
+- **Combining.** A batch, and a report's product text, take nutrition facts from the one approved source that has them and ingredients from the approved source that has them. Two approved sources for the same piece hold the product back until one is rejected or its piece is cleared.
+- **Percentage-only lines.** A nutrient may have an empty amount when a % Daily Value is given ("Calcium 4%"). It is marked "Confirm by eye" and sent to the store as a percentage with no amount.
+
+Nothing is guessed to fill a gap. A missing piece stays missing until a person adds and approves it.
+
+## Packs
+
+A product with several nutrition panels is usually a pack of products the store also sells singly. An operator marks it as a pack and chooses the products in it (`PUT /api/portal/nutrition/packs { like, items }`, table `portal_nutrition_packs`, migration 024; `DELETE /packs/:panelId` undoes it).
+
+- The overview compares each of the pack's panels with other products' panels (`factDiffs`) and says which repeat one exactly, and which are close with the values that differ. Nothing is linked until the operator saves.
+- A pack has no panel of its own. Its photos are set aside, so they can't conflict and aren't reviewed again.
+- A batch sends a pack as the product field `custom.pack_contents` (a list of products). The store's theme shows each listed product's `custom.nutrition_panel`. A pack is held back until every product in it has approved nutrition facts.
+- A client report lists a pack as one line naming the products whose text its page shows.
+- A pack whose items are not sold singly needs named parts instead, which is not built yet.

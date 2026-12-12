@@ -51,3 +51,24 @@
 .nut-batch-list { margin: 10px 0 18px; }
 .nut-batch-item { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
 .nut-batch-name { font-weight: 600; color: var(--text); }
+
+/* By product: each product's pieces and where they come from. */
+.nut-sub { margin: 26px 0 6px; font-size: 1.05rem; }
+.nut-product { padding: 14px 0; }
+.nut-product + .nut-product { border-top: 1px solid var(--hairline); }
+.nut-product-name { font-weight: 600; font-size: 15px; }
+.nut-pieces { list-style: none; margin: 6px 0 8px; padding: 0; font-size: 14px; }
+.nut-pieces li { padding: 2px 0; }
+.nut-piece-name { color: var(--text-muted); }
+.nut-source { font-size: 14px; font-weight: 500; }
+.nut-add-text { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.nut-add-text label { margin: 0; }
+.nut-add-text select { width: auto; }
+.nut-pack { margin: 4px 0 10px; font-size: 14px; }
+.nut-pack summary { cursor: pointer; min-height: 24px; font-weight: 600; }
+.nut-pack-choices { margin: 8px 0; padding: 0; border: 0; }
+.nut-pack-choices legend { padding: 0; font-weight: 600; }
+.nut-pack-choice { display: flex; justify-content: flex-start; gap: 8px; align-items: center; min-height: 28px; }
+.nut-pack-choice input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; }
+.nut-pack-choice label { flex: 0 1 auto; width: auto; margin: 0; font-weight: 400; font-size: 14px; text-transform: none; letter-spacing: 0; }
+.nut-pack-line { margin: 6px 0 0; font-size: 14px; }

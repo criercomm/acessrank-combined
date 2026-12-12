@@ -45,6 +45,13 @@
           </select>
         </div>
       </div>
+      <div data-nut-products hidden>
+        <h3 class="nut-sub" id="nut-products-heading">By product <span class="portal-count" data-nut-products-count></span></h3>
+        <p class="field-hint">Each product's pieces and where they come from. A piece can come from a different photo, from the product page's own text, or be typed in. "Missing" means nothing is held for it yet; nothing is ever guessed.</p>
+        <ul class="nut-list nut-products" data-nut-products-list aria-labelledby="nut-products-heading"></ul>
+        <h3 class="nut-sub">Every photo and piece of text</h3>
+      </div>
+      <p class="field-hint" data-nut-products-hint>Choose a store to see its products, with what is approved, waiting and missing for each.</p>
       <p class="portal-empty" data-nut-empty>No panels yet. Enter a store above to find some.</p>
       <ul class="nut-list" data-nut-list></ul>
     </section>
@@ -111,6 +118,14 @@
         <li><strong>Likeliest photos first.</strong> Photos named "nutrition", "ingredients" or "label" go first, then it works backwards from a product's last photo, where panels usually sit.</li>
         <li><strong>It stops when it has both.</strong> Once a product's nutrition facts and ingredients are found it moves to the next product, and it looks at no more than ten photos per product.</li>
         <li><strong>Higher limits.</strong> A scan now covers up to 600 photos or 25 minutes. If it stops early it says how many products it finished, and running it again won't overwrite panels you've edited or reviewed.</li>
+      </ul>
+
+      <h3>Products with scattered information</h3>
+      <ul class="walk-about-list">
+        <li><strong>By product.</strong> Choose a store and the list shows each product with its three pieces (nutrition facts, ingredients, allergen line), whether each is approved, waiting or missing, and which photo or text it comes from.</li>
+        <li><strong>Pieces from different places.</strong> Nutrition facts can come from one photo and ingredients from another. When the ingredients are only in the page text or on the packaging, press "Add text" on the product, paste or type them, and approve them like a photo.</li>
+        <li><strong>Packs.</strong> A product with several nutrition panels is usually a pack. Open "Is it a pack?" on it: the page says which of its photos repeat another product's panel, you tick the products inside, and save. The pack then has nothing of its own to approve; its page shows each product's panel, and a correction to a product reaches the pack too. A pack can't be sent until every product in it has approved nutrition facts.</li>
+        <li><strong>Percentage-only lines.</strong> A nutrient the label gives only as a percentage ("Calcium 4%") can now be saved with the amount left empty.</li>
       </ul>
 
       <h3>Reading and review</h3>

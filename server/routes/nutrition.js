@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 
 /**
@@ -54,7 +54,7 @@ function cleanProduct(raw) {
 function view(row, { full = false } = {}) {
   const checks = checkContent(row.content);
   const out = {
-    id: row.id, store: row.store, product: row.product, handle: row.handle, productUrl: row.product_url, position: row.position,
+    id: row.id, store: row.store, product: row.product, handle: row.handle, productUrl: row.product_url, position: row.position, source: row.source || 'photo', label: sourceLabel(row),
     ocrConfidence: row.ocr_confidence, status: row.status, note: row.note, editedBy: row.edited_by, reviewedBy: row.reviewed_by,
     reviewedAt: row.reviewed_at, updatedAt: row.updated_at, counts: checks.counts, flags: checks.flags.length,
     hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
@@ -125,6 +125,59 @@ const load = async (req) => {
   return { repo, row };
 };
 
+/** A store's products, each with its pieces (nutrition facts, ingredients, allergen line) and where each comes from. */
+nutrition.get('/products', wrap(async (req, res) => {
+  const store = batchStore(req.query.store);
+  const repo = nutritionRepo(await getStore());
+  res.json({ ok: true, store, products: productOverview(await repo.list({ store }), await repo.packs(store)) });
+}));
+
+/**
+ * Mark a product as a pack of other products: its page shows each item's panel, and its own photos are set
+ * aside. `like` is any panel of the pack; `items` are any panel of each product in it.
+ */
+nutrition.put('/packs', wrap(async (req, res) => {
+  const repo = nutritionRepo(await getStore());
+  const like = isUuid(req.body?.like) ? await repo.get(req.body.like) : null;
+  if (!like) throw new PortalError('Choose the pack first.', { code: 'product_required', field: 'like', status: 400 });
+  const ids = Array.isArray(req.body?.items) ? req.body.items.filter(isUuid).slice(0, 40) : [];
+  const packs = new Set((await repo.packs(like.store)).map((k) => k.product_key));
+  const items = []; const seen = new Set([productKey(like)]);
+  for (const id of ids) {
+    const row = await repo.get(id);
+    if (!row || row.store !== like.store) continue;
+    const key = productKey(row);
+    if (seen.has(key)) continue;
+    if (packs.has(key)) throw new PortalError(`${row.product} is itself a pack, so it can’t go inside another one.`, { code: 'pack_in_pack', status: 400 });
+    seen.add(key); items.push({ key, handle: row.handle || '', product: row.product });
+  }
+  if (items.length < 2) throw new PortalError('Choose at least two products that are in this pack.', { code: 'items_required', field: 'items', status: 400 });
+  await repo.setPack({ store: like.store, key: productKey(like), product: like.product, handle: like.handle || '', productUrl: like.product_url || '', items, by: who(req) });
+  log.info('nutrition pack set', { store: like.store, pack: like.product, items: items.length, by: who(req) });
+  res.json({ ok: true, products: productOverview(await repo.list({ store: like.store }), await repo.packs(like.store)) });
+}));
+
+nutrition.delete('/packs/:id', wrap(async (req, res) => {
+  const { repo, row } = await load(req);
+  if (!(await repo.removePack(row.store, productKey(row)))) throw new PortalError('That product isn’t set up as a pack.', { code: 'not_found', status: 404 });
+  res.json({ ok: true, products: productOverview(await repo.list({ store: row.store }), await repo.packs(row.store)) });
+}));
+
+/**
+ * Add text for a product that isn't in any photo: copied from the product page, or typed in from the
+ * packaging or the client. It starts empty and pending, and is reviewed and approved like a photo.
+ */
+nutrition.post('/panels', wrap(async (req, res) => {
+  const repo = nutritionRepo(await getStore());
+  const like = isUuid(req.body?.like) ? await repo.get(req.body.like) : null;
+  if (!like) throw new PortalError('Choose the product first.', { code: 'product_required', field: 'like', status: 400 });
+  const source = req.body?.source === 'page' ? 'page' : req.body?.source === 'typed' ? 'typed' : null;
+  if (!source) throw new PortalError('Say where the text comes from.', { code: 'source_required', field: 'source', status: 400 });
+  const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source, by: who(req) });
+  log.info('nutrition text added by hand', { id: row.id, store: row.store, product: row.product, source, by: who(req) });
+  res.status(201).json({ ok: true, panel: view(row, { full: true }) });
+}));
+
 nutrition.get('/panels/:id', wrap(async (req, res) => {
   const { row } = await load(req);
   res.json({ ok: true, panel: view(row, { full: true }) });
@@ -133,6 +186,7 @@ nutrition.get('/panels/:id', wrap(async (req, res) => {
 /** The photo, fetched by us so the page can show it (portal pages only load images from our own address). */
 nutrition.get('/panels/:id/photo', wrap(async (req, res) => {
   const { row } = await load(req);
+  if ((row.source || 'photo') !== 'photo') throw new PortalError('This text has no photo.', { code: 'no_photo', status: 404 });
   let photo;
   try { photo = await fetchPhoto(row.image_url); } catch (err) {
     throw new PortalError(`The photo couldn't be loaded from the store (${String(err.message).slice(0, 80)}).`, { code: 'photo_unavailable', status: 502 });
@@ -160,7 +214,7 @@ nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
   const { repo, row } = await load(req);
   if (action === 'approve') {
     if (row.status !== 'pending') throw new PortalError('This panel has already been reviewed.', { code: 'locked', status: 409 });
-    if (req.body?.confirmed !== true) throw new PortalError('Tick the box to confirm you compared every value with the photo.', { code: 'confirm_required', field: 'confirmed', status: 400 });
+    if (req.body?.confirmed !== true) throw new PortalError(`Tick the box to confirm you compared every value with ${(row.source || 'photo') === 'photo' ? 'the photo' : 'where it came from'}.`, { code: 'confirm_required', field: 'confirmed', status: 400 });
     if (!row.content.nutrients.length && !row.content.ingredients) throw new PortalError('There is nothing to approve: no nutrition facts and no ingredients.', { code: 'empty', status: 400 });
     // An unresolved doubt has to be dealt with (fixed, or explained in the note) before it can go on a store.
     const checks = checkContent(row.content);
@@ -189,13 +243,14 @@ function batchStore(raw) {
   if (!v) throw new PortalError('Choose a store.', { code: 'store_required', field: 'store', status: 400 });
   return v.slice(0, 500);
 }
-const batchView = (p) => ({ handle: p.handle, product: p.product, productUrl: p.productUrl, photos: p.photos, hasNutrition: p.hasNutrition, hasIngredients: p.hasIngredients,
+const batchView = (p) => ({ handle: p.handle, product: p.product, productUrl: p.productUrl, photos: p.photos, sources: p.sources, pack: !!p.pack, items: p.items ?? [], hasNutrition: p.hasNutrition, hasIngredients: p.hasIngredients,
   problems: p.problems, sentAt: p.sentAt, sentHow: p.sentHow, changedSinceSent: p.changedSinceSent });
 
 /** What a batch for this store would hold. Changes nothing. */
 nutrition.get('/batch', wrap(async (req, res) => {
   const store = batchStore(req.query.store);
-  const products = buildBatch(await nutritionRepo(await getStore()).list({ store, status: 'approved' }));
+  const repo = nutritionRepo(await getStore());
+  const products = buildBatch(await repo.list({ store, status: 'approved' }), await repo.packs(store));
   res.json({ ok: true, store, canSend: !!storeAccess(store), products: products.map(batchView), ready: products.filter((p) => !p.problems.length).length });
 }));
 
@@ -208,7 +263,7 @@ nutrition.post('/batch', wrap(async (req, res) => {
   const store = batchStore(req.body?.store);
   const how = req.body?.how === 'store' ? 'store' : 'file';
   const repo = nutritionRepo(await getStore());
-  let products = buildBatch(await repo.list({ store, status: 'approved' }));
+  let products = buildBatch(await repo.list({ store, status: 'approved' }), await repo.packs(store));
   const held = products.filter((p) => p.problems.length);
   products = products.filter((p) => !p.problems.length);
   if (req.body?.only === 'new') products = products.filter((p) => !p.sentAt || p.changedSinceSent);
@@ -217,15 +272,18 @@ nutrition.post('/batch', wrap(async (req, res) => {
   const by = who(req);
   if (how === 'file') {
     const sent = await repo.markSent(products.flatMap((p) => p.panelIds), { batch, by, how: 'file' });
+    await repo.markPacksSent(store, products.filter((p) => p.pack).map((p) => p.packKey));
     log.info('nutrition batch exported', { store, batch, products: products.length, panels: sent, by });
     return res.json({ ok: true, how, batch, sent: products.length, held: held.map(batchView), results: products.map((p) => ({ handle: p.handle, product: p.product, ok: true })),
-      file: { store, batch, createdAt: new Date().toISOString(), createdBy: by, field: 'custom.nutrition_panel', type: 'json', products: products.map((p) => ({ handle: p.handle, product: p.product, productUrl: p.productUrl, value: p.value })) } });
+      file: { store, batch, createdAt: new Date().toISOString(), createdBy: by, field: 'custom.nutrition_panel', type: 'json', packField: 'custom.pack_contents', packType: 'list.product_reference',
+        products: products.map((p) => (p.pack ? { handle: p.handle, product: p.product, productUrl: p.productUrl, pack: true, contents: p.items.map((it) => it.handle) } : { handle: p.handle, product: p.product, productUrl: p.productUrl, value: p.value })) } });
   }
   const access = storeAccess(store);
   if (!access) throw new PortalError('This store isn’t set up for sending yet. Download the batch file instead.', { code: 'no_access', status: 409 });
   const results = await sendToShopify(access, products);
   const okHandles = new Set(results.filter((r) => r.ok).map((r) => r.handle));
   const sent = await repo.markSent(products.filter((p) => okHandles.has(p.handle)).flatMap((p) => p.panelIds), { batch, by, how: 'store' });
+  await repo.markPacksSent(store, products.filter((p) => p.pack && okHandles.has(p.handle)).map((p) => p.packKey));
   log.info('nutrition batch sent', { store, batch, products: okHandles.size, failed: results.length - okHandles.size, panels: sent, by });
   res.json({ ok: true, how, batch, sent: okHandles.size, held: held.map(batchView),
     results: products.map((p) => { const r = results.find((x) => x.handle === p.handle); return { handle: p.handle, product: p.product, ok: !!r?.ok, error: r ? r.error : 'Not attempted: the store refused our access.' }; }) });

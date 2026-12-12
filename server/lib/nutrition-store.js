@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
  * contract in memory for development and tests. Team only: nothing a client login can fetch reads it.
  */
 
-const LIST = 'id, created_at, updated_at, store, product, handle, product_url, image_url, position, ocr_confidence, status, note, edited_by, reviewed_by, reviewed_at, content, sent_at, sent_by, sent_batch, sent_how';
+const EMPTY = { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: '', contains: '' };
+const LIST = 'id, created_at, updated_at, store, product, handle, product_url, image_url, source, position, ocr_confidence, status, note, edited_by, reviewed_by, reviewed_at, content, sent_at, sent_by, sent_batch, sent_how';
 
 function pgRepo(store) {
   const q = (text, params) => store.query(text, params);
@@ -24,6 +25,24 @@ function pgRepo(store) {
       );
       return rows[0]?.id ?? null;
     },
+    /** Text for a product that didn't come from a photo: copied from its page, or typed in. Starts empty and pending. */
+    async addManual({ store: st, product, handle, productUrl, source, by }) {
+      const id = crypto.randomUUID();
+      return (await q(
+        `INSERT INTO portal_nutrition_panels (id, store, product, handle, product_url, image_url, source, position, ocr_confidence, read, content, edited_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, '{}'::jsonb, $8, $9) RETURNING *`,
+        [id, st, product, handle, productUrl, `manual:${id}`, source, JSON.stringify(EMPTY), by],
+      )).rows[0];
+    },
+    /** Products marked as packs of other products (table portal_nutrition_packs, migration 024). */
+    async packs(st) { return (await q('SELECT * FROM portal_nutrition_packs WHERE store = $1 ORDER BY product', [st])).rows; },
+    async setPack({ store: st, key, product, handle, productUrl, items, by }) {
+      return (await q(`INSERT INTO portal_nutrition_packs (store, product_key, product, handle, product_url, items, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (store, product_key) DO UPDATE SET product = EXCLUDED.product, handle = EXCLUDED.handle, product_url = EXCLUDED.product_url, items = EXCLUDED.items, updated_by = EXCLUDED.updated_by, updated_at = now()
+        RETURNING *`, [st, key, product, handle, productUrl, JSON.stringify(items), by])).rows[0];
+    },
+    async removePack(st, key) { return (await q('DELETE FROM portal_nutrition_packs WHERE store = $1 AND product_key = $2', [st, key])).rowCount > 0; },
+    async markPacksSent(st, keys) { if (!keys.length) return 0; return (await q('UPDATE portal_nutrition_packs SET sent_at = now() WHERE store = $1 AND product_key = ANY($2::text[])', [st, keys])).rowCount; },
     async list({ store: s = null, status = null } = {}) {
       const where = []; const params = [];
       if (s) { params.push(s); where.push(`store = $${params.length}`); }
@@ -56,6 +75,8 @@ function pgRepo(store) {
 function memRepo(store) {
   store._nutrition ??= new Map();
   const db = store._nutrition;
+  store._nutritionPacks ??= new Map();
+  const packs = store._nutritionPacks;
   const now = () => new Date().toISOString();
   const order = (a, b) => `${a.store}|${a.product}|${String(a.position).padStart(4, '0')}`.localeCompare(`${b.store}|${b.product}|${String(b.position).padStart(4, '0')}`);
   const copy = (r) => (r ? structuredClone(r) : null);
@@ -65,12 +86,26 @@ function memRepo(store) {
       if (old && (old.status !== 'pending' || old.edited_by)) return null;
       const row = {
         id: old?.id ?? crypto.randomUUID(), created_at: old?.created_at ?? now(), updated_at: now(), store: p.store, product: p.product, handle: p.handle,
-        product_url: p.productUrl, image_url: p.imageUrl, position: p.position, ocr_confidence: p.ocrConfidence, read: structuredClone(p.read),
+        product_url: p.productUrl, image_url: p.imageUrl, source: 'photo', position: p.position, ocr_confidence: p.ocrConfidence, read: structuredClone(p.read),
         content: structuredClone(p.content), status: 'pending', note: '', edited_by: '', reviewed_by: '', reviewed_at: null, sent_at: null, sent_by: '', sent_batch: '', sent_how: '',
       };
       db.set(row.id, row);
       return row.id;
     },
+    async addManual({ store: st, product, handle, productUrl, source, by }) {
+      const id = crypto.randomUUID();
+      const row = { id, created_at: now(), updated_at: now(), store: st, product, handle, product_url: productUrl, image_url: `manual:${id}`, source, position: 0, ocr_confidence: 0, read: {},
+        content: structuredClone(EMPTY), status: 'pending', note: '', edited_by: by, reviewed_by: '', reviewed_at: null, sent_at: null, sent_by: '', sent_batch: '', sent_how: '' };
+      db.set(id, row);
+      return copy(row);
+    },
+    async packs(st) { return [...packs.values()].filter((r) => r.store === st).sort((a, b) => a.product.localeCompare(b.product)).map(copy); },
+    async setPack({ store: st, key, product, handle, productUrl, items, by }) {
+      const row = { store: st, product_key: key, product, handle, product_url: productUrl, items: structuredClone(items), updated_by: by, updated_at: now(), sent_at: packs.get(`${st}|${key}`)?.sent_at ?? null };
+      packs.set(`${st}|${key}`, row); return copy(row);
+    },
+    async removePack(st, key) { return packs.delete(`${st}|${key}`); },
+    async markPacksSent(st, keys) { let n = 0; for (const k of keys) { const r = packs.get(`${st}|${k}`); if (r) { r.sent_at = now(); n += 1; } } return n; },
     async list({ store: s = null, status = null } = {}) {
       return [...db.values()].filter((r) => (!s || r.store === s) && (!status || r.status === status)).sort(order).map((r) => { const c = copy(r); delete c.read; return c; });
     },

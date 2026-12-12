@@ -1,0 +1,166 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+/**
+ * Products whose information is scattered: nutrition facts in one photo, ingredients in another or only in
+ * the page text. The Nutrition tab shows each product's pieces and where they come from, lets an operator
+ * add text that isn't in any photo, and accepts a nutrient the label gives only as a percentage.
+ */
+
+process.env.NODE_ENV = 'test';
+process.env.IP_HASH_SALT = 'test-salt-that-is-long-enough-to-be-valid-32';
+process.env.PORTAL_ADMIN_EMAIL = 'Team@Accessrank.test';
+process.env.PORTAL_ADMIN_PASSWORD = 'admin-password-for-tests';
+process.env.LIMIT_API_BURST_PER_MIN = '5000';
+process.env.LIMIT_PORTAL_LOGIN_BURST_PER_MIN = '5000';
+
+const app = (await import('../../server/app.js')).default;
+const { MemoryStore, _setStoreForTests } = await import('../../server/lib/store.js');
+const { SESSION_COOKIE } = await import('../../server/lib/portal.js');
+const { nutritionRepo } = await import('../../server/lib/nutrition-store.js');
+
+let server; let base; let store;
+before(async () => {
+  store = await MemoryStore.create();
+  _setStoreForTests(store);
+  server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { await new Promise((r) => server.close(r)); });
+
+let cookie = '';
+const call = async (method, pathname, json) => {
+  const res = await fetch(base + pathname, { method, redirect: 'manual', headers: { 'X-Forwarded-For': '203.0.113.60', ...(cookie ? { Cookie: cookie } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : undefined });
+  for (const set of res.headers.getSetCookie()) { const [pair] = set.split(';'); if (pair.startsWith(`${SESSION_COOKIE}=`)) cookie = pair.endsWith('=') ? '' : pair; }
+  const type = res.headers.get('content-type') || '';
+  return { status: res.status, body: type.includes('json') ? await res.json() : await res.text() };
+};
+const N = '/api/portal/nutrition';
+const S = 'https://seeds.example';
+const facts = { servingSize: '30g (about 10 crackers)', servingsPerContainer: '5', calories: 150, nutrients: [
+  { key: 'totalFat', amount: 11, unit: 'g', lessThan: false, dailyValue: 14 }, { key: 'totalCarbohydrate', amount: 8, unit: 'g', lessThan: false, dailyValue: 3 },
+  { key: 'protein', amount: 6, unit: 'g', lessThan: false, dailyValue: null }], ingredients: '', contains: '' };
+const read = (product, handle, n, content) => ({ store: S, product, handle, productUrl: `${S}/products/${handle}`, imageUrl: `${S}/img/${handle}-${n}.jpg`, position: n, ocrConfidence: 90, read: { panel: { flags: [] }, readings: [] }, content });
+const approve = async (id) => assert.equal((await call('POST', `${N}/panels/${id}/approve`, { confirmed: true })).status, 200);
+
+test('a product is assembled from a photo and from text that is not in any photo', async () => {
+  assert.equal((await call('POST', '/api/portal/login', { email: 'team@accessrank.test', password: 'admin-password-for-tests' })).status, 200);
+  const repo = nutritionRepo(store);
+  const photo = await repo.saveRead(read('Cumin Crackers', 'cumin', 8, facts));
+
+  let p = (await call('GET', `${N}/products?store=${encodeURIComponent(S)}`)).body.products[0];
+  assert.deepEqual([p.product, p.nutrition.state, p.ingredients.state, p.contains.state], ['Cumin Crackers', 'pending', 'missing', 'missing']);
+  assert.equal(p.nutrition.from[0].label, 'photo 8');
+  await approve(photo);
+
+  // The ingredients are only in the page text: add them as text, which is reviewed like a photo.
+  assert.equal((await call('POST', `${N}/panels`, { like: p.likeId })).body.code, 'source_required');
+  assert.equal((await call('POST', `${N}/panels`, { like: 'nope', source: 'page' })).body.code, 'product_required');
+  const text = (await call('POST', `${N}/panels`, { like: p.likeId, source: 'page' })).body.panel;
+  assert.deepEqual([text.status, text.source, text.label, text.product, text.handle], ['pending', 'page', 'text from the product page', 'Cumin Crackers', 'cumin']);
+  assert.equal((await call('GET', `${N}/panels/${text.id}/photo`)).body.code, 'no_photo');
+  assert.equal((await call('POST', `${N}/panels/${text.id}/approve`, { confirmed: true })).body.code, 'empty');
+  const saved = await call('PUT', `${N}/panels/${text.id}`, { content: { nutrients: [], ingredients: 'Sunflower seeds, sesame seeds, cumin, sea salt', contains: 'Sesame' }, note: '' });
+  assert.equal(saved.status, 200);
+  assert.match((await call('POST', `${N}/panels/${text.id}/approve`, {})).body.error, /where it came from/);
+  await approve(text.id);
+
+  p = (await call('GET', `${N}/products?store=${encodeURIComponent(S)}`)).body.products[0];
+  assert.deepEqual([p.nutrition.state, p.ingredients.state, p.contains.state], ['approved', 'approved', 'approved']);
+  assert.deepEqual([p.nutrition.from[0].label, p.ingredients.from[0].label], ['photo 8', 'text from the product page']);
+
+  // The batch for the store carries both pieces as one product.
+  const batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(S)}`)).body.products[0];
+  assert.deepEqual([batch.hasNutrition, batch.hasIngredients, batch.problems.length, batch.photos, batch.sources], [true, true, 0, [8], ['text from the product page', 'photo 8']]);
+});
+
+test('a nutrient the label gives only as a percentage can be saved, checked and sent', async () => {
+  const repo = nutritionRepo(store);
+  const id = await repo.saveRead(read('Plain Sardines', 'sardines', 4, facts));
+  const refused = await call('PUT', `${N}/panels/${id}`, { content: { ...facts, nutrients: [...facts.nutrients, { key: 'calcium', amount: '', unit: 'mg', dailyValue: '' }] }, note: '' });
+  assert.equal(refused.body.code, 'bad_value');
+  assert.match(refused.body.error, /only a percentage/);
+  const saved = (await call('PUT', `${N}/panels/${id}`, { content: { ...facts, nutrients: [...facts.nutrients, { key: 'calcium', amount: '', unit: 'mg', dailyValue: '45' }] }, note: '' })).body.panel;
+  const calcium = saved.checks.rows.find((r) => r.key === 'calcium');
+  assert.deepEqual([calcium.amount, calcium.dailyValue, calcium.check], [null, 45, 'unverified']);
+  assert.match(calcium.note, /only a percentage/);
+  await approve(id);
+  const out = (await call('POST', `${N}/batch`, { store: S, how: 'file', only: 'all' })).body;
+  const sent = out.file.products.find((x) => x.handle === 'sardines').value.rows.find((r) => r.label === 'Calcium');
+  assert.deepEqual([sent.amount, sent.dv], ['', '45%']);
+});
+
+test('two approved sources for the same piece are shown as a conflict, not merged', async () => {
+  const repo = nutritionRepo(store);
+  const a = await repo.saveRead(read('Seed Mix', 'mix', 2, facts));
+  const b = await repo.saveRead(read('Seed Mix', 'mix', 5, { ...facts, calories: 160 }));
+  await approve(a); await approve(b);
+  const p = (await call('GET', `${N}/products?store=${encodeURIComponent(S)}`)).body.products.find((x) => x.handle === 'mix');
+  assert.equal(p.nutrition.state, 'conflict');
+  assert.deepEqual(p.nutrition.from.map((f) => f.label), ['photo 2', 'photo 5']);
+  const batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(S)}`)).body.products.find((x) => x.handle === 'mix');
+  assert.match(batch.problems[0], /photo 2, photo 5/);
+});
+
+test('a product with several panels is set up as a pack of the products it repeats', async () => {
+  const repo = nutritionRepo(store);
+  const T = 'https://packs.example';
+  const at = (product, handle, n, content) => ({ ...read(product, handle, n, content), store: T, productUrl: `${T}/products/${handle}`, imageUrl: `${T}/img/${handle}-${n}.jpg` });
+  const cumin = { ...facts, calories: 150 }; const rosemary = { ...facts, calories: 140, nutrients: [{ ...facts.nutrients[0], amount: 10, dailyValue: 13 }, facts.nutrients[1], facts.nutrients[2]] };
+  const c = await repo.saveRead(at('Cumin Crackers', 'cumin', 4, cumin));
+  const r = await repo.saveRead(at('Rosemary Crackers', 'rosemary', 4, rosemary));
+  const p1 = await repo.saveRead(at('Board Pack', 'board-pack', 6, cumin));
+  const p2 = await repo.saveRead(at('Board Pack', 'board-pack', 7, { ...rosemary, calories: 145 }));
+  await approve(c); await approve(p1); await approve(p2);
+  const q = `${N}/products?store=${encodeURIComponent(T)}`;
+  let pack = (await call('GET', q)).body.products.find((x) => x.handle === 'board-pack');
+  assert.equal(pack.nutrition.state, 'conflict');
+  assert.deepEqual(pack.suggest.map((sg) => [sg.label, sg.match?.product ?? null, sg.near?.product ?? null, sg.near?.differs ?? null]), [['photo 6', 'Cumin Crackers', null, null], ['photo 7', null, 'Rosemary Crackers', ['Calories']]]);
+  assert.equal((await call('GET', `${N}/batch?store=${encodeURIComponent(T)}`)).body.products.find((x) => x.handle === 'board-pack').problems.length, 1);
+
+  assert.equal((await call('PUT', `${N}/packs`, { like: p1, items: [c] })).body.code, 'items_required');
+  assert.equal((await call('PUT', `${N}/packs`, { like: p1, items: [c, r, p2] })).status, 200);
+  pack = (await call('GET', q)).body.products.find((x) => x.handle === 'board-pack');
+  assert.deepEqual([pack.pack.setAside, pack.pack.complete, pack.pack.items.map((i) => [i.product, i.state])], [2, false, [['Cumin Crackers', 'approved'], ['Rosemary Crackers', 'pending']]]);
+
+  // Held back until every product in it is approved; then sent as a list of products, with no panel of its own.
+  let batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(T)}`)).body.products.find((x) => x.handle === 'board-pack');
+  assert.deepEqual([batch.pack, batch.problems], [true, ['Rosemary Crackers has no approved nutrition facts yet.']]);
+  await approve(r);
+  const out = (await call('POST', `${N}/batch`, { store: T, how: 'file', only: 'all' })).body;
+  assert.deepEqual(out.file.products.map((x) => [x.handle, x.pack === true, x.contents ?? null, !!x.value]), [['board-pack', true, ['cumin', 'rosemary'], false], ['cumin', false, null, true], ['rosemary', false, null, true]]);
+  assert.equal(out.file.packField, 'custom.pack_contents');
+  // A pack can't go inside another pack, and undoing it brings its own photos back.
+  assert.equal((await call('PUT', `${N}/packs`, { like: c, items: [p1, r] })).body.code, 'pack_in_pack');
+  assert.equal((await call('DELETE', `${N}/packs/${p1}`)).status, 200);
+  assert.equal((await call('GET', q)).body.products.find((x) => x.handle === 'board-pack').nutrition.state, 'conflict');
+});
+
+test('a pack is sent to the store as the list of products in it', async () => {
+  const { sendToShopify } = await import('../../server/lib/nutrition-send.js');
+  const calls = [];
+  const shop = http.createServer((req, res) => {
+    let body = ''; req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const { query, variables } = JSON.parse(body); calls.push({ query, variables });
+      res.setHeader('Content-Type', 'application/json');
+      if (/products\(/.test(query)) { const handle = variables.q.replace('handle:', ''); return res.end(JSON.stringify({ data: { products: { nodes: handle === 'gone' ? [] : [{ id: `gid://shopify/Product/${handle}`, handle }] } } })); }
+      return res.end(JSON.stringify({ data: { metafieldsSet: { metafields: [{ id: 'gid://shopify/Metafield/1' }], userErrors: [] } } }));
+    });
+  });
+  await new Promise((r) => shop.listen(0, '127.0.0.1', r));
+  process.env.NUTRITION_SHOPIFY_TEST_ORIGIN = `http://127.0.0.1:${shop.address().port}`;
+  try {
+    const results = await sendToShopify({ shop: 'x.myshopify.com', token: 't' }, [
+      { handle: 'board-pack', product: 'Board Pack', pack: true, items: [{ handle: 'cumin', product: 'Cumin' }, { handle: 'rosemary', product: 'Rosemary' }] },
+      { handle: 'other-pack', product: 'Other Pack', pack: true, items: [{ handle: 'cumin', product: 'Cumin' }, { handle: 'gone', product: 'Gone Crackers' }] },
+    ]);
+    assert.deepEqual(results.map((r) => [r.handle, r.ok]), [['board-pack', true], ['other-pack', false]]);
+    assert.match(results[1].error, /Gone Crackers, one of the products in this pack, was not found/);
+    const sets = calls.filter((c) => /metafieldsSet/.test(c.query));
+    assert.equal(sets.length, 1);
+    assert.deepEqual(sets[0].variables.m[0], { ownerId: 'gid://shopify/Product/board-pack', namespace: 'custom', key: 'pack_contents', type: 'list.product_reference', value: '["gid://shopify/Product/cumin","gid://shopify/Product/rosemary"]' });
+  } finally { delete process.env.NUTRITION_SHOPIFY_TEST_ORIGIN; await new Promise((r) => shop.close(r)); }
+});
