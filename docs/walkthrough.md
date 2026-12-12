@@ -7,10 +7,13 @@
 1. **Home page.** Waits for pop-ups that open on their own (newsletter, offers), tests each one, then tabs through the whole page.
 2. **Moving content.** Finds anything still moving with "reduce motion" on, and checks for a pause button a sighted keyboard user can see.
 3. **Phone menu.** At phone size, opens the menu with the keyboard, tabs through it, presses Escape.
-4. **Product page.** Picks an in-stock product from `/products.json` (Shopify) or the first product link. Opens the photo gallery, opens "Write a review" if there is one, and presses the quantity button.
-5. **Cart drawer.** Presses Add to cart, then inside the drawer changes the quantity, removes the item and checks the empty drawer.
-6. **Cart page.** Changes the quantity and removes the item on `/cart`.
-7. **Clean-up.** Empties the cart.
+4. **Product page.** Picks an in-stock product from `/products.json` (Shopify) or the first product link. Opens the photo gallery, opens "Write a review" if there is one and cancels it, and presses the quantity button.
+5. **Product page details.** Hovers over tooltips and then tries to reach them with the keyboard, presses a review star filter (and switches it off again), picks the subscription option if there is one, and presses an arrow key in each dropdown such as "Sort by".
+6. **Cart drawer.** Presses Add to cart, then inside the drawer changes the quantity, presses Add on a suggested item, removes the item and checks the empty drawer.
+7. **Cart page.** Changes the quantity and removes the item on `/cart`, then checks the empty cart page.
+8. **Clean-up.** Empties the cart.
+
+On the home, product and cart pages it also judges the page as a whole: a main heading, big titles not marked as headings, product cards with no name in text, and carousels that only turn with a mouse.
 
 axe runs in every state it opens (the open menu, gallery, review form, cart drawer, empty cart), not just on page load.
 
@@ -23,20 +26,27 @@ Each finding has a pattern ID from the Human Testing Pattern Library, the WCAG c
 | Pattern | What it checks |
 | --- | --- |
 | P01 | Pop-ups, drawers and menus: focus moves in, Tab stays in, Escape closes |
-| P02 | Focus isn't lost after a cart update, a removal or a pop-up closing |
-| P04 | Changes are announced once (not never, not 30 times) |
+| P02 | Focus isn't lost after a cart update, a removal, a pop-up closing or a cancelled form |
+| P03 | Nothing the pointer says can be clicked is out of Tab's reach (e.g. photo thumbnails made of divs) |
+| P04 | Changes are announced once: not never, not 30 times, not on page load; review filters say how many show |
 | P05 | Tab never lands on something off screen or covered |
 | P06 | Moving content can be paused with a button you can see |
-| P08 | Spoken names include the words on screen |
-| P09 | Links aren't announced as buttons; buttons that look disabled say so |
-| P10 | Form boxes and icon buttons reach 3:1 against what's behind them |
+| P07 | Hover details can be reached by keyboard and closed with Escape; carousels have buttons or keyboard support |
+| P08 | Spoken names include the words on screen; neighbours don't share a name ("Page 2" twice); the cart icon says its count |
+| P09 | Links aren't announced as buttons; buttons that look disabled say so; filters say when they're on |
+| P10 | Form boxes and icon buttons reach 3:1; main buttons (Add to cart) have a border or fill (best practice) |
+| P11 | Text on disabled buttons ("Sold out") is readable (best practice; WCAG exempts it) |
 | P12 | No tab stops that do nothing |
-| P18 | Email fields are marked for autofill |
+| P14 | Title or logo images don't have empty alt; alt text doesn't just repeat its heading |
+| P15 | Each page has an H1; section titles are headings; product cards have a name in text |
+| P16 | Dropdowns don't reload, scroll or move focus while an arrow key moves through them |
+| P17 | A suggested item in the cart that can't be added says so |
+| P18 | Email, name, phone and address fields are marked for autofill |
 | AXE | Any axe rule that fails in a state the page-load check never sees |
 
 ## What it can't do
 
-It is an automated keyboard walk-through, not human testing. It can't judge alt-text quality, reading order, hover-only content or how a real screen reader behaves. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.
+It is an automated keyboard walk-through, not human testing. It can't judge whether alt text describes the picture, whether reading order makes sense, whether an announcement says enough, or how a real screen reader behaves. It doesn't read text inside images (nutrition panels) and doesn't enter checkout. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.
 
 ## In the team portal
 
@@ -49,6 +59,16 @@ Tests: `tests/integration/portal-walk.test.js`.
 ## Known issue
 
 On freshemeals.com (Dawn 15 with Freshé's own drawer scripts) the test browser's tab crashes right after Add to cart, in both Playwright's headless shell and full Chromium. A real Chrome is fine: the drawer opens and takes focus. When it happens the step says so and lists what the page last loaded, and the rest of the walk carries on.
+
+## Running it on many stores
+
+```
+npm run walk:batch                          # every store in scripts/walk-stores.json
+npm run walk:batch -- --only fishwife        # just one of them
+npm run walk:batch -- --list my-stores.json  # another list, same shape
+```
+
+Results go to `walk-results/<date and time>/` (not committed): one JSON file per store, `Summary.md` (each store's theme, apps and findings, and how many stores had each problem) and `Summary.csv`. Each store is saved as it finishes, so Ctrl+C keeps what's done. Each result also records the store's theme and the review, subscription, email and overlay apps it loads (`site` in the JSON).
 
 ## Running it
 

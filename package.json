@@ -17,6 +17,7 @@
     "seed:operators": "node scripts/seed-operators.mjs",
     "scan": "node scripts/demo-scan.mjs",
     "walk": "node scripts/walkthrough.mjs",
+    "walk:batch": "node scripts/walk-batch.mjs",
     "preview:pdf": "node scripts/preview-pdf.mjs",
     "setup": "npx playwright install chromium webkit && npm run fonts && npm run images && npm run build",
     "test": "node --test --test-timeout=180000 \"tests/**/*.test.js\"",

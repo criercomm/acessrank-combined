@@ -69,38 +69,53 @@
         <li><strong>Checks moving content</strong>, such as sliders, marquees and videos, for anything that keeps moving with "reduce motion" on and has no visible pause button.</li>
         <li><strong>Opens the menu at phone size</strong> (a phone-width screen with touch) and runs the same pop-up tests on it, plus the axe rules while it's open.</li>
         <li><strong>Finds a product.</strong> It uses the product entered in the form, or picks an in-stock product from the store, preferring one with several photos.</li>
-        <li><strong>On the product page</strong> it opens the photo gallery or zoom, opens the "Write a review" form if there is one (it never submits it), and presses the quantity buttons, checking that focus isn't lost and that the change is announced.</li>
-        <li><strong>Adds the product to the cart</strong> with the keyboard and tests the cart drawer like any other pop-up: focus moves in, stays in, Escape closes it.</li>
-        <li><strong>On the cart page</strong> it changes the quantity and removes the item, checking focus and announcements after each change, then runs the axe rules on the empty cart.</li>
+        <li><strong>On the product page</strong> it opens the photo gallery or zoom, opens the "Write a review" form if there is one and cancels it (it never submits it), and presses the quantity buttons, checking that focus isn't lost and that the change is announced.</li>
+        <li><strong>Tries the product page details:</strong> hovers over tooltips and then tries to reach them with the keyboard, presses a review star filter and switches it off again, picks the subscription option if there is one, and presses an arrow key in dropdowns such as "Sort by".</li>
+        <li><strong>Adds the product to the cart</strong> with the keyboard and tests the cart drawer like any other pop-up: focus moves in, stays in, Escape closes it. Inside the drawer it presses Add on a suggested item, to see whether a refusal (such as sold out) is shown and announced.</li>
+        <li><strong>On the cart page</strong> it changes the quantity and removes the item, checking focus and announcements after each change, then checks the empty cart page.</li>
         <li><strong>Empties the cart</strong> at the end, so nothing is left behind.</li>
       </ol>
-      <p>A walk has two minutes. Anything still waiting when time runs out is marked skipped.</p>
+      <p>On the home, product and cart pages it also looks at the page as a whole: a main heading, big titles that aren't marked as headings, product cards with no name in text, and carousels that only turn with a mouse. A walk has two minutes. Anything still waiting when time runs out is marked skipped.</p>
 
       <h3>What it changes on the store</h3>
-      <p>Very little. It runs in its own browser, so no shopper sees anything. It adds one item to its own cart and empties it again. It never types an email address, never submits a form, never signs in and never goes to checkout. Every request carries a header naming it as the Accessrank walk-through. The add to cart may show up once in the store's analytics.</p>
+      <p>Very little. It runs in its own browser, so no shopper sees anything. It adds one item to its own cart (and, if the store accepts it, one suggested item) and empties it again. It never types an email address, never submits a form, never signs in and never goes to checkout. Every request carries a header naming it as the Accessrank walk-through. The add to cart may show up once in the store's analytics.</p>
 
       <h3>What each finding means</h3>
       <dl class="walk-about-checks">
         <dt>P01 · A pop-up, drawer or menu doesn't hold keyboard focus <span>WCAG 2.4.3 · high</span></dt>
         <dd>Focus stays behind when it opens, Tab moves out of it to the page behind, Escape doesn't close it, or focus doesn't come back when it closes. Only pop-ups that block the page are held to this; a small flyout that leaves the page usable is not.</dd>
         <dt>P02 · Keyboard focus is lost after an update <span>WCAG 2.4.3 · medium</span></dt>
-        <dd>After pressing a control (quantity, remove, add to cart), focus jumps back to the top of the page, so a keyboard user has to start again.</dd>
+        <dd>After pressing a control (quantity, remove, add to cart, cancel), focus jumps back to the top of the page, so a keyboard user has to start again.</dd>
+        <dt>P03 · Something can be clicked but can't be reached with Tab <span>WCAG 2.1.1 · medium</span></dt>
+        <dd>The pointer changes to a hand over it, but it isn't a link, button or anything Tab can reach. Photo thumbnails built from plain boxes are the usual case. Overlays that close a pop-up are left out.</dd>
         <dt>P04 · A change on the page isn't announced <span>WCAG 4.1.3 · medium</span></dt>
-        <dd>The cart count, total or quantity changes but nothing on the page tells a screen reader about it.</dd>
+        <dd>The cart count, total, quantity or filtered review list changes but nothing tells a screen reader. Also reported, as low: a message written many times for one change, or announced while the page loads before the shopper has done anything.</dd>
         <dt>P05 · Keyboard focus lands on something you can't see <span>WCAG 2.4.7 and 2.4.11 · medium</span></dt>
         <dd>The focused item is completely hidden, usually behind a sticky header or announcement bar, or is off screen. It checks again after the page has finished scrolling, and items that are only partly covered are not reported.</dd>
         <dt>P06 · Moving content has no visible way to pause it <span>WCAG 2.2.2 · high</span></dt>
         <dd>Something keeps moving for more than a moment even with "reduce motion" on, and its pause button is missing or off screen.</dd>
+        <dt>P07 · Something only works with a mouse <span>WCAG 2.1.1 and 1.4.13 · medium</span></dt>
+        <dd>Details that appear on mouse hover but can't be reached by keyboard, show nothing when focused, or don't close with Escape. Also a carousel with no Previous or Next buttons and nothing inside that Tab can reach.</dd>
         <dt>P08 · The spoken name doesn't match what's on screen <span>WCAG 2.5.3 · medium</span></dt>
-        <dd>A button or field says one thing on screen and something else to a screen reader, so a voice-control user saying the visible words can't reach it. Only short visible labels are compared, and small differences such as an asterisk or "(required)" are ignored.</dd>
+        <dd>A button or field says one thing on screen and something else to a screen reader, so a voice-control user saying the visible words can't reach it. Only short visible labels are compared, and small differences such as an asterisk or "(required)" are ignored. Also: two controls side by side with the same name (the "2" and the › arrow both read "Page 2"), and a cart icon that shows a count but doesn't say it.</dd>
         <dt>P09 · A control has the wrong role or no on/off state <span>WCAG 4.1.2 · low</span></dt>
-        <dd>A link that acts as a button, or a button that looks disabled but isn't marked as disabled.</dd>
+        <dd>A link that acts as a button, a button that looks disabled but isn't marked as disabled, or a review filter that doesn't say when it's switched on.</dd>
         <dt>P10 · A form box, icon or button outline is too faint <span>WCAG 1.4.11 · medium</span></dt>
-        <dd>The edge of a field or icon button is below 3 to 1 against what's behind it. It looks at the field's own border and any ring drawn by the box around it. Over a photo or gradient it can't measure, so it says nothing.</dd>
+        <dd>The edge of a field or icon button is below 3 to 1 against what's behind it. It looks at the field's own border and any ring drawn by the box around it. Over a photo or gradient it can't measure, so it says nothing. Also reported, as a low best practice: an Add to cart, Buy or Subscribe button with no border or fill, so it reads as plain text.</dd>
+        <dt>P11 · Text on a disabled button is hard to read <span>best practice · low</span></dt>
+        <dd>"Sold out" and similar text on a disabled button below 4.5 to 1. WCAG exempts disabled controls, but shoppers still need to read them.</dd>
         <dt>P12 · A tab stop does nothing <span>best practice · low</span></dt>
         <dd>Tab stops on something that isn't a control and does nothing when pressed. Scrolling areas, carousels and labelled regions are left out.</dd>
-        <dt>P18 · An email field isn't marked for autofill <span>WCAG 1.3.5 · medium</span></dt>
-        <dd>An email field without <code>autocomplete="email"</code>.</dd>
+        <dt>P14 · Alt text is missing or says nothing useful <span>WCAG 1.1.1 · medium or low</span></dt>
+        <dd>An image whose file name says it's a title or logo but whose alt text is empty, or alt text that only repeats the heading beside it. Whether alt text actually describes the picture still needs a person.</dd>
+        <dt>P15 · A heading or name is missing from the page structure <span>WCAG 1.3.1 · medium</span></dt>
+        <dd>A page with no main heading (H1), big bold text that is clearly a section title but isn't marked as a heading, or product cards that show no product name in text.</dd>
+        <dt>P16 · Something changes before the shopper has finished choosing <span>WCAG 3.2.2 · medium</span></dt>
+        <dd>A dropdown such as "Sort by" that loads a new page, scrolls away or moves focus as soon as an arrow key moves through it.</dd>
+        <dt>P17 · An action fails with no message <span>WCAG 3.3.1 · medium</span></dt>
+        <dd>Adding a suggested item in the cart is refused by the store (often because it's sold out) and nothing on screen or for a screen reader says so.</dd>
+        <dt>P18 · A form field isn't marked for autofill <span>WCAG 1.3.5 · medium</span></dt>
+        <dd>An email, name, phone or address field without the matching <code>autocomplete</code> value, such as <code>autocomplete="email"</code>.</dd>
         <dt>AXE · Automated rule failure in a state the page-load check never sees <span>various · high or medium</span></dt>
         <dd>A failure of a standard axe rule inside a menu, drawer, gallery or form that only exists after someone opens it. Each rule and element is reported once, in the first state it was seen.</dd>
       </dl>
@@ -117,7 +132,8 @@
       <h3>What it can't do</h3>
       <ul class="walk-about-list">
         <li><strong>It doesn't listen to a screen reader.</strong> It reads the names, roles and announcements in the page code, which is what a screen reader uses, but it doesn't hear how VoiceOver or NVDA actually reads the page, or whether the words make sense.</li>
-        <li><strong>It doesn't judge meaning.</strong> Whether alt text describes the photo, headings are in a sensible order, link text is clear, or instructions are understandable still needs a person.</li>
+        <li><strong>It doesn't judge meaning.</strong> Whether alt text describes the photo, headings are in a sensible order, link text is clear, an announcement says enough (the whole "2 cases, 20 tins, $79.60" and not just "2"), or instructions are understandable still needs a person.</li>
+        <li><strong>It doesn't read text inside images,</strong> so nutrition facts or ingredients that exist only in a product photo aren't caught.</li>
         <li><strong>It never tests checkout, sign-in or account pages,</strong> and it leaves Shop Pay, payment and other app frames alone. Problems inside those are missed.</li>
         <li><strong>It covers one path:</strong> the home page, one product, the cart drawer and the cart page. Collection pages, search, filters, the blog, contact forms and other templates aren't walked.</li>
         <li><strong>It checks two screen sizes only.</strong> Zoom to 200 or 400 percent, text spacing, landscape phones and tablets aren't tested.</li>

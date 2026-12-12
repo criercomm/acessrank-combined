@@ -32,8 +32,7 @@ const has = (r, pattern, re) => r.findings.some((f) => f.pattern === pattern && 
 
 test('every step runs on the practice store', () => {
   for (const r of [broken, good]) {
-    // The practice store has no review button, so that step is skipped by design.
-    assert.deepEqual(r.steps.filter((s) => s.status === 'skipped' && !/review form/.test(s.label)).map((s) => s.label), []);
+    assert.deepEqual(r.steps.filter((s) => s.status === 'skipped').map((s) => `${s.label}: ${s.note}`), []);
   }
 });
 
@@ -55,7 +54,7 @@ test('the cart keeps the shopper in place and says what changed (P02, P04)', () 
 
 test('names, roles, autofill, faint outlines, moving content and dead tab stops', () => {
   assert.ok(has(broken, 'P08', /"Send my code".*"Send Form"/));
-  assert.ok(has(broken, 'P08', /"Cart 1 item".*"View Cart"/));
+  assert.ok(has(broken, 'P08', /Shows 1 on the cart icon.*"View Cart"/));
   assert.ok(has(broken, 'P09', /announced as a button/));
   assert.ok(has(broken, 'P09', /Looks disabled/));
   assert.ok(has(broken, 'P18', /autocomplete/));
@@ -64,6 +63,27 @@ test('names, roles, autofill, faint outlines, moving content and dead tab stops'
   assert.ok(has(broken, 'P06', /pause button is off screen/));
   assert.ok(has(broken, 'P05', /Pause press logos/));
   assert.ok(has(broken, 'P12', /not a button, link or form field/));
+});
+
+test('the checks added from the Freshé human test (v0.2)', () => {
+  assert.ok(has(broken, 'P15', /Small meals, big protein.*isn't marked as a heading/));
+  assert.ok(has(broken, 'P15', /product card shows no product name/));
+  assert.ok(has(broken, 'P15', /Cart page \(empty\).*no main heading/));
+  assert.ok(has(broken, 'P14', /store-title\.png/));
+  assert.ok(has(broken, 'P14', /only repeats the heading next to it/));
+  assert.ok(has(broken, 'P11', /"Sold out" on a disabled button/));
+  assert.ok(has(broken, 'P10', /"Add to cart" has no border or fill/));
+  assert.ok(has(broken, 'P18', /asks for "name"/));
+  assert.ok(has(broken, 'P08', /both announced as "Page 2"/));
+  assert.ok(has(broken, 'P03', /Tab can't reach it/));
+  assert.ok(has(broken, 'P07', /carousel has no Previous or Next/));
+  assert.ok(has(broken, 'P07', /How subscriptions work.*keyboard can't reach/));
+  assert.ok(has(broken, 'P09', /"5 stars" filter.*switched on/));
+  assert.ok(has(broken, 'P04', /filtering by "5 stars"/));
+  assert.ok(has(broken, 'P04', /announced while the page loaded.*Showing 3 reviews/));
+  assert.ok(has(broken, 'P16', /"Sort by" dropdown loads a new page/));
+  assert.ok(has(broken, 'P02', /cancelling the review form/));
+  assert.ok(has(broken, 'P17', /Add Sold Out Tin.*nothing on screen/));
 });
 
 test('the fixed store passes', () => {

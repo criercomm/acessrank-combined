@@ -9,12 +9,21 @@
  *           menu and pop-ups that don't hold focus, a cart that drops focus and announces nothing,
  *           a logo strip that never stops with its pause button off screen, a cart link whose
  *           spoken name hides the count, a newsletter button named "Send Form", faint form boxes.
+ *           Since v0.2 it also plants the rest of that tester's findings that a script can catch: a section
+ *           title and product cards with no text name, a title image with empty alt, alt text that only
+ *           repeats its heading, faint "Sold out" text, an add-to-cart button with no border or fill,
+ *           a name field without autofill, a mouse-only carousel and thumbnail, a hover-only tooltip,
+ *           a star filter with no on/off state, a sort dropdown that reloads on an arrow key, review
+ *           pages with look-alike names, a cancel button that drops focus, a status message announced
+ *           on page load and a sold-out suggestion in the cart that fails silently.
  *   good:   the same store with those problems fixed, so the tests can check for false alarms.
  *
  *   import { startWalkStore } from './tests/fixtures/walk-store/server.mjs';
  *   const store = await startWalkStore({ mode: 'broken' });  // store.url, store.close()
  */
 import http from 'node:http';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 const PRODUCTS = [
   { id: 1, handle: 'sold-out-tin', title: 'Sold Out Tin', variants: [{ id: 101, available: false, price: '9.00' }] },
@@ -62,13 +71,29 @@ function page({ title, body, good, script = '' }) {
   .slide ul { background: rgba(255, 255, 255, 0.8); list-style: none; margin: 0; padding: 6px; display: inline-block; }
   .slide svg { fill: #365b9b; }
   .title-wrapper { ${good ? '' : 'display: none;'} }
+  .sec-title { font-size: 30px; font-weight: 700; margin: 24px 0 8px; }
+  .grid { list-style: none; padding: 0; display: flex; gap: 20px; }
+  .soldout { color: ${good ? '#b00020' : '#ff8a80'}; background: #fff; border: 1px solid #ccc; padding: 6px 10px; }
+  .carousel { width: 420px; overflow: hidden; border: 1px solid #ddd; }
+  .carousel .track { display: flex; }
+  .carousel .slide-item { flex: 0 0 210px; }
+  .add-btn { ${good ? 'background: #1a1a1a; color: #fff; border: 0; padding: 10px 18px;' : 'background: transparent; border: 0; padding: 10px 0; color: #1a1a1a;'} }
+  .thumb { display: inline-block; width: 48px; height: 48px; background: #ddd; border: 1px solid #767676; cursor: pointer; }
+  .sub-tooltip { position: relative; display: inline-block; }
+  .sub-tooltip__body { display: none; position: absolute; top: 1.6em; left: 0; width: 240px; background: #fff; border: 1px solid #333; padding: 8px; z-index: 5; }
+  .sub-tooltip:hover .sub-tooltip__body${good ? ', .sub-tooltip:focus-within .sub-tooltip__body' : ''} { display: block; }
+  .sub-tooltip.closed .sub-tooltip__body { display: none !important; }
+  .histogram__row { display: block; margin: 4px 0; }
+  .histogram__row.is-active { font-weight: 700; }
+  .carousel button, .sub-tooltip__trigger, .histogram__row, #rv-sort-apply, #write-review, #rv-cancel, .grid button, .fa { min-width: 32px; min-height: 32px; display: inline-block; }
+  .pagination a { display: inline-block; min-width: 32px; min-height: 32px; text-align: center; }
 </style></head><body>
 <a class="visually-hidden skip" href="#main">Skip to content</a>
 <header>
   <a href="/">Practice Store</a>
   <nav class="desktop-nav" aria-label="Main"><a href="/">Home</a><a href="/products/provence-tin">Shop</a><a href="/cart">Cart page</a></nav>
   <button id="menu-toggle" aria-expanded="false" aria-controls="menu-drawer">Menu</button>
-  <a href="/cart" id="cart-link" ${good ? '' : 'aria-label="View Cart"'}>Cart <span id="cart-count" class="visually-hidden"></span></a>
+  <a href="/cart" id="cart-link" ${good ? '' : 'aria-label="View Cart"'}>${good ? 'Cart ' : '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h3l2 10h9l2-7H6" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg> '}<span id="cart-count"></span></a>
 </header>
 <div id="menu-drawer" ${good ? 'role="dialog" aria-modal="true" aria-label="Menu"' : ''}>
   <a href="/">Home</a><br><a href="/products/provence-tin">Shop</a><br><a href="/cart">Cart page</a><br>
@@ -79,7 +104,8 @@ function page({ title, body, good, script = '' }) {
   <h2>Your cart</h2>
   <div id="drawer-items"></div>
   <p><a href="/cart">View cart page</a></p>
-  <p class="icon-plus">You may also like <button aria-label="Add Sold Out Tin"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></p>
+  <p id="upsell-msg" ${good ? 'role="alert"' : ''}></p>
+  <p class="icon-plus">You may also like <button id="upsell-add" aria-label="Add Sold Out Tin"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></p>
   <button id="drawer-close">Close cart</button>
 </div>
 <p id="cart-status" ${good ? 'role="status"' : ''} class="visually-hidden"></p>
@@ -119,9 +145,13 @@ const drawer = $('#cart-drawer'); let drawerOpener = null;
 function openDrawer(from) { drawerOpener = from; drawer.classList.add('open'); renderDrawer(); if (GOOD) $('#drawer-close').focus(); }
 function closeDrawer() { drawer.classList.remove('open'); if (GOOD && drawerOpener) drawerOpener.focus(); }
 $('#drawer-close').addEventListener('click', closeDrawer);
+$('#upsell-add').addEventListener('click', async () => {
+  const r = await fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 101, quantity: 1 }) });
+  if (!r.ok && GOOD) $('#upsell-msg').textContent = "Sold Out Tin is sold out, so it was not added.";
+});
 trap(drawer); opener(drawer, openDrawer, closeDrawer);
 async function cart() { return (await fetch('/cart.js')).json(); }
-async function setCount() { const c = await cart(); $('#cart-count').textContent = c.item_count ? c.item_count + ' item' + (c.item_count > 1 ? 's' : '') : ''; return c; }
+async function setCount() { const c = await cart(); $('#cart-count').textContent = c.item_count ? (GOOD ? c.item_count + ' item' + (c.item_count > 1 ? 's' : '') : String(c.item_count)) : ''; return c; }
 function say(t) { $('#cart-status').textContent = ''; setTimeout(() => { $('#cart-status').textContent = t; }, 50); }
 async function change(line, quantity, where) {
   const keep = document.activeElement && document.activeElement.dataset.action;
@@ -169,6 +199,19 @@ function home(good) {
   ${Array.from({ length: 6 }, (_, i) => `<a href="https://example.com/press${i}">Press logo ${i + 1}</a>`).join('')}
   ${Array.from({ length: 6 }, (_, i) => `<a href="https://example.com/press${i}" tabindex="-1" aria-hidden="true">Press logo ${i + 1}</a>`).join('')}
 </div></section><button class="pause" type="button">Pause press logos</button></div>
+<div class="banner"><img src="/img/store-title.png" alt="${good ? 'Practice Store: tinned meals since 2020' : ''}" width="320" height="60"></div>
+${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-title">Small meals, big protein</p>'}
+<p>Every tin is a full meal.</p>
+<section class="tins"><h2>Our tins</h2><img src="/img/tins.png" alt="${good ? 'Three tins stacked on a kitchen counter' : 'Our tins'}" width="240" height="120"></section>
+<h2>Shop the tins</h2>
+<ul class="grid">
+  <li class="card"><a href="/products/provence-tin" ${good ? '' : 'aria-label="Provence Tin"'}><img src="/img/provence.png" alt="" width="150" height="150">${good ? '<span>Provence Tin</span>' : ''}</a> <span>$7.95</span></li>
+  <li class="card"><span>Sold Out Tin</span> <button type="button" class="soldout" disabled>Sold out</button></li>
+</ul>
+<div class="carousel" aria-label="Tins up close">
+  <div class="track"><div class="slide-item"><img src="/img/a.png" alt="Provence Tin, open" width="200" height="120"></div><div class="slide-item"><img src="/img/b.png" alt="Provence Tin, closed" width="200" height="120"></div></div>
+  ${good ? '<button type="button" aria-label="Previous slide">‹</button><button type="button" aria-label="Next slide">›</button>' : ''}
+</div>
 <h2>Products</h2>
 <ul><li><a href="/products/provence-tin">Provence Tin</a></li>
 <li>Sold Out Tin ${good ? '<span>Sold out</span>' : '<span tabindex="0" class="sold">Sold out</span>'}</li></ul>
@@ -205,8 +248,41 @@ function product(good) {
   <input id="q" name="quantity" value="1" size="2" aria-label="Quantity">
   <button type="button" id="q-plus" aria-label="Increase quantity">+</button></span>
   <p id="q-status" ${good ? 'role="status"' : ''} class="visually-hidden"></p>
-  <button type="submit" name="add">Add to cart</button>
+  <button type="submit" name="add" class="add-btn">Add to cart</button>
 </form>
+<p>Photos: ${good ? '<button type="button" class="thumb" aria-label="Show photo 2"></button>' : '<span class="thumb" onclick="void 0"></span>'}</p>
+<p><span class="sub-tooltip">${good ? '<button type="button" class="sub-tooltip__trigger" aria-describedby="tip-body">How subscriptions work</button>' : '<span class="sub-tooltip__trigger">How subscriptions work</span>'}
+  <span class="sub-tooltip__body" id="tip-body" role="tooltip">Skip or cancel any time.</span></span></p>
+${good ? `<!-- Things real stores do that are fine, and once raised false alarms (batch of Dec 2026) -->
+<p><a href="/cart" aria-label="Cart, 0 items" class="fa">Cart [0]</a> <button type="button" class="fa" aria-label="Yes: 0 people found this review helpful.">Yes · 0</button>
+  <button type="button" class="fa" aria-haspopup="listbox" aria-expanded="false" aria-label="Select size">Twin/Twin XL</button>
+  <a href="/products/provence-tin" aria-label="View product Provence Tin" class="fa">PROVENCE TIN $7.95 RATING: 4.6 OUT OF 5.0</a></p>
+<p><a href="/products/provence-tin" aria-label="Provence Tin" class="fa" style="position:relative"><img src="/img/p.png" alt="" width="120" height="120"><span>NEW</span></a></p>
+<p><label for="borderless">Sort photos</label> <select id="borderless" style="border:0;background:transparent"><option>Newest</option><option>Oldest</option></select>
+  <label class="visually-hidden" for="hidden-box">Gift note</label><input id="hidden-box" class="visually-hidden"></p>
+<p style="font-size:30px;font-weight:700">Provence Tin</p>
+<nav aria-label="Tools"><button type="button" class="fa" aria-label="Search"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg></button> <a class="fa" href="/search">Search</a></nav>
+<p><button type="button" class="fa swatch-color" aria-label="Colour: white"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="#fefefe"/></svg></button>
+  <a class="fa btn" href="/cart" style="text-decoration:underline">Checkout later</a></p>` : ''}
+<p role="status" id="rv-load" class="visually-hidden"></p>
+<section class="reviews" aria-labelledby="rv-heading">
+  <h2 id="rv-heading">Reviews</h2>
+  <div class="histogram">
+    ${[5, 4].map((n) => (good
+      ? `<button type="button" class="histogram__row" aria-pressed="false" data-stars="${n}">${n} stars</button>`
+      : `<div class="histogram__row" role="button" tabindex="0" data-stars="${n}">${n} stars</div>`)).join('')}
+  </div>
+  <p id="rv-filter-status" ${good ? 'role="status"' : ''} class="visually-hidden"></p>
+  <label for="rv-sort">Sort by</label> <select id="rv-sort"><option>Most recent</option><option>Highest rating</option><option>Lowest rating</option></select>
+  ${good ? '<button type="button" id="rv-sort-apply">Sort</button>' : ''}
+  <ul id="rv-list"><li data-stars="5">Great tins.</li><li data-stars="5">Tasty and quick.</li><li data-stars="4">Good, a little salty.</li></ul>
+  <nav class="pagination" aria-label="Review pages"><a href="?page=1" aria-label="Page 1" aria-current="page">1</a> <a href="?page=2" aria-label="Page 2">2</a> <a href="?page=2" aria-label="${good ? 'Next page' : 'Page 2'}">›</a></nav>
+  <button type="button" id="write-review">Write a review</button>
+  <div id="review-form" hidden>
+    <label for="rv-name">Name</label> <input id="rv-name" class="field" ${good ? 'autocomplete="name"' : ''}>
+    <button type="button" id="rv-cancel">Cancel review</button>
+  </div>
+</section>
 <div class="review-card" tabindex="0" aria-label="Review by Sam. Rating: 5 out of 5 stars.">Sam Verified Buyer Lovely tin, would buy again and again. Published 01/02/26</div>
 <div class="photos" tabindex="0" style="display:flex;overflow-x:auto;width:220px;white-space:nowrap"><span style="flex:0 0 200px">Photo 1</span><span style="flex:0 0 200px">Photo 2</span></div>
 <p><a href="/products/provence-tin" aria-label="Provence Tin photo"><noscript><img src="/x.png" alt="Provence Tin"></noscript><span style="display:inline-block;width:40px;height:40px;background:#ccc"></span></a></p>
@@ -228,6 +304,27 @@ function product(good) {
   function setQ(v) { q.value = v; minus.classList.toggle('disabled', v <= 1); if (GOOD) { minus.setAttribute('aria-disabled', String(v <= 1)); document.getElementById('q-status').textContent = 'Quantity ' + v; } }
   document.getElementById('q-plus').addEventListener('click', () => setQ(Number(q.value) + 1));
   minus.addEventListener('click', () => { if (Number(q.value) > 1) setQ(Number(q.value) - 1); });
+  // Reviews: a status message on load (broken), star filters, sorting, the review form.
+  if (!GOOD) setTimeout(() => { document.getElementById('rv-load').textContent = 'Showing 3 reviews'; }, 200);
+  let active = null;
+  document.querySelectorAll('.histogram__row').forEach((row) => {
+    const go = () => {
+      active = active === row.dataset.stars ? null : row.dataset.stars;
+      document.querySelectorAll('.histogram__row').forEach((r) => { r.classList.toggle('is-active', r.dataset.stars === active); if (GOOD) r.setAttribute('aria-pressed', String(r.dataset.stars === active)); });
+      const shown = [...document.querySelectorAll('#rv-list li')].filter((li) => { const on = !active || li.dataset.stars === active; li.hidden = !on; return on; });
+      if (GOOD) document.getElementById('rv-filter-status').textContent = active ? 'Showing ' + shown.length + ' reviews with ' + active + ' stars' : 'Showing all reviews';
+    };
+    row.addEventListener('click', go);
+    if (!GOOD) row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+  if (!GOOD) document.getElementById('rv-sort').addEventListener('change', (e) => { location.search = '?sort=' + e.target.selectedIndex; });
+  const wr = document.getElementById('write-review'); const form = document.getElementById('review-form');
+  wr.addEventListener('click', () => { form.hidden = false; document.getElementById('rv-name').focus(); });
+  document.getElementById('rv-cancel').addEventListener('click', () => { form.hidden = true; if (GOOD) wr.focus(); else document.activeElement.blur(); });
+  const tip = document.querySelector('.sub-tooltip');
+  tip.addEventListener('keydown', (e) => { if (e.key === 'Escape' && GOOD) tip.classList.add('closed'); });
+  tip.addEventListener('mouseleave', () => tip.classList.remove('closed'));
+  tip.addEventListener('focusout', () => tip.classList.remove('closed'));
   document.getElementById('product-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     await fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 201, quantity: Number(q.value) }) });
@@ -267,6 +364,7 @@ export async function startWalkStore({ mode = 'broken' } = {}) {
     const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(h); };
     const cartJson = () => ({ item_count: items.reduce((n, i) => n + i.quantity, 0), items });
     if (url.pathname === '/') return html(home(good));
+    if (url.pathname.startsWith('/img/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
     if (url.pathname === '/products.json') return json({ products: PRODUCTS });
     if (url.pathname === '/products/provence-tin') return html(product(good));
     const js = url.pathname.match(/^\/products\/([\w-]+)\.js$/);

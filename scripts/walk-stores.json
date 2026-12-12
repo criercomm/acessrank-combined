@@ -1,0 +1,19 @@
+{
+  "about": "Stores for npm run walk:batch. A mix of food and drink brands (our market) and other Shopify stores, so the walk-through meets different themes, review apps, subscription apps and cart drawers. Freshé and Top Seedz are the two we know best, kept as a baseline. Add or remove stores freely; product is optional.",
+  "stores": [
+    { "url": "https://freshemeals.com", "product": "/products/accessibility-test-product", "note": "Client (Dawn, Judge.me, Seal). Human-tested Dec 2026." },
+    { "url": "https://topseedz.com", "note": "Client (Prestige-style theme, Yotpo, GS cart drawer)." },
+    { "url": "https://fishwife.com", "note": "Food: tinned fish." },
+    { "url": "https://www.graza.co", "note": "Food: olive oil." },
+    { "url": "https://omsom.com", "note": "Food: sauces." },
+    { "url": "https://brightland.co", "note": "Food: olive oil and vinegar." },
+    { "url": "https://drinkolipop.com", "note": "Drink: soda, subscriptions." },
+    { "url": "https://magicspoon.com", "note": "Food: cereal, subscriptions." },
+    { "url": "https://www.deathwishcoffee.com", "note": "Drink: coffee." },
+    { "url": "https://sietefoods.com", "note": "Food: tortillas and chips." },
+    { "url": "https://www.beardbrand.com", "note": "Grooming." },
+    { "url": "https://www.tentree.com", "note": "Clothing." },
+    { "url": "https://www.brooklinen.com", "note": "Home goods." },
+    { "url": "https://ruggable.com", "note": "Home goods." }
+  ]
+}

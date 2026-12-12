@@ -34,7 +34,8 @@ try {
   if (json) {
     console.log(JSON.stringify(r, null, 2));
   } else {
-    console.log(`\nKeyboard walk-through of ${r.url}  (${(r.durationMs / 1000).toFixed(0)}s)\n`);
+    console.log(`\nKeyboard walk-through of ${r.url}  (${(r.durationMs / 1000).toFixed(0)}s)`);
+    if (r.site) console.log(`Theme: ${r.site.theme || r.site.platform}${r.site.themeVersion ? ` ${r.site.themeVersion}` : ""}${r.site.apps.length ? `  Apps: ${r.site.apps.join(", ")}` : ""}\n`);
     console.log('Steps');
     for (const s of r.steps) console.log(`  ${s.status === 'done' ? '[done]   ' : s.status === 'note' ? '[note]   ' : '[skipped]'} ${s.label}${s.note ? `  - ${s.note}` : ''}`);
     console.log(`\nFound ${r.findings.length}: ${r.counts.high || 0} high, ${r.counts.medium || 0} medium, ${r.counts.low || 0} low\n`);

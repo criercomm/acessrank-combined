@@ -31,7 +31,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.1.0';
+export const WALK_VERSION = '0.2.1';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -40,14 +40,21 @@ const PHONE = { width: 390, height: 844 };
 export const PATTERNS = {
   P01: { wcag: '2.4.3', title: "A pop-up, drawer or menu doesn't hold keyboard focus", severity: 'high' },
   P02: { wcag: '2.4.3', title: 'Keyboard focus is lost after an update', severity: 'medium' },
+  P03: { wcag: '2.1.1', title: "Something can be clicked but can't be reached with Tab", severity: 'medium' },
   P04: { wcag: '4.1.3', title: "A change on the page isn't announced", severity: 'medium' },
   P05: { wcag: '2.4.7', title: "Keyboard focus lands on something you can't see", severity: 'medium' },
   P06: { wcag: '2.2.2', title: 'Moving content has no visible way to pause it', severity: 'high' },
+  P07: { wcag: '2.1.1', title: 'Something only works with a mouse', severity: 'medium' },
   P08: { wcag: '2.5.3', title: "The spoken name doesn't match what's on screen", severity: 'medium' },
   P09: { wcag: '4.1.2', title: 'A control has the wrong role or no on/off state', severity: 'low' },
   P10: { wcag: '1.4.11', title: 'A form box, icon or button outline is too faint', severity: 'medium' },
+  P11: { wcag: '', title: 'Text on a disabled button is hard to read', severity: 'low', bestPractice: true },
   P12: { wcag: '2.4.3', title: 'A tab stop does nothing', severity: 'low', bestPractice: true },
-  P18: { wcag: '1.3.5', title: "An email field isn't marked for autofill", severity: 'medium' },
+  P14: { wcag: '1.1.1', title: 'Alt text is missing or says nothing useful', severity: 'medium' },
+  P15: { wcag: '1.3.1', title: 'A heading or name is missing from the page structure', severity: 'medium' },
+  P16: { wcag: '3.2.2', title: "Something changes before the shopper has finished choosing", severity: 'medium' },
+  P17: { wcag: '3.3.1', title: 'An action fails with no message', severity: 'medium' },
+  P18: { wcag: '1.3.5', title: "A form field isn't marked for autofill", severity: 'medium' },
   AXE: { wcag: '', title: 'Automated rule failure in a state the page-load check never sees', severity: 'medium' },
 };
 
@@ -91,6 +98,17 @@ function installHelpers() {
   }
   /** Words only, so "Your name *" and "Your name" count as the same label. */
   const words = (t) => norm(String(t).replace(/\(required\)|\*|[:.!?,;]/gi, ' ')).toLowerCase();
+  /** Does the spoken name carry the words on screen? More than half of them, or the opening words of a long label, must be there (punctuation and prices don't count). */
+  function carries(spoken, shown) {
+    const toks = (t) => String(t).toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+    const a = new Set(toks(spoken)); let v = toks(shown);
+    const lettered = v.filter((w) => /[a-z]/.test(w));
+    if (lettered.length >= 2) v = lettered;
+    if (!v.length) return true;
+    // A long card ("PROVENCE TIN $7.95 RATING 4.6...") named by how it starts is fine too.
+    if (v.length > 3 && a.has(v[0]) && a.has(v[1])) return true;
+    return v.filter((w) => a.has(w)).length / v.length > 0.5;
+  }
   const CONTROL_ROLES = new Set(['button', 'link', 'checkbox', 'radio', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'switch', 'combobox']);
   function name(el) {
     if (!el || el.nodeType !== 1) return '';
@@ -187,6 +205,207 @@ function installHelpers() {
     return out;
   }
 
+  const HEADING = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
+  const CAROUSEL = '[class*="carousel" i],[class*="slider" i],[class*="swiper" i],[class*="slick" i],[class*="flickity" i],[class*="splide" i],[class*="slideshow" i],[aria-roledescription="carousel"]';
+  const TIP = '[role="tooltip"],[class*="tooltip" i],[class*="popover" i],[class*="tippy" i]';
+  const solid = (c) => { const l = lum(c); return !!l && l.a > 0.9; };
+  function withAlpha(c, a) {
+    const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return c;
+    const [r, g, b, a0 = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return `rgba(${r}, ${g}, ${b}, ${a0 * a})`;
+  }
+  /** Every colour that draws an edge around a control: borders, box-shadow rings, and ::before/::after rings or fills. */
+  function ownRing(el) {
+    const out = [];
+    const add = (st) => {
+      for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(st['border' + side + 'Width']) >= 1 && st['border' + side + 'Style'] !== 'none') out.push(st['border' + side + 'Color']);
+      for (const m of String(st.boxShadow).matchAll(/rgba?\([^)]+\)/g)) out.push(m[0]);
+    };
+    add(getComputedStyle(el));
+    for (const pseudo of ['::before', '::after']) {
+      const ps = getComputedStyle(el, pseudo);
+      if (ps.content === 'none') continue;
+      add(ps);
+      if (lum(ps.backgroundColor) && lum(ps.backgroundColor).a > 0.1) out.push(ps.backgroundColor);
+    }
+    return out;
+  }
+  const AUTOFILL = [
+    [/\b(first name|given name)\b/i, 'given-name'], [/\b(last name|surname|family name)\b/i, 'family-name'],
+    [/^(your |full )?name$/i, 'name'], [/\b(phone|mobile|telephone)\b/i, 'tel'], [/\b(zip|postal code|postcode|zip code)\b/i, 'postal-code'],
+    [/\b(street|address)\b/i, 'address-line1'], [/^city$/i, 'address-level2'],
+  ];
+
+  /**
+   * Checks added from the Freshé human test (Dec 2026): structure, alt text, disabled text, plain-text
+   * buttons, more autofill, look-alike names, cart counts, mouse-only clicks and mouse-only carousels.
+   * pageLevel: also judge the page as a whole (H1, section titles, product cards, carousels).
+   */
+  function extraChecks(root, pageLevel, all, out) {
+    const main = document.querySelector('main') || document.body;
+    if (pageLevel) {
+      // P15: a main heading.
+      const h1 = [...document.querySelectorAll('h1,[role="heading"][aria-level="1"]')].filter((h) => h.getClientRects().length && norm(h.textContent) && !h.closest('[aria-hidden="true"]'));
+      if (!h1.length) out.push({ pattern: 'P15', element: null, detail: "This page has no main heading (H1), so screen reader users can't jump straight to its content." });
+      // P15: big bold text that is clearly a section title but isn't marked as a heading.
+      const base = parseFloat(getComputedStyle(document.body).fontSize) || 16;
+      const seenT = new Set();
+      const headingWords = new Set([...document.querySelectorAll(HEADING)].map((h) => words(h.textContent)));
+      for (const el of main.querySelectorAll('p,span,div,strong,b,em')) {
+        if (seenT.size >= 3) break;
+        const t = norm([...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(' '));
+        if (t.length < 3 || t.length > 80 || !/[a-z]{3}/i.test(t) || /^[$€£\d]|\d[.,]\d\d\b|\bstars?\b|\breviews?\b/i.test(t)) continue;
+        const st = getComputedStyle(el); const fs = parseFloat(st.fontSize);
+        if (fs < Math.max(22, base * 1.35) || (parseInt(st.fontWeight, 10) < 500 && fs < 28)) continue;
+        if (!visible(el) || el.closest(HEADING + ',a,button,label,legend,summary,nav,header,footer,[role="dialog"],[aria-hidden="true"],[class*="marquee" i],[class*="announcement" i],[class*="price" i]') || el.querySelector(HEADING)) continue;
+        const tr = el.getBoundingClientRect();
+        if (tr.width < 40 || tr.height < fs * 0.8) continue; // visually hidden helper text
+        if (seenT.has(t) || headingWords.has(words(t))) continue; // a repeat of a real heading (sticky bars) is fine
+        seenT.add(t);
+        out.push({ pattern: 'P15', element: describe(el), detail: `"${t.slice(0, 60)}" looks like a section title but isn't marked as a heading, so screen reader users can't jump to it.` });
+      }
+      // P15: product cards whose only name is in a picture or a hidden label.
+      const cards = new Set();
+      for (const a of main.querySelectorAll('a[href*="/products/"]')) {
+        if (!visible(a)) continue;
+        const CARD = 'li,article,[class*="card" i],[class*="grid__item" i],[class*="product-item" i]';
+        const paths = (box) => new Set([...box.querySelectorAll('a[href*="/products/"]')].map((x) => { try { return new URL(x.href).pathname; } catch { return x.href; } }));
+        let card = a.closest(CARD);
+        // Widen to the whole card: the largest box that still only links to this one product.
+        for (let up = card && card.parentElement && card.parentElement.closest(CARD); up && paths(up).size === 1; up = up.parentElement && up.parentElement.closest(CARD)) card = up;
+        if (!card || cards.has(card) || card.closest('nav,header,footer') || paths(card).size !== 1) continue;
+        cards.add(card);
+        const left = norm(card.innerText + ' ' + card.textContent).replace(/[$€£]\s?[\d.,]+|[\d.,]+/g, ' ')
+          .replace(/\b(sold out|add to (cart|bag)|quick (add|view|shop)|choose options|select options|on sale|sale|new|from|regular|price|unit|per|each|save|off|view|add|reviews?|stars?|out of|rated|in stock|low stock|usd|eur|gbp)\b/gi, ' ')
+          .replace(/[^a-z]+/gi, ' ').trim();
+        if (!left) out.push({ pattern: 'P15', element: describe(card), detail: 'A product card shows no product name in text, so a screen reader user hears only a price or a picture.' });
+      }
+      // P07: a carousel with no buttons and nothing inside that Tab can reach.
+      let carousels = 0;
+      for (const c of document.querySelectorAll(CAROUSEL)) {
+        if (carousels >= 3) break;
+        if ((c.parentElement && c.parentElement.closest(CAROUSEL)) || c.closest('header,footer,nav') || !visible(c) || c.getBoundingClientRect().width < 300) continue;
+        const slides = [...c.querySelectorAll('[class*="slide" i],li,[role="group"]')].filter((x) => !x.matches(CAROUSEL));
+        if (slides.length < 2) continue;
+        // Its own buttons: inside it, or right beside it (themes often put the arrows in a sibling).
+        const cr = c.getBoundingClientRect();
+        const beside = [...(c.parentElement ? c.parentElement.children : [])].filter((x) => x !== c && (() => { const r = x.getBoundingClientRect(); return r.bottom > cr.top - 60 && r.top < cr.bottom + 60; })());
+        const buttons = [c, ...beside].flatMap((x) => [x, ...x.querySelectorAll('button,[role="button"],a[href^="#"],input[type="radio"]')]).filter((b) => b.matches('button,[role="button"],a[href^="#"],input[type="radio"]'))
+          .some((b) => /prev|next|previous|slide|arrow|go to|page|left|right|dot|pause|play|show/i.test(name(b) + ' ' + b.className + ' ' + (b.getAttribute('aria-controls') || '')));
+        const reach = c.querySelectorAll(FOCUSABLE).length > 0;
+        const scroller = [c, ...c.querySelectorAll('*')].slice(0, 200).some((x) => { const st = getComputedStyle(x); return /(auto|scroll)/.test(st.overflowX) && x.scrollWidth > x.clientWidth + 4; });
+        if (!buttons && !reach && !scroller) {
+          carousels += 1;
+          out.push({ pattern: 'P07', element: describe(c), detail: 'This carousel has no Previous or Next buttons and nothing in it can be reached with Tab, so it can only be turned with a mouse or a swipe.' });
+        }
+      }
+    }
+
+    // P14: empty alt on what looks like a title or logo image; alt text that only repeats the heading beside it.
+    for (const img of root.querySelectorAll('img')) {
+      if (!visible(img)) continue;
+      const r = img.getBoundingClientRect();
+      if (r.width < 120 || r.height < 30 || img.closest('a,button')) continue;
+      const alt = img.getAttribute('alt');
+      if (alt === null) continue; // missing alt: the standard rules report it
+      const file = (() => { try { return decodeURIComponent((img.currentSrc || img.src || '').split('?')[0].split('/').pop() || ''); } catch { return ''; } })();
+      if (!alt.trim() && /(logo|title|heading|headline|wordmark|banner|lettering|typography)/i.test(file)) {
+        out.push({ pattern: 'P14', element: describe(img), detail: `This image has empty alt text, but its file name (${file.slice(0, 60)}) suggests it shows a title or logo. If it has words in it, screen reader users miss them.` });
+      }
+      if (alt.trim().length >= 3) {
+        const box = img.closest('section,article,li,figure,[class*="card" i]') || img.parentElement;
+        if (box && [...box.querySelectorAll(HEADING)].some((h) => words(h.textContent) === words(alt))) {
+          out.push({ pattern: 'P14', severity: 'low', element: describe(img), detail: 'Its alt text only repeats the heading next to it, so it says nothing about the picture.' });
+        }
+      }
+    }
+
+    // P11: text on disabled buttons ("Sold out") that is hard to read. WCAG exempts it; shoppers still need it.
+    for (const el of root.querySelectorAll('button:disabled,input[type="submit"]:disabled,button[aria-disabled="true"],a[aria-disabled="true"]')) {
+      if (!visible(el)) continue;
+      const t = norm(el.innerText || el.value || '');
+      if (!/[a-z]{2}/i.test(t)) continue;
+      const st = getComputedStyle(el); const page = bgBehind(el);
+      if (!page) continue;
+      const own = solid(st.backgroundColor) ? st.backgroundColor : over(st.backgroundColor, page);
+      const op = Number(st.opacity);
+      const fgOn = over(st.color, own);
+      const fg = op < 1 ? over(withAlpha(fgOn, op), page) : fgOn;
+      const bg = op < 1 ? over(withAlpha(own, op), page) : own;
+      const r = ratio(fg, bg);
+      if (r !== null && r < 4.5) out.push({ pattern: 'P11', element: describe(el), detail: `"${t.slice(0, 40)}" on a disabled button is ${r.toFixed(2)}:1. WCAG exempts disabled controls, but shoppers still need to read it; aim for 4.5:1.` });
+    }
+
+    // P10 (best practice): a main action button with no border or fill, so it reads as plain text.
+    for (const el of root.querySelectorAll('button,input[type="submit"],a[class*="button" i],a[class*="btn" i]')) {
+      if (!visible(el) || el.disabled) continue;
+      const t = norm(el.innerText || el.value || '');
+      if (!/^(add to (cart|bag|basket)|buy( it)? now|check ?out|subscribe|sign up|place order)\b/i.test(t)) continue;
+      const st = getComputedStyle(el); const page = bgBehind(el);
+      if (/underline/.test(st.textDecorationLine || st.textDecoration)) continue; // a text link, and it looks like one
+      if (!page) continue;
+      const fill = lum(st.backgroundColor) && lum(st.backgroundColor).a > 0.05 ? (ratio(over(st.backgroundColor, page), page) || 1) : 1;
+      const rings = ownRing(el).map((c) => ratio(over(c, page), page)).filter((x) => x !== null);
+      if (fill < 1.2 && (rings.length ? Math.max(...rings) : 1) < 1.5) {
+        out.push({ pattern: 'P10', severity: 'low', bestPractice: true, wcag: '', title: 'A button has no border or fill', element: describe(el), detail: `"${t.slice(0, 40)}" has no border or fill, so it reads as plain text rather than a button.` });
+      }
+    }
+
+    // P18: name, phone and address fields, as well as email.
+    for (const el of root.querySelectorAll('input:not([type]),input[type="text"],input[type="tel"]')) {
+      if (!visible(el) || el.closest('[role="search"],form[action*="search"]')) continue;
+      const label = el.labels && el.labels.length ? words([...el.labels].map((l) => l.innerText).join(' ')) : words(el.getAttribute('aria-label') || el.placeholder || '');
+      const byName = words(String(el.name || el.id || '').replace(/[_\-[\]]+/g, ' '));
+      const hit = el.type === 'tel' ? [null, 'tel'] : AUTOFILL.find(([re]) => re.test(label)) || (!label && AUTOFILL.find(([re]) => re.test(byName)));
+      if (!hit) continue;
+      const want = hit[1];
+      const ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+      const ok = ac.some((tok) => tok === want || (want === 'tel' && tok.startsWith('tel')) || (want === 'name' && /name$/.test(tok)) || (want === 'address-line1' && /^(street-address|address-line\d)$/.test(tok)));
+      if (!ok) out.push({ pattern: 'P18', element: describe(el), detail: `It asks for "${(label || byName).slice(0, 40)}" but isn't marked for autofill (autocomplete="${want}").` });
+    }
+
+    // P08: two controls side by side with the same spoken name ("Page 2" on both the 2 and the › arrow).
+    const groups = new Map();
+    for (const el of all) {
+      const g = el.closest('nav,[role="navigation"],[class*="paginat" i]');
+      if (!g) continue;
+      const n = words(name(el)); const shown = norm(el.innerText);
+      if (!n || !/\d/.test(n) || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) continue;
+      if (!groups.has(g)) groups.set(g, new Map());
+      const m = groups.get(g); const prev = m.get(n);
+      if (!prev) { m.set(n, { el, shown }); continue; }
+      if (prev.el !== el && prev.shown !== shown && !(el.getAttribute('href') && el.getAttribute('href') === prev.el.getAttribute('href') && /[a-z]{3}/i.test(shown + prev.shown))) {
+        out.push({ pattern: 'P08', element: describe(el), detail: `Two controls side by side are both announced as "${name(el).slice(0, 40)}" (one shows "${prev.shown.slice(0, 20) || 'an icon'}", the other "${shown.slice(0, 20) || 'an icon'}"), so a screen reader user can't tell them apart.` });
+      }
+    }
+
+    // P08: a cart icon that shows a count but doesn't say it.
+    for (const el of root.querySelectorAll('a[href$="/cart"],a[href*="/cart?"],#cart-icon-bubble,button[aria-controls*="cart" i]')) {
+      if (!visible(el)) continue;
+      const shown = norm(el.innerText); const num = (shown.match(/\d+/) || [])[0];
+      if (!num || /[a-z]{3}/i.test(shown)) continue;
+      if (!name(el).includes(num)) out.push({ pattern: 'P08', element: describe(el), detail: `Shows ${num} on the cart icon but is announced as "${name(el).slice(0, 40) || 'nothing'}", without the number of items.` });
+    }
+
+    // P03: something the pointer says can be clicked, that Tab can never reach (a photo thumbnail made of a div).
+    const FOC = FOCUSABLE + ',label,[role="button"],[role="link"],[role="tab"],[role="option"],[role="menuitem"],[role="radio"],[role="checkbox"],[role="switch"]';
+    const pool = root === document ? main : root;
+    const cand = pool.querySelectorAll('div,span,li,img,svg,p,td,i,figure');
+    let clicks = 0;
+    for (let i = 0; i < cand.length && i < 4000 && clicks < 8; i++) {
+      const el = cand[i];
+      if (getComputedStyle(el).cursor !== 'pointer') continue;
+      if (el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer') continue;
+      if (el.closest(FOC) || el.querySelector(FOC) || el.closest('[aria-hidden="true"],[inert]')) continue;
+      if (/overlay|backdrop|scrim|mask|close|bullet|dot|paginat|loading|spinner/i.test(String(el.className) + ' ' + el.id + ' ' + String(el.parentElement && el.parentElement.className))) continue;
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 16 || r.height < 16 || (r.width > innerWidth * 0.8 && r.height > innerHeight * 0.5)) continue;
+      clicks += 1;
+      out.push({ pattern: 'P03', element: describe(el), detail: "The pointer shows this can be clicked, but Tab can't reach it, so keyboard users can't use it." });
+    }
+  }
+
   W.__ar = {
     describe, name, visible, seen, cssPath,
     active() {
@@ -215,7 +434,7 @@ function installHelpers() {
     liveReset() { W.__arLive = { writes: 0, texts: [] }; },
     liveRead() { return W.__arLive || { writes: 0, texts: [] }; },
     /* --- static checks on whatever is on screen now ---------------------- */
-    staticChecks(scopeSel) {
+    staticChecks(scopeSel, pageLevel = false) {
       const out = [];
       const root = (scopeSel && document.querySelector(scopeSel)) || document;
       const all = [...root.querySelectorAll('a[href],button,input,select,textarea,summary,[role="button"],[role="link"],[tabindex]')].filter(visible);
@@ -225,14 +444,17 @@ function installHelpers() {
         const isControl = ['A', 'BUTTON', 'SUMMARY'].includes(el.tagName) || CONTROL_ROLES.has(el.getAttribute('role') || '');
         if (aria && isControl && !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) {
           const shown = norm(el.innerText);
-          if (shown && shown.length <= 60 && /[a-z]{3}/i.test(shown) && !words(aria).includes(words(shown))) {
+          // Not judged: picture links whose only text is a badge ("NEW"), and custom dropdowns that show their current value.
+          const pictureLink = !!el.querySelector('img,picture,video');
+          const showsValue = el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded') || el.getAttribute('role') === 'combobox';
+          if (shown && shown.length <= 60 && /[a-z]{3}/i.test(shown) && !pictureLink && !showsValue && !carries(aria, shown)) {
             out.push({ pattern: 'P08', element: describe(el), detail: `Shows "${shown.slice(0, 60)}" but is announced as "${norm(aria).slice(0, 60)}".` });
           }
         }
         // P08: a form control named by a hidden label while different words label it on screen.
         if (aria && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) {
           const vis = el.labels && el.labels.length ? norm([...el.labels].map((l) => l.innerText).join(' ')) : '';
-          if (vis && !words(aria).includes(words(vis))) {
+          if (vis && !carries(aria, vis)) {
             out.push({ pattern: 'P08', element: describe(el), detail: `Labelled "${vis.slice(0, 60)}" on screen but announced as "${norm(aria).slice(0, 60)}".` });
           }
         }
@@ -269,6 +491,8 @@ function installHelpers() {
       // P10: form boxes and icon-only buttons too faint against what's behind them.
       for (const el of root.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),textarea,select')) {
         if (!visible(el)) continue;
+        const fr = el.getBoundingClientRect();
+        if (fr.width < 12 || fr.height < 12) continue; // visually hidden
         const s = getComputedStyle(el); const behind = bgBehind(el);
         if (!behind) continue; // on a photo or gradient: can't be measured reliably, so say nothing
         const own = ratio(s.backgroundColor, behind);
@@ -276,10 +500,12 @@ function installHelpers() {
         const fill = lumBg && lumBg.a > 0.9 && own !== null && own >= 3;
         const borders = outlineColours(el).map((c) => ratio(over(c, behind), behind)).filter((r) => r !== null);
         const best = borders.length ? Math.max(...borders) : 1;
-        if (!fill && best < 3) out.push({ pattern: 'P10', element: describe(el), detail: `Its outline is ${best.toFixed(2)}:1 against the background; it needs 3:1.` });
+        // Under 1.05 there is no edge drawn at all (a borderless design), which 1.4.11 doesn't judge.
+        if (!fill && best >= 1.05 && best < 3) out.push({ pattern: 'P10', element: describe(el), detail: `Its outline is ${best.toFixed(2)}:1 against the background; it needs 3:1.` });
       }
       for (const el of root.querySelectorAll('button, a[href], [role="button"]')) {
         if (!visible(el) || norm(el.innerText)) continue;
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true' || el.closest('[class*="disabled" i]') || /swatch|colou?r/i.test(String(el.className))) continue;
         const svg = el.querySelector('svg'); if (!svg) continue;
         const shape = svg.querySelector('path,line,polyline,circle,rect') || svg;
         const ss = getComputedStyle(shape); const es = getComputedStyle(el);
@@ -288,9 +514,33 @@ function installHelpers() {
         const bg = lum(es.backgroundColor) && lum(es.backgroundColor).a > 0.9 ? es.backgroundColor : bgBehind(el);
         if (!bg) continue;
         const best = Math.max(...paint.map((c) => ratio(over(c, bg), bg) || 21));
-        if (best < 3) out.push({ pattern: 'P10', element: describe(el), detail: `Its icon is ${best.toFixed(2)}:1 against the background; it needs 3:1.` });
+        if (best >= 1.05 && best < 3) out.push({ pattern: 'P10', element: describe(el), detail: `Its icon is ${best.toFixed(2)}:1 against the background; it needs 3:1.` });
       }
+      try { extraChecks(root, pageLevel, all, out); } catch (e) { out.push({ pattern: 'NOTE', detail: String(e && e.message) }); }
       return out;
+    },
+    /* --- hover details (P07) ---------------------------------------------- */
+    tipTriggers() {
+      const scope = document.querySelector('main') || document.body;
+      return [...scope.querySelectorAll('[class*="tooltip" i],[class*="popover" i],[data-tooltip],[aria-describedby],[class*="tippy" i]')]
+        .filter((el) => visible(el) && el.getAttribute('role') !== 'tooltip' && el.getBoundingClientRect().width < 500 && !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName))
+        .slice(0, 6).map((el, i) => W.__ar.mark(el, 'tip-' + i));
+    },
+    visibleTips() {
+      W.__arTipN = W.__arTipN || 0;
+      return [...document.querySelectorAll(TIP)].filter(visible).map((el) => {
+        let k = el.getAttribute('data-ar-tip');
+        if (!k) { k = 't' + (W.__arTipN++); el.setAttribute('data-ar-tip', k); }
+        return k;
+      });
+    },
+    /** Focus what a keyboard user would land on for this trigger: itself, a control inside it, or the control around it. */
+    focusTarget(sel) {
+      const el = document.querySelector(sel); if (!el) return null;
+      const f = el.matches(FOCUSABLE) ? el : (el.querySelector(FOCUSABLE) || el.closest(FOCUSABLE));
+      if (!f || !visible(f)) return null;
+      f.focus();
+      return document.activeElement === f ? W.__ar.mark(f, 'tipfocus-' + Date.now()) : null;
     },
     /** Regions that keep moving on their own (with reduced motion on), and whether a pause button is in view. */
     movement() {
@@ -362,6 +612,9 @@ async function acquire() {
 function release() { active -= 1; const next = waiting.shift(); if (next) next(); }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const HEADER = 'header, #shopify-section-header, [class*="site-header" i], [role="banner"]';
+/** How to call a control in a sentence when it has no name. */
+const called = (d) => (d.name ? `"${d.name.slice(0, 80)}"` : 'a control with no name');
 
 class Walk {
   constructor(deadline) {
@@ -383,7 +636,7 @@ class Walk {
     const same = this.findings.find((f) => f.pattern === pattern && f.step === step && f.detail === detail);
     if (same) { same.count += 1; if (element && same.alsoOn.length < 10) same.alsoOn.push(element.selector); return; }
     const p = PATTERNS[pattern];
-    this.findings.push({ pattern, wcag: extra.wcag ?? p.wcag, severity: extra.severity ?? p.severity, bestPractice: !!p.bestPractice, title: extra.title ?? p.title, step, detail, element, count: 1, alsoOn: [] });
+    this.findings.push({ pattern, wcag: extra.wcag ?? p.wcag, severity: extra.severity ?? p.severity, bestPractice: extra.bestPractice ?? !!p.bestPractice, title: extra.title ?? p.title, step, detail, element, count: 1, alsoOn: [] });
   }
 
   async step(label, fn) {
@@ -391,7 +644,7 @@ class Walk {
     const started = Date.now();
     try {
       const note = await fn();
-      this.steps.push({ label, status: note?.skipped ? 'skipped' : 'done', note: note?.note || '', ms: Date.now() - started });
+      this.steps.push({ label, status: note?.skipped ? 'skipped' : note?.partial ? 'note' : 'done', note: note?.note || '', ms: Date.now() - started });
     } catch (err) {
       log.debug('walk step failed', { label, err: err.message });
       this.steps.push({ label, status: 'skipped', note: `Couldn't finish this step (${err.message.split('\n')[0].slice(0, 120)}).`, ms: Date.now() - started });
@@ -425,10 +678,11 @@ class Walk {
    */
   async dismissConsent(page) {
     const done = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[id*="pc__banner"],[id*="privacy-banner" i],[aria-label*="cookie" i],[aria-label*="privacy" i]')]
+      const boxes = [...document.querySelectorAll('[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[id*="pc__banner"],[id*="privacy-banner" i],[aria-label*="cookie" i],[aria-label*="privacy" i],csm-cookie-consent')]
         .filter((b) => window.__ar.visible(b));
       for (const box of boxes) {
-        const buttons = [...box.querySelectorAll('button,a,[role="button"]')].filter((b) => window.__ar.visible(b));
+        const inside = box.shadowRoot || box;
+        const buttons = [...inside.querySelectorAll('button,a,[role="button"]')].filter((b) => window.__ar.visible(b));
         const pick = buttons.find((b) => /decline|reject|deny|only (necessary|essential)|necessary only/i.test(window.__ar.name(b)))
           || buttons.find((b) => /^(accept|accept all|agree|i agree|got it|ok|okay|allow)$/i.test(window.__ar.name(b)));
         if (pick) { pick.click(); return window.__ar.name(pick); }
@@ -462,9 +716,159 @@ class Walk {
     this.axeStates.push({ state, newRules: fresh });
   }
 
-  async static(page, step, scope = null) {
-    const found = await page.evaluate((sc) => window.__ar.staticChecks(sc), scope).catch(() => []);
-    for (const f of found) this.add(f.pattern, step, f.detail, f.element);
+  /** pageLevel: also judge the page as a whole (main heading, section titles, product cards, carousels). */
+  async static(page, step, scope = null, pageLevel = false) {
+    const found = await page.evaluate(({ sc, pl }) => window.__ar.staticChecks(sc, pl), { sc: scope, pl: pageLevel }).catch(() => []);
+    for (const f of found) {
+      if (f.pattern === 'NOTE') { log.debug('walk: a page check failed', { step, err: f.detail }); continue; }
+      this.add(f.pattern, step, f.detail, f.element, { severity: f.severity, bestPractice: f.bestPractice, title: f.title, wcag: f.wcag });
+    }
+  }
+
+  /** P04 (best practice): something announced while the page loaded, before the shopper did anything. */
+  async liveOnLoad(page, step) {
+    const l = await page.evaluate(() => window.__ar.liveRead()).catch(() => null);
+    if (l && l.writes > 0) {
+      this.add('P04', step, `A status message was announced while the page loaded, before the shopper did anything ("${(l.texts[0] || '').slice(0, 80)}").`, null, { severity: 'low', bestPractice: true, title: 'Something is announced as the page loads' });
+    }
+  }
+
+  /** P07: extra details that show on mouse hover. Can the keyboard reach them, and does Escape close them? */
+  async hoverChecks(page, step) {
+    const triggers = await page.evaluate(() => window.__ar.tipTriggers()).catch(() => []);
+    const done = new Set(); let found = 0;
+    for (const t of triggers) {
+      if (this.left() < 20000) break;
+      const before = await page.evaluate(() => window.__ar.visibleTips()).catch(() => []);
+      const hovered = await page.hover(t, { timeout: 2500 }).then(() => true).catch(() => false);
+      if (!hovered) continue;
+      await wait(500);
+      const after = await page.evaluate(() => window.__ar.visibleTips()).catch(() => []);
+      const fresh = after.filter((k) => !before.includes(k) && !done.has(k));
+      await page.mouse.move(1, 1); await wait(400);
+      if (!fresh.length) continue;
+      fresh.forEach((k) => done.add(k)); found += 1;
+      const tip = `[data-ar-tip="${fresh[0]}"]`;
+      const trig = await page.evaluate((s) => window.__ar.describe(document.querySelector(s)), t).catch(() => null);
+      const label = (trig?.name || 'this').slice(0, 50);
+      const focused = await page.evaluate((s) => window.__ar.focusTarget(s), t).catch(() => null);
+      if (!focused) { this.add('P07', step, `Extra details appear when the mouse is over "${label}", but the keyboard can't reach them.`, trig); continue; }
+      await wait(500);
+      const shown = await page.evaluate((s) => { const el = document.querySelector(s); return !!el && window.__ar.visible(el); }, tip).catch(() => false);
+      if (!shown) { this.add('P07', step, `Extra details appear when the mouse is over "${label}", but not when it's reached with the keyboard.`, trig); continue; }
+      await this.press(page, 'Escape', 400);
+      const still = await page.evaluate((s) => { const el = document.querySelector(s); return !!el && window.__ar.visible(el); }, tip).catch(() => false);
+      if (still) this.add('P07', step, `The extra details for "${label}" don't close with Escape.`, trig, { wcag: '1.4.13' });
+      await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()).catch(() => {});
+    }
+    return found;
+  }
+
+  /** P09, P04: a review star filter. Does it say it's switched on, and is the new list announced? */
+  async filterChecks(page, step) {
+    const f = await page.evaluate(() => {
+      const re = /^\s*[1-5]\s*(stars?|★)|\b[1-5]\s*stars?\b/i;
+      const c = [...document.querySelectorAll('button,[role="button"],a[href="#"],[tabindex="0"]')].find((x) => window.__ar.visible(x)
+        && x.closest('[class*="review" i],[class*="histogram" i],[id*="review" i]') && !x.closest('[class*="review-card" i]') && re.test(window.__ar.name(x)));
+      if (!c) return null;
+      const area = c.closest('[class*="review" i],[id*="review" i]') || document.body;
+      return { f: window.__ar.mark(c, 'filter'), area: window.__ar.mark(area, 'filter-area') };
+    }).catch(() => null);
+    if (!f) return false;
+    const read = () => page.evaluate(({ s, b }) => {
+      const el = document.querySelector(s); const box = document.querySelector(b);
+      return {
+        len: box ? box.innerText.length : 0, cls: el ? String(el.className) : '', name: el ? window.__ar.name(el) : '',
+        state: !!el && ['aria-pressed', 'aria-selected', 'aria-current', 'aria-checked', 'aria-expanded'].some((a) => el.hasAttribute(a)),
+        live: window.__ar.liveRead().writes,
+      };
+    }, { s: f.f, b: f.area });
+    const before = await read();
+    await page.evaluate(() => window.__ar.liveReset());
+    await page.focus(f.f).catch(() => {});
+    await this.press(page, 'Enter', 1800);
+    const after = await read().catch(() => null);
+    if (!after) return true;
+    const el = { body: false, name: before.name, selector: f.f, html: '' };
+    if (after.len !== before.len || after.cls !== before.cls) {
+      if (!after.state) this.add('P09', step, `The "${before.name.slice(0, 40)}" filter changes which reviews show but doesn't tell a screen reader it's switched on.`, el);
+      if (!after.live) this.add('P04', step, `After filtering by "${before.name.slice(0, 40)}", nothing tells a screen reader user how many reviews now show.`, el);
+    }
+    await page.focus(f.f).catch(() => {});
+    await this.press(page, 'Enter', 1200); // switch it off again
+    return true;
+  }
+
+  /** P04: choosing a subscription option shouldn't repeat the price announcement over and over. */
+  async subscriptionCheck(page, step) {
+    const r = await page.evaluate(() => {
+      const labelOf = (i) => `${i.labels && i.labels[0] ? i.labels[0].innerText : ''} ${i.closest('label') ? i.closest('label').innerText : ''}`;
+      const sub = [...document.querySelectorAll('input[type="radio"]')].find((i) => /subscri/i.test(labelOf(i)));
+      if (!sub) return null;
+      const other = sub.name ? [...document.querySelectorAll('input[type="radio"]')].find((x) => x !== sub && x.name === sub.name) : null;
+      return { sub: window.__ar.mark(sub, 'sub'), one: other ? window.__ar.mark(other, 'one-time') : null };
+    }).catch(() => null);
+    if (!r) return false;
+    await page.evaluate(() => window.__ar.liveReset());
+    await page.focus(r.sub).catch(() => {});
+    await this.press(page, 'Space', 2000);
+    const live = await page.evaluate(() => window.__ar.liveRead()).catch(() => ({ writes: 0 }));
+    if (live.writes > 6) this.add('P04', step, `Choosing the subscription option writes the status message ${live.writes} times, so a screen reader repeats itself.`, null, { severity: 'low', bestPractice: true });
+    if (r.one) { await page.focus(r.one).catch(() => {}); await this.press(page, 'Space', 800); }
+    return true;
+  }
+
+  /** P16: a dropdown that reloads, scrolls or steals focus as soon as an arrow key moves through it. */
+  async dropdownChecks(page, step, pageUrl) {
+    const sels = await page.evaluate(() => [...document.querySelectorAll('main select, [class*="review" i] select')]
+      .filter((s) => window.__ar.visible(s) && !s.disabled && s.options.length > 1 && !s.closest('form[action*="/cart/add"],product-form,variant-selects,variant-radios,[class*="variant" i],[class*="quantity" i]'))
+      .slice(0, 3).map((s, i) => window.__ar.mark(s, 'dd-' + i))).catch(() => []);
+    for (const s of sels) {
+      if (this.left() < 15000) break;
+      await page.focus(s).catch(() => {});
+      const before = await page.evaluate((sel) => { window.__arStay = 1; const el = document.querySelector(sel); return { y: scrollY, v: el.value, name: window.__ar.name(el) }; }, s).catch(() => null);
+      if (!before) continue;
+      await this.press(page, 'ArrowDown', 1500);
+      await page.waitForLoadState('domcontentloaded', { timeout: 3000 }).catch(() => {});
+      const after = await page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        return { stayed: window.__arStay === 1, y: scrollY, v: el ? el.value : null, focused: !!el && document.activeElement === el };
+      }, s).catch(() => ({ stayed: false }));
+      const el = { body: false, name: before.name, selector: s, html: '' };
+      const label = (before.name || 'unnamed').slice(0, 40);
+      if (!after.stayed) {
+        this.add('P16', step, `Pressing an arrow key in the "${label}" dropdown loads a new page straight away, before the shopper has chosen.`, el);
+        await this.goto(page, pageUrl).catch(() => {}); await wait(800);
+        break; // the page is fresh: its other dropdowns would have new marks
+      }
+      if (after.v === before.v) continue; // the arrow key opened the list instead: nothing to judge
+      if (!after.focused) this.add('P16', step, `Pressing an arrow key in the "${label}" dropdown moves keyboard focus away before the shopper has chosen.`, el);
+      else if (Math.abs(after.y - before.y) > 150) this.add('P16', step, `Pressing an arrow key in the "${label}" dropdown scrolls the page, so it jumps out of view before the shopper has chosen.`, el);
+      if (after.focused) await this.press(page, 'ArrowUp', 1000);
+    }
+    return sels.length;
+  }
+
+  /** P17: a suggested item in the cart that can't be added should say so. */
+  async upsellCheck(page, sel) {
+    const step = 'Cart drawer: suggested item';
+    const name = await page.evaluate((s) => { window.__arTextBefore = document.body.innerText; return window.__ar.name(document.querySelector(s)); }, sel).catch(() => '');
+    await page.evaluate(() => window.__ar.liveReset()).catch(() => {});
+    const resp = page.waitForResponse((r) => /\/cart\/add/.test(r.url()), { timeout: 5000 }).catch(() => null);
+    await page.focus(sel).catch(() => {});
+    await this.press(page, 'Enter', 200);
+    const r = await resp;
+    await wait(1200);
+    if (!r || r.status() < 400) return;
+    const body = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 80);
+    const after = await page.evaluate(() => {
+      const before = new Set(String(window.__arTextBefore || '').split('\n').map((x) => x.trim()));
+      const fresh = document.body.innerText.split('\n').map((x) => x.trim()).filter((x) => x && !before.has(x)).join(' ');
+      return { live: window.__ar.liveRead().writes, msg: /sold out|unavailable|not available|out of stock|couldn'?t|can'?t be added|cannot|error|try again|only \d+ left/i.test(fresh) };
+    }).catch(() => ({ live: 1, msg: true }));
+    if (!after.live && !after.msg) {
+      this.add('P17', step, `Pressing "${name.slice(0, 40)}" in the cart's suggestions fails (the store answered ${r.status()}${body ? `: ${body}` : ''}), and nothing on screen or for a screen reader says so.`, { body: false, name, selector: sel, html: '' });
+    }
   }
 
   async press(page, key, settle = 120) { await page.keyboard.press(key); await wait(settle); }
@@ -532,7 +936,7 @@ class Walk {
     // A menu button may keep focus while its list opens below it; a pop-up that covers the page may not.
     if (!inside && (modal || !onOpener)) {
       const where = await page.evaluate(() => window.__ar.active());
-      this.add('P01', step, `When ${name} opens, keyboard focus stays behind it${where.body ? '' : ` on "${where.name || where.selector}"`}, so a keyboard user can't reach it without tabbing through the page.`, el);
+      this.add('P01', step, `When ${name} opens, keyboard focus stays behind it${where.body ? '' : ` on ${called(where)}`}, so a keyboard user can't reach it without tabbing through the page.`, el);
     }
     const tabLoop = async (label) => {
       const count = Math.min(25, (await page.evaluate((s) => window.__ar.focusables(document.querySelector(s)).length, container)) + 3);
@@ -542,7 +946,9 @@ class Walk {
         const state = await page.evaluate(({ c, o }) => {
           const box = document.querySelector(c); const a = document.activeElement;
           const open = window.__ar.isOpen(c);
-          const ok = !!box && (box.contains(a) || (o && document.querySelector(o) === a));
+          // A cookie banner that is still open may take focus too: that's the banner's business, not this box's.
+          const consent = !!a && !!a.closest && !!a.closest('[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[class*="cmp" i],[id*="onetrust" i],csm-cookie-consent');
+          const ok = !!box && (box.contains(a) || (o && document.querySelector(o) === a) || consent);
           return { open, ok, where: window.__ar.active() };
         }, { c: container, o: opener });
         if (!state.open) break;
@@ -553,7 +959,7 @@ class Walk {
         }
       }
       if (leaked) {
-        this.add('P01', step, leaked.body ? `While ${label} is open, Tab moves out of it to the page behind.` : `While ${label} is open, Tab moves out of it to "${leaked.name || leaked.selector}" on the page behind.`, el);
+        this.add('P01', step, leaked.body ? `While ${label} is open, Tab moves out of it to the page behind.` : `While ${label} is open, Tab moves out of it to ${called(leaked)} on the page behind.`, el);
       }
       return leaked;
     };
@@ -578,7 +984,7 @@ class Walk {
       const back = await page.evaluate((s) => { const o = document.querySelector(s); return !!o && (document.activeElement === o || o.contains(document.activeElement)); }, opener);
       if (!back) {
         const where = await page.evaluate(() => window.__ar.active());
-        this.add('P02', step, `After ${name} closes, keyboard focus doesn't go back to the control that opened it${where.body ? ' (it drops to the top of the page)' : ` (it lands on "${where.name || where.selector}")`}.`, { body: false, name, selector: opener, html: '' });
+        this.add('P02', step, `After ${name} closes, keyboard focus doesn't go back to the control that opened it${where.body ? ' (it drops to the top of the page)' : ` (it lands on ${called(where)})`}.`, { body: false, name, selector: opener, html: '' });
       }
     }
   }
@@ -670,19 +1076,34 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
     const desk = await makeContext(DESKTOP);
     const home = await walk.newPage(desk);
     await walk.goto(home, url.href);
+    // What the store runs on, so results can be compared across themes and apps.
+    const site = await home.evaluate(() => {
+      const S = window.Shopify || null;
+      const srcs = [...document.scripts].map((x) => x.src).concat([...document.querySelectorAll('link[href]')].map((x) => x.href)).join(' ');
+      const APPS = { 'Judge.me': /judge\.me|jdgm/i, Yotpo: /yotpo/i, Okendo: /okendo/i, 'Stamped': /stamped\.io/i, 'Loox': /loox\.io/i, 'Klaviyo': /klaviyo/i,
+        'Seal Subscriptions': /sealsubscriptions/i, 'Recharge': /rechargecdn|rechargepayments/i, 'Skio': /skio/i, 'Rebuy': /rebuyengine/i, 'Gorgias': /gorgias/i,
+        'accessiBe': /acsbapp|accessibe/i, 'UserWay': /userway/i, 'AudioEye': /audioeye/i, 'EqualWeb': /equalweb/i };
+      return {
+        platform: S ? 'Shopify' : 'unknown',
+        theme: S && S.theme ? (S.theme.schema_name || S.theme.name || '') : '',
+        themeVersion: S && S.theme ? (S.theme.schema_version || '') : '',
+        apps: Object.keys(APPS).filter((k) => APPS[k].test(srcs)),
+      };
+    }).catch(() => ({ platform: 'unknown', theme: '', apps: [] }));
 
     await walk.step('Home page: tab through the page', async () => {
       await wait(1500); // pop-ups that open on their own usually do so in the first seconds
+      await walk.liveOnLoad(home, 'Home page');
       await walk.handleSurprises(home, 'Home page');
       await walk.axe(home, 'Home page');
-      await walk.static(home, 'Home page');
+      await walk.static(home, 'Home page', null, true);
       await home.evaluate(() => window.scrollTo(0, 0));
       const hidden = [];
       for (let i = 0; i < 120 && walk.left() > 8000; i++) {
         await walk.press(home, 'Tab', 30);
         const a = await home.evaluate(() => window.__ar.active());
         if (a.body && i > 2) break;
-        if (!a.body && !a.seen && !a.inMotion && !/skip/i.test(a.name)) hidden.push(a);
+        if (!a.body && !a.seen && !a.inMotion && !/skip/i.test(a.name) && !/cookie|consent|cmp-|onetrust/i.test(a.selector)) hidden.push(a);
         if (i % 20 === 19) await walk.handleSurprises(home, 'Home page');
       }
       // Stores that scroll smoothly are still on their way when we first look: look again once settled.
@@ -696,6 +1117,23 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
           const cover = window.__arCover;
           // Hidden only if no part of it shows: check near its top, middle and bottom.
           const r = el.getBoundingClientRect();
+          // What's on top must actually paint something: an invisible click-catcher doesn't hide anything.
+          const paints = (hit) => {
+            if (!hit) return false;
+            if (/^(IMG|SVG|VIDEO|CANVAS|PICTURE|IFRAME)$/i.test(hit.tagName) || (hit.innerText || '').trim()) return true;
+            for (let n = hit; n && n !== document.body; n = n.parentElement) {
+              const st = getComputedStyle(n);
+              if (Number(st.opacity) === 0) return false;
+              const m = st.backgroundColor.match(/rgba?\(([^)]+)\)/); const al = m ? Number(m[1].split(/[ ,/]+/).filter(Boolean)[3] ?? 1) : 0;
+              if (al > 0.05 || st.backgroundImage !== 'none') return true;
+            }
+            return false;
+          };
+          if (r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) {
+            const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 2); const cy = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 2);
+            const top = document.elementFromPoint(cx, cy);
+            if (top && (!paints(top) || top.closest('[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[class*="cmp" i],csm-cookie-consent'))) return false;
+          }
           if (r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) {
             const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 2);
             for (const y of [r.top + 2, r.top + r.height / 2, r.bottom - 2]) {
@@ -710,7 +1148,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       }
       for (const a of confirmed.slice(0, 6)) {
         const by = a.cover && !a.cover.body ? ` It's completely hidden behind ${a.cover.name ? `"${a.cover.name.slice(0, 50)}"` : a.cover.selector} (often a sticky header or announcement bar; WCAG 2.4.11).` : " It's off screen.";
-        walk.add('P05', 'Home page', `Tab lands on "${(a.name || a.selector).slice(0, 80)}", but a keyboard user can't see it.${by}`, a);
+        walk.add('P05', 'Home page', `Tab lands on ${called(a)}, but a keyboard user can't see it.${by}`, a);
       }
     });
 
@@ -733,8 +1171,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       await wait(1500);
       await walk.handleSurprises(p, 'Phone menu');
       const opener = await p.evaluate(() => {
-        const cands = [...document.querySelectorAll('header button, header summary, header [role="button"], header a[aria-controls], [aria-controls], [data-drawer-id], summary')]
-          .filter((el) => window.__ar.visible(el) && /menu|navigation|nav\b/i.test(window.__ar.name(el) + ' ' + (el.getAttribute('aria-controls') || '') + ' ' + (el.getAttribute('data-drawer-id') || '') + ' ' + el.className));
+        const cands = [...document.querySelectorAll('header button, header summary, header [role="button"], header a[aria-controls], [aria-controls], [data-drawer-id], summary, nav button, [class*="header" i] button, button[aria-label*="menu" i], button[aria-label*="navigation" i], button[class*="hamburger" i], button[class*="menu" i]')]
+          .filter((el) => window.__ar.visible(el) && /menu|navigation|nav\b|hamburger/i.test(window.__ar.name(el) + ' ' + (el.getAttribute('aria-controls') || '') + ' ' + (el.getAttribute('data-drawer-id') || '') + ' ' + el.className));
         // A real toggle says so (aria-expanded or a target); prefer it over any other "menu" button.
         cands.sort((a, b) => (b.hasAttribute('aria-expanded') || b.hasAttribute('aria-controls')) - (a.hasAttribute('aria-expanded') || a.hasAttribute('aria-controls')));
         return cands[0] ? window.__ar.mark(cands[0], 'menu-opener') : null;
@@ -791,12 +1229,14 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       await walk.step('Product page: photo gallery', async () => {
         await walk.goto(prod, productUrl);
         await wait(1000);
+        await walk.liveOnLoad(prod, 'Product page');
         await walk.handleSurprises(prod, 'Product page');
         await walk.axe(prod, 'Product page');
-        await walk.static(prod, 'Product page');
+        await walk.static(prod, 'Product page', null, true);
         const opener = await prod.evaluate(() => {
-          const c = [...document.querySelectorAll('modal-opener button, [aria-haspopup="dialog"], button, a[href^="#"]')]
-            .find((el) => window.__ar.visible(el) && /open media|zoom|enlarge|gallery|view image|full ?screen/i.test(window.__ar.name(el) + ' ' + el.className));
+          const c = [...document.querySelectorAll('modal-opener button, [aria-haspopup="dialog"], button, a[href^="#"], [data-fancybox], [data-pswp], [data-zoom], [data-action*="zoom" i], [class*="product" i] a[href*="/cdn/shop/"]')]
+            .find((el) => window.__ar.visible(el) && !el.closest('header,footer,nav') && (el.matches('[data-fancybox],[data-pswp],[data-zoom],[data-action*="zoom" i],a[href*="/cdn/shop/"]')
+              || /open media|zoom|enlarge|gallery|view image|full ?screen|lightbox|magnif|expand image/i.test(window.__ar.name(el) + ' ' + el.className)));
           return c ? window.__ar.mark(c, 'gallery-opener') : null;
         });
         if (!opener) return { skipped: true, note: 'No photo gallery button found.' };
@@ -815,7 +1255,24 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         await walk.press(prod, 'Enter', 1200);
         await walk.static(prod, 'Product page: review form');
         await walk.axe(prod, 'Product page: review form');
+        // Cancelling the form should leave focus somewhere sensible, not at the top of the page.
+        const cancel = await prod.evaluate(() => {
+          const b = [...document.querySelectorAll('button,a,[role="button"]')].find((x) => window.__ar.visible(x) && /^cancel/i.test(window.__ar.name(x)));
+          return b ? window.__ar.mark(b, 'review-cancel') : null;
+        });
+        if (cancel) await walk.pressAndCheck(prod, { selector: cancel, step: 'Product page: cancel the review form', what: 'cancelling the review form', expectAnnounce: false, settle: 800 });
         return {};
+      });
+
+      await walk.step('Product page: hover details, review filters, subscriptions and dropdowns', async () => {
+        const step = 'Product page';
+        const tips = await walk.hoverChecks(prod, `${step}: hover details`);
+        const filter = await walk.filterChecks(prod, `${step}: review filter`);
+        const sub = await walk.subscriptionCheck(prod, `${step}: subscription option`);
+        const drops = await walk.dropdownChecks(prod, `${step}: dropdowns`, productUrl);
+        const tried = [tips && 'hover details', filter && 'a review filter', sub && 'a subscription option', drops && 'dropdowns'].filter(Boolean);
+        if (!tried.length) return { skipped: true, note: 'No hover details, review filters, subscription options or dropdowns found.' };
+        return { note: `Tried ${tried.join(', ')}.` };
       });
 
       await walk.step('Product page: quantity', async () => {
@@ -823,7 +1280,13 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
           const scope = document.querySelector('main') || document;
           const b = [...scope.querySelectorAll('quantity-input button, form[action*="/cart/add"] button, .product-form__quantity button, button[name="plus"]')]
             .find((x) => window.__ar.visible(x) && (x.name === 'plus' || /increase|plus|^\+$/i.test(window.__ar.name(x))));
-          return b ? window.__ar.mark(b, 'qty-plus') : null;
+          if (b) return window.__ar.mark(b, 'qty-plus');
+          // Other themes: the buttons sit beside the quantity box, wherever that is.
+          const box = [...scope.querySelectorAll('input[name="quantity"], input[id*="quantity" i], input[class*="quantity" i], input[class*="qty" i]')].find((x) => x.type !== 'hidden' && window.__ar.visible(x));
+          let wrap = box; let near = [];
+          for (let k = 0; box && k < 3 && wrap.parentElement && !near.length; k++) { wrap = wrap.parentElement; near = [...wrap.querySelectorAll('button,[role="button"]')].filter((x) => window.__ar.visible(x)); }
+          const plus2 = near.find((x) => /increase|plus|increment|add one|more|^\+$/i.test(window.__ar.name(x) + ' ' + x.className + ' ' + (x.getAttribute('data-action') || ''))) || (near.length === 2 ? near[1] : null);
+          return plus2 ? window.__ar.mark(plus2, 'qty-plus') : null;
         });
         if (!plus) return { skipped: true, note: 'No quantity buttons found.' };
         await walk.static(prod, 'Product page: quantity');
@@ -874,7 +1337,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         }, add).catch(() => ({}));
         // Inside the open drawer: change the quantity, remove the item, then check the empty drawer.
         const during = async (container) => {
-          await walk.static(prod, 'Header with an item in the cart'); // e.g. a cart link whose hidden label leaves out the count
+          await walk.static(prod, 'Header with an item in the cart', HEADER); // e.g. a cart link whose hidden label leaves out the count
           const btn = (re) => prod.evaluate(({ c, src }) => {
             const r = new RegExp(src, 'i');
             const b = [...document.querySelector(c).querySelectorAll('button,a,[role="button"]')].find((x) => window.__ar.visible(x) && (r.test(window.__ar.name(x)) || r.test(x.name || '')));
@@ -882,6 +1345,15 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
           }, { c: container, src: re });
           const plus = await btn('increase|^plus$|^\\+$');
           if (plus) await walk.pressAndCheck(prod, { selector: plus, step: 'Cart drawer: change quantity', what: 'changing the quantity in the cart' });
+          // A suggested item ("You may also like"): if the store refuses it, the shopper must be told.
+          const up = await prod.evaluate((c) => {
+            const box = document.querySelector(c);
+            const b = [...box.querySelectorAll('button,[role="button"]')].find((x) => window.__ar.visible(x) && !x.dataset.action
+              && !/quantity|increase|decrease|remove|delete|close|check ?out|view cart|continue/i.test(window.__ar.name(x))
+              && (x.closest('[class*="upsell" i],[class*="recommend" i],[class*="complementary" i],[class*="also" i],[class*="cross-sell" i],[class*="suggest" i]') || /^(add|\+)(\s|$)/i.test(window.__ar.name(x))));
+            return b ? window.__ar.mark(b, 'upsell') : null;
+          }, container).catch(() => null);
+          if (up) await walk.upsellCheck(prod, up);
           const remove = await btn('remove|delete');
           if (!remove) return null;
           await walk.pressAndCheck(prod, { selector: remove, step: 'Cart drawer: remove item', what: 'removing an item from the cart' });
@@ -938,11 +1410,11 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
             const st = getComputedStyle(d); const r = d.getBoundingClientRect();
             return `cart drawer classes "${String(d.className).slice(0, 60)}", visibility ${st.visibility}, ${Math.round(r.width)}x${Math.round(r.height)}`;
           }).catch((e) => `couldn't read the page (${e.message.split('\n')[0].slice(0, 60)})`);
-          await walk.static(prod, 'Header with an item in the cart').catch(() => {});
+          await walk.static(prod, 'Header with an item in the cart', HEADER).catch(() => {});
           if (crashed) {
-            return { note: `The item was added, then the store's page crashed the test browser, so the cart drawer wasn't tested. Last things the page loaded: ${lastLoads.join(', ') || 'none'}${pageErrors.length ? `. Page errors: ${pageErrors.join(' | ')}` : ''}.` };
+            return { partial: true, note: `The item was added, then the store's page crashed the test browser, so the cart drawer wasn't tested. Last things the page loaded: ${lastLoads.join(', ') || 'none'}${pageErrors.length ? `. Page errors: ${pageErrors.join(' | ')}` : ''}.` };
           }
-          return { note: `The item was added, but no cart drawer opened that we could test. Now on ${new URL(prod.url()).pathname}; ${state}.` };
+          return { partial: true, note: `The item was added, but no cart drawer opened that we could test. Now on ${new URL(prod.url()).pathname}; ${state}.` };
         }
         await prod.close().catch(() => {});
         return {};
@@ -964,7 +1436,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         await wait(800);
         await walk.handleSurprises(cartPage, 'Cart page');
         await walk.axe(cartPage, 'Cart page');
-        await walk.static(cartPage, 'Cart page');
+        await walk.static(cartPage, 'Cart page', null, true);
         const find = (re) => cartPage.evaluate((src) => {
           const r = new RegExp(src, 'i'); const main = document.querySelector('main') || document;
           const b = [...main.querySelectorAll('button,a,[role="button"]')].find((x) => window.__ar.visible(x) && (r.test(window.__ar.name(x)) || r.test(x.name || '')));
@@ -976,6 +1448,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         if (remove) await walk.pressAndCheck(cartPage, { selector: remove, step: 'Cart page: remove item', what: 'removing an item on the cart page' });
         await wait(500);
         await walk.axe(cartPage, 'Cart page (empty)');
+        await walk.static(cartPage, 'Cart page (empty)', null, true);
         return {};
       });
     }
@@ -993,6 +1466,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       level,
       version: WALK_VERSION,
       url: url.href,
+      site,
       durationMs: Date.now() - started,
       steps: walk.steps,
       findings: walk.findings,
