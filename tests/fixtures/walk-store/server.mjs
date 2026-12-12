@@ -238,7 +238,7 @@ function product(good) {
   return page({
     good, title: 'Provence Tin',
     body: `<h1>Provence Tin</h1>
-<button id="open-media" aria-haspopup="dialog">Open media 1 in modal</button>
+<modal-opener style="position:relative;display:block;width:200px;height:120px;background:#eee"><button id="open-media" class="product__media-toggle" aria-haspopup="dialog" style="position:absolute;inset:0;width:0;height:0;padding:0;border:0;display:flex"><span class="visually-hidden">Open media 1 in modal</span></button></modal-opener>
 <div id="gallery" class="modal" role="dialog" aria-modal="true" aria-label="Media gallery">
   <p>Photo of the tin</p><button id="gallery-close">Close</button><button>Next image</button>
 </div>
@@ -371,9 +371,17 @@ export async function startWalkStore({ mode = 'broken' } = {}) {
     if (js) { const p = PRODUCTS.find((x) => x.handle === js[1]); if (p) return json(p); }
     if (url.pathname === '/cart') return html(cartPage(good, items));
     if (url.pathname === '/cart.js') return json(cartJson());
+    if (url.pathname === '/cart/add' && url.searchParams.get('id')) { // the plain-link way to add, as on Shopify
+      const p = PRODUCTS.find((x) => x.variants.some((v) => v.id === Number(url.searchParams.get('id'))));
+      if (p && p.variants[0].available) items.push({ id: p.variants[0].id, title: p.title, quantity: 1 });
+      res.writeHead(302, { Location: '/cart' }); return res.end();
+    }
     if (url.pathname === '/cart/add.js') {
       await new Promise((r) => setTimeout(r, 1800)); // a real store takes a second or two
-      const { id, quantity = 1 } = JSON.parse(body || '{}');
+      // Like Shopify: JSON ({ id } or { items: [{ id }] }) or a posted form.
+      let sent = {};
+      try { sent = JSON.parse(body || '{}'); } catch { sent = Object.fromEntries(new URLSearchParams(body)); }
+      const { id, quantity = 1 } = sent.items ? sent.items[0] : sent;
       const p = PRODUCTS.find((x) => x.variants.some((v) => v.id === Number(id)));
       if (!p || !p.variants[0].available) { res.writeHead(422, { 'Content-Type': 'application/json' }); return res.end('{"description":"Sold out"}'); }
       const line = items.find((i) => i.id === Number(id));

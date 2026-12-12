@@ -31,7 +31,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.2.1';
+export const WALK_VERSION = '0.2.6';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -394,15 +394,16 @@ function installHelpers() {
     let clicks = 0;
     for (let i = 0; i < cand.length && i < 4000 && clicks < 8; i++) {
       const el = cand[i];
-      if (getComputedStyle(el).cursor !== 'pointer') continue;
-      if (el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer') continue;
+      const cur = getComputedStyle(el).cursor;
+      if (cur !== 'pointer' && cur !== 'zoom-in') continue;
+      if (el.parentElement && getComputedStyle(el.parentElement).cursor === cur) continue;
       if (el.closest(FOC) || el.querySelector(FOC) || el.closest('[aria-hidden="true"],[inert]')) continue;
       if (/overlay|backdrop|scrim|mask|close|bullet|dot|paginat|loading|spinner/i.test(String(el.className) + ' ' + el.id + ' ' + String(el.parentElement && el.parentElement.className))) continue;
       if (!visible(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 16 || r.height < 16 || (r.width > innerWidth * 0.8 && r.height > innerHeight * 0.5)) continue;
       clicks += 1;
-      out.push({ pattern: 'P03', element: describe(el), detail: "The pointer shows this can be clicked, but Tab can't reach it, so keyboard users can't use it." });
+      out.push({ pattern: 'P03', element: describe(el), detail: cur === 'zoom-in' ? "This photo zooms when clicked, but Tab can't reach it, so keyboard users can't zoom." : "The pointer shows this can be clicked, but Tab can't reach it, so keyboard users can't use it." });
     }
   }
 
@@ -580,22 +581,28 @@ function installHelpers() {
 /* ========================================================== the runner === */
 
 /**
- * The walk-through's browser. On a server, the shared one (CHROMIUM_PATH). On a laptop, Playwright's full
- * Chromium rather than its slimmed-down headless shell, which crashes on some heavy Shopify product pages
- * once the cart opens. Falls back to the shared browser if the full one isn't installed.
+ * The walk-through's browser. On a server, the shared one (CHROMIUM_PATH). On a laptop, the real Google Chrome
+ * if it's installed, then Playwright's full Chromium, then the shared browser.
+ *
+ * Why real Chrome first: some heavy Shopify product pages (Freshé, Dec 2026) crash Playwright's own Chromium
+ * builds right after Add to cart, with nothing of ours switched on, while real Chrome opens the cart drawer
+ * normally. `npm run walk:crash` shows this for any product page.
  */
 let ownBrowser = null;
 async function walkBrowser() {
   if (config.scanner.executablePath) return getBrowser();
   if (ownBrowser?.isConnected()) return ownBrowser;
-  try {
-    const { chromium } = await import('playwright');
-    ownBrowser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'] });
-    return ownBrowser;
-  } catch (err) {
-    log.debug('walk: full Chromium not available, using the shared browser', { err: err.message.split('\n')[0] });
-    return getBrowser();
+  const { chromium } = await import('playwright');
+  const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'];
+  for (const channel of ['chrome', 'chromium']) {
+    try {
+      ownBrowser = await chromium.launch({ channel, args });
+      return ownBrowser;
+    } catch (err) {
+      log.debug(`walk: ${channel} not available`, { err: err.message.split('\n')[0] });
+    }
   }
+  return getBrowser();
 }
 export async function closeWalkBrowser() {
   const b = ownBrowser; ownBrowser = null;
@@ -1235,7 +1242,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         await walk.static(prod, 'Product page', null, true);
         const opener = await prod.evaluate(() => {
           const c = [...document.querySelectorAll('modal-opener button, [aria-haspopup="dialog"], button, a[href^="#"], [data-fancybox], [data-pswp], [data-zoom], [data-action*="zoom" i], [class*="product" i] a[href*="/cdn/shop/"]')]
-            .find((el) => window.__ar.visible(el) && !el.closest('header,footer,nav') && (el.matches('[data-fancybox],[data-pswp],[data-zoom],[data-action*="zoom" i],a[href*="/cdn/shop/"]')
+            .find((el) => (window.__ar.visible(el) || (el.matches('modal-opener button, button.product__media-toggle') && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && window.__ar.visible(el.parentElement)))
+              && !el.closest('header,footer,nav') && (el.matches('[data-fancybox],[data-pswp],[data-zoom],[data-action*="zoom" i],a[href*="/cdn/shop/"]')
               || /open media|zoom|enlarge|gallery|view image|full ?screen|lightbox|magnif|expand image/i.test(window.__ar.name(el) + ' ' + el.className)));
           return c ? window.__ar.mark(c, 'gallery-opener') : null;
         });
@@ -1313,7 +1321,11 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         await walk.handleSurprises(prod, 'Product page');
         const add = await prod.evaluate(() => {
           const b = [...document.querySelectorAll('form[action*="/cart/add"] button[type="submit"], form[action*="/cart/add"] input[type="submit"], button[name="add"]')]
-            .find((x) => window.__ar.visible(x) && !x.disabled);
+            .find((x) => window.__ar.visible(x) && !x.disabled)
+            // Other themes: a button that says so, in the product area and not in a row of suggestions.
+            || [...(document.querySelector('main') || document).querySelectorAll('button, input[type="submit"]')]
+              .find((x) => window.__ar.visible(x) && !x.disabled && /^add to (cart|bag|basket)\b/i.test((x.innerText || x.value || '').trim())
+                && !x.closest('[class*="rebuy" i],[class*="recommend" i],[class*="upsell" i],[class*="related" i],[class*="card" i],[class*="quick" i],li'));
           return b ? window.__ar.mark(b, 'add-to-cart') : null;
         });
         if (!add) return { skipped: true, note: 'No add-to-cart button that could be pressed.' };
@@ -1424,16 +1436,42 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       await walk.step('Cart page: change and remove', async () => {
         const cartPage = await walk.newPage(desk);
         await cartPage.goto(new URL('/', origin).href, { waitUntil: 'domcontentloaded' });
-        const ok = await cartPage.evaluate(async (id) => {
+        const put = await cartPage.evaluate(async (id) => {
+          const count = async () => (await (await fetch('/cart.js', { cache: 'no-store' })).json()).item_count;
+          const tried = [];
           try {
-            const c = await (await fetch('/cart.js')).json();
-            if (c.item_count === 0 && id) await fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, quantity: 1 }) });
-            return (await (await fetch('/cart.js')).json()).item_count > 0;
-          } catch { return false; }
+            if (await count() > 0) return { ok: true };
+            if (!id) return { ok: false, why: 'no product variant to add' };
+            // The way a script adds, then the way the theme's own form does; some stores accept only one.
+            const ways = [
+              () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ items: [{ id, quantity: 1 }] }) }),
+              () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, body: `id=${id}&quantity=1` }),
+            ];
+            for (const way of ways) {
+              const r = await way();
+              tried.push(`the store answered ${r.status}${r.ok ? '' : `: ${(await r.text()).replace(/\s+/g, ' ').slice(0, 100)}`}`);
+              for (let k = 0; k < 4; k++) { if (await count() > 0) return { ok: true }; await new Promise((res) => setTimeout(res, 400)); }
+            }
+            return { ok: false, why: tried.join('; then ') };
+          } catch (e) { return { ok: false, why: `${tried.join('; ')} ${String(e.message).slice(0, 80)}`.trim() }; }
         }, variantId);
-        if (!ok) return { skipped: true, note: "Couldn't put an item in the cart for the cart page." };
-        await walk.goto(cartPage, new URL('/cart', origin).href);
+        if (put.ok) await walk.goto(cartPage, new URL('/cart', origin).href);
+        else if (variantId) {
+          // The store wouldn't talk to a script (some answer with a web page instead of data). Add the way a plain link does.
+          await walk.goto(cartPage, new URL(`/cart/add?id=${variantId}&quantity=1`, origin).href);
+          if (!/\/cart\/?$/.test(new URL(cartPage.url()).pathname)) await walk.goto(cartPage, new URL('/cart', origin).href);
+        }
         await wait(800);
+        const state = await cartPage.evaluate(() => {
+          const main = document.querySelector('main') || document.body;
+          const item = !!main.querySelector('[name="updates[]"], input[name^="updates"], a[href*="/cart/change"], cart-remove-button, [class*="cart-item" i], [class*="cart__item" i], [class*="line-item" i], [data-line]');
+          return { item, title: document.title.slice(0, 80), challenge: /captcha|challenge|verif|are you (a )?human|robot/i.test(document.title + ' ' + (document.body.innerText || '').slice(0, 400)) };
+        }).catch(() => ({ item: false, title: '' }));
+        if (!state.item) {
+          return { skipped: true, note: state.challenge
+            ? `The store showed a "prove you're human" check instead of the cart ("${state.title}"), which usually means it has seen too many automated visits today. Try again later.`
+            : `Couldn't put an item in the cart for the cart page (${put.why || 'unknown'}; the cart page is titled "${state.title}").` };
+        }
         await walk.handleSurprises(cartPage, 'Cart page');
         await walk.axe(cartPage, 'Cart page');
         await walk.static(cartPage, 'Cart page', null, true);
@@ -1474,7 +1512,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       axeStates: walk.axeStates,
       notes: [
         'This is an automated keyboard walk-through, not human testing. It cannot judge alt text, reading order or how a real screen reader behaves, and it is not a conformance (VPAT) test.',
-        'It added one item to the cart, changed and removed it, and emptied the cart. It did not go to checkout.',
+        addedToCart ? 'It added one item to the cart, changed and removed it, and emptied the cart. It did not go to checkout.' : 'It did not add anything to the cart and did not go to checkout.',
       ],
     };
   } finally {

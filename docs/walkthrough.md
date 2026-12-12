@@ -58,7 +58,7 @@ Tests: `tests/integration/portal-walk.test.js`.
 
 ## Known issue
 
-On freshemeals.com (Dawn 15 with Freshé's own drawer scripts) the test browser's tab crashes right after Add to cart, in both Playwright's headless shell and full Chromium. A real Chrome is fine: the drawer opens and takes focus. When it happens the step says so and lists what the page last loaded, and the rest of the walk carries on.
+On freshemeals.com (Dawn 15 with Freshé's own drawer scripts) Playwright's own Chromium builds crash right after Add to cart, even with none of the walk-through's settings switched on and with Shopify's checkout preload files blocked. Real Google Chrome is fine. `npm run walk:crash` tests this on any product page. So on a laptop the walk-through uses the installed Google Chrome when there is one. On the server it uses `CHROMIUM_PATH`; if a store crashes there the cart drawer step says so and the rest of the walk carries on.
 
 ## Running it on many stores
 

@@ -5,7 +5,7 @@
     <header class="portal-head">
       <div class="portal-head-text">
         <h1 tabindex="-1">Walk-through</h1>
-        <p class="portal-meta">Shops a store with only a keyboard, the way a human tester does: menus, pop-ups, the photo gallery, the cart drawer and the cart page, with the axe rules run in every state it opens. It takes one to two minutes. It adds one item to the cart, removes it again and never goes to checkout. Team use only for now; the free check on the site is unchanged. <a href="#walk-about-heading">How it works and what it can't do</a>.</p>
+        <p class="portal-meta">Shops a store with only a keyboard, the way a human tester does: menus, pop-ups, the photo gallery, the cart drawer and the cart page, with the axe rules run in every state it opens. It takes one to two minutes. It adds one item to the cart, removes it again and never goes to checkout. Team use only for now; the free check on the site is unchanged. <a href="#walk-new-heading">What's new</a> · <a href="#walk-about-heading">How it works and what it can't do</a>.</p>
       </div>
     </header>
 
@@ -53,6 +53,37 @@
       </div>
       <p class="portal-empty" data-walk-empty>No walk-throughs yet. Runs are kept for a day.</p>
       <ul class="walk-runs" data-walk-runs></ul>
+    </section>
+
+    <section class="portal-section walk-about" aria-labelledby="walk-new-heading">
+      <div class="portal-section-head">
+        <h2 id="walk-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
+      </div>
+
+      <h3>New checks</h3>
+      <p>It now looks for most of what our human tester found on a client store that a script can catch. Each one is explained under "What each finding means" below.</p>
+      <ul class="walk-about-list">
+        <li><strong>Page structure:</strong> pages with no main heading, big titles that aren't marked as headings, and product cards with no product name in text.</li>
+        <li><strong>Images:</strong> title or logo images with empty alt text, and alt text that only repeats the heading beside it.</li>
+        <li><strong>Hard to see:</strong> faint "Sold out" text, and Add to cart buttons with no border or fill.</li>
+        <li><strong>Autofill:</strong> name, phone and address fields, not just email.</li>
+        <li><strong>Mouse-only:</strong> things that can be clicked but not reached with Tab, hover-only tooltips, photos that zoom on click only, and carousels with no buttons.</li>
+        <li><strong>Names:</strong> look-alike pairs such as "Page 2" on two different buttons, and cart icons that show a count but don't say it.</li>
+        <li><strong>Reviews and forms:</strong> star filters with no on/off state, Cancel buttons that drop focus, and dropdowns that reload the page on an arrow key.</li>
+        <li><strong>Announcements:</strong> messages read out as the page loads, or repeated many times for one change.</li>
+        <li><strong>Cart drawer:</strong> a suggested item that fails to add with no message.</li>
+      </ul>
+
+      <h3>Tested on 14 stores</h3>
+      <p>We ran it on our two client stores and 12 others with different themes and apps, then removed the false alarms it raised. The most common problems were faint form boxes and icons, names that don't match the screen, missing headings, and changes that aren't announced. Results now also record each store's theme and its review, subscription and overlay apps (in the downloaded file).</p>
+
+      <h3>Things to know</h3>
+      <ul class="walk-about-list">
+        <li><strong>Don't run one store many times in a day.</strong> After about 20 runs, one store's bot protection blocked us for the evening. A few runs a day per store is fine. If a step says the store is behind a bot check, leave it until tomorrow.</li>
+        <li><strong>Skipped means not tested, not passed.</strong> The photo gallery and quantity steps are often skipped because themes build them differently.</li>
+        <li><strong>The cart drawer step can crash on some stores from here.</strong> The server's browser crashes on one client store's product page after add to cart; the step says so when it happens. It works when run from a laptop with Google Chrome, so ask JP if you need that step.</li>
+        <li><strong>Still not covered:</strong> checkout, text inside images such as nutrition panels, and anything that needs judgement.</li>
+      </ul>
     </section>
 
     <section class="portal-section walk-about" aria-labelledby="walk-about-heading">
