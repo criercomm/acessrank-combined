@@ -258,6 +258,60 @@ export function cleanContent(raw) {
 }
 
 /** The same checks the reader runs, on content as it stands now (after a person's edits). */
+/**
+ * Approved content in the shape a store's product page reads (the product field custom.nutrition_panel).
+ * Amounts and percentages become the text a shopper sees; nothing is recalculated.
+ */
+export function storePanel(content) {
+  const out = {};
+  if (content.servingsPerContainer) out.servings = String(content.servingsPerContainer);
+  if (content.servingSize) out.serving_size = String(content.servingSize);
+  if (content.calories !== null && content.calories !== undefined) out.calories = String(content.calories);
+  out.rows = content.nutrients.map((r) => {
+    const n = NUTRIENTS.find((x) => x.key === r.key);
+    return {
+      label: r.key === 'addedSugars' ? 'Includes Added Sugars' : n.label, amount: `${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}`,
+      dv: r.dailyValue === null || r.dailyValue === undefined ? '' : `${r.dailyValue}%`, indent: n.indent || 0, bold: !n.indent && !n.micro,
+    };
+  });
+  if (content.ingredients) out.ingredients = content.ingredients;
+  if (content.contains) out.contains = content.contains;
+  return out;
+}
+
+/**
+ * Group one store's approved panels by product, ready to send. A product can have two approved photos (the
+ * nutrition table on one, the ingredients on another): they are joined. Two photos that both carry nutrition
+ * facts, or both carry ingredients, for one product are a conflict a person has to settle; that product is
+ * held back and the rest still go.
+ */
+export function buildBatch(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    if (r.status !== 'approved') continue;
+    const key = r.handle || r.product_url || r.product;
+    const g = by.get(key) ?? { handle: r.handle || '', product: r.product, productUrl: r.product_url, panels: [] };
+    g.panels.push(r); by.set(key, g);
+  }
+  return [...by.values()].map((g) => {
+    const withNutrition = g.panels.filter((p) => p.content.nutrients.length);
+    const withIngredients = g.panels.filter((p) => p.content.ingredients);
+    const problems = [];
+    if (!g.handle) problems.push('This product has no store handle, so it can’t be matched to a product on the store.');
+    if (withNutrition.length > 1) problems.push(`${withNutrition.length} approved photos carry nutrition facts (photos ${withNutrition.map((p) => p.position).join(', ')}). Reject or delete all but one.`);
+    if (withIngredients.length > 1 && new Set(withIngredients.map((p) => p.content.ingredients)).size > 1) problems.push(`${withIngredients.length} approved photos carry different ingredient lists (photos ${withIngredients.map((p) => p.position).join(', ')}). Reject or delete all but one.`);
+    const base = withNutrition[0] ?? withIngredients[0];
+    const merged = { ...base.content, ingredients: (withIngredients[0] ?? base).content.ingredients, contains: (withIngredients.find((p) => p.content.contains) ?? base).content.contains };
+    const sent = g.panels.map((p) => p.sent_at).filter(Boolean).sort();
+    const changedSince = sent.length === g.panels.length ? g.panels.some((p) => p.updated_at && p.sent_at && new Date(p.updated_at) > new Date(p.sent_at)) : true;
+    return {
+      handle: g.handle, product: g.product, productUrl: g.productUrl, panelIds: g.panels.map((p) => p.id), photos: g.panels.map((p) => p.position),
+      hasNutrition: withNutrition.length > 0, hasIngredients: withIngredients.length > 0, value: storePanel(merged), problems,
+      sentAt: sent.length === g.panels.length ? sent[sent.length - 1] : null, sentHow: g.panels[0].sent_how || '', changedSinceSent: changedSince,
+    };
+  }).sort((a, b) => a.product.localeCompare(b.product));
+}
+
 export function checkContent(content) {
   const flags = []; const rows = [];
   for (const r of content.nutrients) {

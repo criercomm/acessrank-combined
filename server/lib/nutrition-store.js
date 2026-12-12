@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
  * contract in memory for development and tests. Team only: nothing a client login can fetch reads it.
  */
 
-const LIST = 'id, created_at, updated_at, store, product, handle, product_url, image_url, position, ocr_confidence, status, note, edited_by, reviewed_by, reviewed_at, content';
+const LIST = 'id, created_at, updated_at, store, product, handle, product_url, image_url, position, ocr_confidence, status, note, edited_by, reviewed_by, reviewed_at, content, sent_at, sent_by, sent_batch, sent_how';
 
 function pgRepo(store) {
   const q = (text, params) => store.query(text, params);
@@ -39,9 +39,17 @@ function pgRepo(store) {
       return (await q(`UPDATE portal_nutrition_panels SET content = $2, note = $3, edited_by = $4, updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [id, JSON.stringify(content), note, by])).rows[0] ?? null;
     },
     async setStatus(id, status, by) {
-      return (await q(`UPDATE portal_nutrition_panels SET status = $2::text, reviewed_by = $3, reviewed_at = CASE WHEN $2::text = 'pending' THEN NULL ELSE now() END, updated_at = now() WHERE id = $1 RETURNING *`, [id, status, status === 'pending' ? '' : by])).rows[0] ?? null;
+      return (await q(`UPDATE portal_nutrition_panels SET status = $2::text, reviewed_by = $3, reviewed_at = CASE WHEN $2::text = 'pending' THEN NULL ELSE now() END,
+        sent_at = CASE WHEN $2::text = 'approved' THEN sent_at ELSE NULL END, sent_by = CASE WHEN $2::text = 'approved' THEN sent_by ELSE '' END,
+        sent_batch = CASE WHEN $2::text = 'approved' THEN sent_batch ELSE '' END, sent_how = CASE WHEN $2::text = 'approved' THEN sent_how ELSE '' END,
+        updated_at = now() WHERE id = $1 RETURNING *`, [id, status, status === 'pending' ? '' : by])).rows[0] ?? null;
     },
     async remove(id) { return (await q('DELETE FROM portal_nutrition_panels WHERE id = $1', [id])).rowCount > 0; },
+    /** Record that approved panels went to their store. Status and content are left alone: they stay approved. */
+    async markSent(ids, { batch, by, how }) {
+      if (!ids.length) return 0;
+      return (await q(`UPDATE portal_nutrition_panels SET sent_at = now(), sent_by = $2, sent_batch = $3, sent_how = $4 WHERE id = ANY($1::uuid[]) AND status = 'approved'`, [ids, by, batch, how])).rowCount;
+    },
   };
 }
 
@@ -58,7 +66,7 @@ function memRepo(store) {
       const row = {
         id: old?.id ?? crypto.randomUUID(), created_at: old?.created_at ?? now(), updated_at: now(), store: p.store, product: p.product, handle: p.handle,
         product_url: p.productUrl, image_url: p.imageUrl, position: p.position, ocr_confidence: p.ocrConfidence, read: structuredClone(p.read),
-        content: structuredClone(p.content), status: 'pending', note: '', edited_by: '', reviewed_by: '', reviewed_at: null,
+        content: structuredClone(p.content), status: 'pending', note: '', edited_by: '', reviewed_by: '', reviewed_at: null, sent_at: null, sent_by: '', sent_batch: '', sent_how: '',
       };
       db.set(row.id, row);
       return row.id;
@@ -80,9 +88,15 @@ function memRepo(store) {
     async setStatus(id, status, by) {
       const r = db.get(id); if (!r) return null;
       Object.assign(r, { status, reviewed_by: status === 'pending' ? '' : by, reviewed_at: status === 'pending' ? null : now(), updated_at: now() });
+      if (status !== 'approved') Object.assign(r, { sent_at: null, sent_by: '', sent_batch: '', sent_how: '' });
       return copy(r);
     },
     async remove(id) { return db.delete(id); },
+    async markSent(ids, { batch, by, how }) {
+      let n = 0;
+      for (const id of ids) { const r = db.get(id); if (r && r.status === 'approved') { Object.assign(r, { sent_at: now(), sent_by: by, sent_batch: batch, sent_how: how }); n += 1; } }
+      return n;
+    },
   };
 }
 

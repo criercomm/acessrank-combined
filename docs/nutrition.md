@@ -52,3 +52,12 @@ Photos are shown through our own address (`/panels/:id/photo`) because portal pa
 - It doesn't write anything to a store. Approved markup is added by hand.
 
 Tests: `tests/integration/nutrition.test.js` and `tests/integration/portal-nutrition.test.js`, with practice label photos in `tests/fixtures/nutrition/`.
+
+## Sending a batch to a store
+
+`GET /api/portal/nutrition/batch?store=` previews, and `POST /api/portal/nutrition/batch` (`{ store, how: 'store' | 'file', only: 'new' | 'all' }`) sends, every approved panel for one store.
+
+- One entry per product (`buildBatch` in `nutrition.js`): the approved nutrition photo and the approved ingredients photo are joined. Two approved photos that disagree hold that product back.
+- The value written is the product field `custom.nutrition_panel` (JSON; `storePanel`), which the store theme's "Ingredients and nutrition" block reads. Nothing else on the store is written.
+- `how: 'store'` needs the store's access in the `NUTRITION_SHOPIFY` setting, a JSON object keyed by storefront host: `{ "freshemeals.com": { "shop": "d27aba-26.myshopify.com", "token": "shpat_..." } }`. The token needs `write_products` only. Set it as a Fly secret, never in the repo. Without it only `how: 'file'` works.
+- Panels stay approved. Sending only sets `sent_at`, `sent_by`, `sent_batch`, `sent_how` (migration 021). Reopening a panel clears them.

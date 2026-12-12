@@ -4,7 +4,8 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 
 /**
  * Team API for nutrition panels (server/lib/nutrition.js), mounted at /api/portal/nutrition.
@@ -12,7 +13,8 @@ import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto
  * A scan goes through a store's product photos, reads the ones that are nutrition or ingredient panels with
  * OCR, and saves each as "pending". A person then compares it with the photo, corrects it, and approves or
  * rejects it. Only approved content can be turned into markup for a product page. Team only: clients get
- * "not found". Nothing here writes to a store.
+ * "not found". The only thing that writes to a store is a batch a person sends (POST /batch), and it carries
+ * approved panels only.
  */
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -56,6 +58,7 @@ function view(row, { full = false } = {}) {
     ocrConfidence: row.ocr_confidence, status: row.status, note: row.note, editedBy: row.edited_by, reviewedBy: row.reviewed_by,
     reviewedAt: row.reviewed_at, updatedAt: row.updated_at, counts: checks.counts, flags: checks.flags.length,
     hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
+    sentAt: row.sent_at ?? null, sentBy: row.sent_by ?? '', sentHow: row.sent_how ?? '',
   };
   if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url });
   return out;
@@ -178,6 +181,54 @@ nutrition.get('/panels/:id/html', wrap(async (req, res) => {
   const { row } = await load(req);
   if (row.status !== 'approved') throw new PortalError('Approve the panel first. Only approved content can go on a store.', { code: 'not_approved', status: 409 });
   res.json({ ok: true, html: panelHtml(row.content, { product: row.product }), product: row.product });
+}));
+
+/* --- batches: every approved panel for one store, sent together ---------------------------------------- */
+function batchStore(raw) {
+  const v = String(raw ?? '').trim();
+  if (!v) throw new PortalError('Choose a store.', { code: 'store_required', field: 'store', status: 400 });
+  return v.slice(0, 500);
+}
+const batchView = (p) => ({ handle: p.handle, product: p.product, productUrl: p.productUrl, photos: p.photos, hasNutrition: p.hasNutrition, hasIngredients: p.hasIngredients,
+  problems: p.problems, sentAt: p.sentAt, sentHow: p.sentHow, changedSinceSent: p.changedSinceSent });
+
+/** What a batch for this store would hold. Changes nothing. */
+nutrition.get('/batch', wrap(async (req, res) => {
+  const store = batchStore(req.query.store);
+  const products = buildBatch(await nutritionRepo(await getStore()).list({ store, status: 'approved' }));
+  res.json({ ok: true, store, canSend: !!storeAccess(store), products: products.map(batchView), ready: products.filter((p) => !p.problems.length).length });
+}));
+
+/**
+ * Send a store's approved panels. how "store" writes them to the store's products (only when the store's
+ * access is set up); how "file" returns the same batch as a file for someone to apply. Either way the panels
+ * stay approved; they are only marked as sent. only: "new" leaves out products already sent and not changed since.
+ */
+nutrition.post('/batch', wrap(async (req, res) => {
+  const store = batchStore(req.body?.store);
+  const how = req.body?.how === 'store' ? 'store' : 'file';
+  const repo = nutritionRepo(await getStore());
+  let products = buildBatch(await repo.list({ store, status: 'approved' }));
+  const held = products.filter((p) => p.problems.length);
+  products = products.filter((p) => !p.problems.length);
+  if (req.body?.only === 'new') products = products.filter((p) => !p.sentAt || p.changedSinceSent);
+  if (!products.length) throw new PortalError(held.length ? 'Nothing can be sent until the problems listed are settled.' : 'There is nothing new to send for this store.', { code: 'nothing_to_send', status: 409 });
+  const batch = crypto.randomUUID();
+  const by = who(req);
+  if (how === 'file') {
+    const sent = await repo.markSent(products.flatMap((p) => p.panelIds), { batch, by, how: 'file' });
+    log.info('nutrition batch exported', { store, batch, products: products.length, panels: sent, by });
+    return res.json({ ok: true, how, batch, sent: products.length, held: held.map(batchView), results: products.map((p) => ({ handle: p.handle, product: p.product, ok: true })),
+      file: { store, batch, createdAt: new Date().toISOString(), createdBy: by, field: 'custom.nutrition_panel', type: 'json', products: products.map((p) => ({ handle: p.handle, product: p.product, productUrl: p.productUrl, value: p.value })) } });
+  }
+  const access = storeAccess(store);
+  if (!access) throw new PortalError('This store isn’t set up for sending yet. Download the batch file instead.', { code: 'no_access', status: 409 });
+  const results = await sendToShopify(access, products);
+  const okHandles = new Set(results.filter((r) => r.ok).map((r) => r.handle));
+  const sent = await repo.markSent(products.filter((p) => okHandles.has(p.handle)).flatMap((p) => p.panelIds), { batch, by, how: 'store' });
+  log.info('nutrition batch sent', { store, batch, products: okHandles.size, failed: results.length - okHandles.size, panels: sent, by });
+  res.json({ ok: true, how, batch, sent: okHandles.size, held: held.map(batchView),
+    results: products.map((p) => { const r = results.find((x) => x.handle === p.handle); return { handle: p.handle, product: p.product, ok: !!r?.ok, error: r ? r.error : 'Not attempted: the store refused our access.' }; }) });
 }));
 
 nutrition.delete('/panels/:id', wrap(async (req, res) => {

@@ -45,3 +45,9 @@
 .nut-raw summary { cursor: pointer; font-size: 14px; color: var(--text-muted); margin-top: 20px; }
 .nut-raw pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; color: var(--text-soft); overflow: auto; max-height: 320px; }
 @media (max-width: 860px) { .nut-pair { grid-template-columns: 1fr; } .nut-photo { position: static; } .nut-table input { width: 68px; } }
+
+/* Send approved panels */
+.nut-batch-check { align-self: flex-end; }
+.nut-batch-list { margin: 10px 0 18px; }
+.nut-batch-item { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.nut-batch-name { font-weight: 600; color: var(--text); }

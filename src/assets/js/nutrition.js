@@ -79,6 +79,7 @@
         storeFilter.appendChild(h('option', { value: s.store, text: host(s.store) + ' (' + s.pending + ' to review, ' + s.approved + ' approved)' }));
       });
       storeFilter.value = chosen;
+      fillBatchStores(data.stores);
       clear(list);
       data.panels.forEach(function (p) {
         var what = [p.hasNutrition ? p.counts.ok + ' checked, ' + p.counts.doubt + ' doubtful, ' + p.counts.unverified + ' by eye' : 'no nutrition facts', p.hasIngredients ? 'ingredients' : 'no ingredients'].join(' · ');
@@ -88,7 +89,7 @@
         list.appendChild(h('li', { class: 'nut-row' }, [
           h('span', { class: 'nut-status nut-status--' + p.status, text: STATUS[p.status] }),
           button,
-          h('span', { class: 'nut-row-meta', text: [host(p.store), what, who].filter(Boolean).join(' · ') }),
+          h('span', { class: 'nut-row-meta', text: [host(p.store), what, who, p.sentAt ? (p.sentHow === 'file' ? 'in a batch file ' : 'sent to the store ') + when(p.sentAt) : ''].filter(Boolean).join(' · ') }),
         ]));
       });
       empty.hidden = data.panels.length > 0;
@@ -99,6 +100,69 @@
       return data;
     });
   }
+  /* --- batches: send every approved panel for one store ------------------------------------------------ */
+  var batchStore = root.querySelector('[data-nut-batch-store]');
+  var batchBody = root.querySelector('[data-nut-batch-body]');
+  var batchList = root.querySelector('[data-nut-batch-list]');
+  var batchSummary = root.querySelector('[data-nut-batch-summary]');
+  var batchHint = root.querySelector('[data-nut-batch-hint]');
+  var batchSend = root.querySelector('[data-nut-batch-send]');
+  var batchFile = root.querySelector('[data-nut-batch-file]');
+  var batchOnly = root.querySelector('[data-nut-batch-only]');
+  function fillBatchStores(stores) {
+    var keep = batchStore.value;
+    while (batchStore.options.length > 1) batchStore.remove(1);
+    stores.filter(function (s) { return s.approved > 0; }).forEach(function (s) {
+      batchStore.appendChild(h('option', { value: s.store, text: host(s.store) + ' (' + s.approved + ' approved)' }));
+    });
+    batchStore.value = keep;
+    if (batchStore.value !== keep) { batchStore.value = ''; batchBody.hidden = true; }
+  }
+  function batchLine(p, result) {
+    var parts = [p.hasNutrition ? 'nutrition facts' : null, p.hasIngredients ? 'ingredients' : null].filter(Boolean).join(' and ');
+    var state = result ? (result.ok ? 'Sent just now' : 'Not sent: ' + result.error)
+      : p.problems.length ? 'Held back: ' + p.problems.join(' ')
+        : p.sentAt ? (p.sentHow === 'file' ? 'In a batch file ' : 'Sent to the store ') + when(p.sentAt) : 'Not sent yet';
+    return h('li', { class: 'nut-batch-item' }, [
+      h('span', { class: 'nut-batch-name', text: p.product }),
+      h('span', { class: 'portal-meta', text: (parts ? parts + ' · ' : '') + state }),
+    ]);
+  }
+  function checkBatch() {
+    if (!batchStore.value) { setStatus('Choose a store first.', 'error'); batchStore.focus(); return Promise.resolve(); }
+    return api('GET', BASE + '/batch?store=' + encodeURIComponent(batchStore.value)).then(function (data) {
+      clear(batchList);
+      data.products.forEach(function (p) { batchList.appendChild(batchLine(p)); });
+      var held = data.products.length - data.ready;
+      batchSummary.textContent = plural(data.ready, 'product') + ' ready to send' + (held ? ', ' + held + ' held back' : '') + '.';
+      batchSend.disabled = !data.canSend || !data.ready;
+      batchFile.disabled = !data.ready;
+      batchHint.textContent = data.canSend ? 'Sending changes the store’s products straight away.' : 'We don’t have access to write to this store, so “Send to the store” is off. Download the batch file instead.';
+      batchBody.hidden = false;
+    });
+  }
+  function runBatch(how) {
+    setStatus(how === 'store' ? 'Sending to the store…' : 'Preparing the batch file…', 'busy');
+    batchSend.disabled = true; batchFile.disabled = true;
+    api('POST', BASE + '/batch', { store: batchStore.value, how: how, only: batchOnly.checked ? 'new' : 'all' }).then(function (data) {
+      if (data.file) {
+        var blob = new Blob([JSON.stringify(data.file, null, 2)], { type: 'application/json' });
+        var link = h('a', { href: URL.createObjectURL(blob), download: 'Nutrition Batch ' + host(batchStore.value) + '.json' });
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(link.href); }, 2000);
+      }
+      var failed = data.results.filter(function (r) { return !r.ok; });
+      setStatus((how === 'store' ? plural(data.sent, 'product') + ' sent to the store' : 'Batch file downloaded with ' + plural(data.sent, 'product'))
+        + (failed.length ? '; ' + failed.length + ' failed: ' + failed.map(function (r) { return r.product + ' (' + r.error + ')'; }).join('; ') : '')
+        + '. The panels are still approved here.', failed.length ? 'error' : 'success');
+      return load().then(checkBatch);
+    }).catch(function (error) { fail(error); return checkBatch(); });
+  }
+  root.querySelector('[data-nut-batch-check]').addEventListener('click', function () { checkBatch().catch(fail); });
+  batchStore.addEventListener('change', function () { batchBody.hidden = true; });
+  batchSend.addEventListener('click', function () { runBatch('store'); });
+  batchFile.addEventListener('click', function () { runBatch('file'); });
+
   storeFilter.addEventListener('change', function () { load().catch(fail); });
   statusFilter.addEventListener('change', function () { load().catch(fail); });
   function fail(error) { setStatus(error.message, 'error'); }

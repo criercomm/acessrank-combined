@@ -25,7 +25,7 @@ const { closeOcr } = await import('../../server/lib/nutrition.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'nutrition');
 
-let server; let base; let shop; let shopUrl;
+let server; let base; let shop; let shopUrl; const adminCalls = [];
 
 before(async () => {
   _setStoreForTests(await MemoryStore.create());
@@ -39,6 +39,16 @@ before(async () => {
     if (u.pathname === '/products.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ products: [{ title: 'Provence Nicoise', handle: 'provence-nicoise', images: [{ src: src('not-a-label.jpg') }, { src: src('label-tabular.jpg') }] }] }));
+    }
+    // A stand-in for the store's Shopify admin: finds a product by handle and accepts a product field.
+    if (u.pathname === '/admin/api/2025-01/graphql.json' && req.method === 'POST') {
+      let body = ''; req.on('data', (c) => { body += c; });
+      return req.on('end', () => {
+        const call = JSON.parse(body); adminCalls.push({ token: req.headers['x-shopify-access-token'], ...call });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (/products\(/.test(call.query)) return res.end(JSON.stringify({ data: { products: { nodes: call.variables.q === 'handle:provence-nicoise' ? [{ id: 'gid://shopify/Product/1', handle: 'provence-nicoise' }] : [] } } }));
+        return res.end(JSON.stringify({ data: { metafieldsSet: { metafields: [{ id: 'gid://shopify/Metafield/1' }], userErrors: [] } } }));
+      });
     }
     const m = u.pathname.match(/^\/img\/([\w.-]+)$/);
     if (m && fs.existsSync(path.join(dir, m[1]))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(path.join(dir, m[1]))); }
@@ -150,6 +160,35 @@ test('the team scans a store, corrects a panel, confirms and approves it', async
   assert.match(html, /<th scope="row">Sodium<\/th><td>450mg<\/td><td>20%<\/td>/);
   assert.match(html, /<strong>Contains:<\/strong> Fish \(Tuna\)\./);
 
+  // A batch: nothing to write to yet, so it can only be downloaded. The panel stays approved and is marked sent.
+  const store = approved.body.panel.store;
+  let preview = (await team.get(`/api/portal/nutrition/batch?store=${encodeURIComponent(store)}`)).body;
+  assert.deepEqual([preview.canSend, preview.ready, preview.products[0].handle, preview.products[0].sentAt], [false, 1, 'provence-nicoise', null]);
+  assert.equal((await team.post('/api/portal/nutrition/batch', { store, how: 'store' })).body.code, 'no_access');
+  const filed = (await team.post('/api/portal/nutrition/batch', { store, how: 'file' })).body;
+  assert.equal(filed.sent, 1);
+  const value = filed.file.products[0].value;
+  assert.deepEqual(value.rows.find((r) => r.label === 'Sodium'), { label: 'Sodium', amount: '450mg', dv: '20%', indent: 0, bold: true });
+  assert.equal(value.contains, 'Fish (Tuna)');
+  let after1 = (await team.get(`/api/portal/nutrition/panels/${id}`)).body.panel;
+  assert.deepEqual([after1.status, after1.sentHow, !!after1.sentAt], ['approved', 'file', true]);
+  assert.equal((await team.post('/api/portal/nutrition/batch', { store, how: 'file', only: 'new' })).body.code, 'nothing_to_send');
+
+  // With access to the store set up, the same batch is written to the product, and the panel is still approved.
+  process.env.NUTRITION_SHOPIFY = JSON.stringify({ '127.0.0.1': { shop: 'practice-store.myshopify.com', token: 'shpat_test' } });
+  process.env.NUTRITION_SHOPIFY_TEST_ORIGIN = shopUrl;
+  preview = (await team.get(`/api/portal/nutrition/batch?store=${encodeURIComponent(store)}`)).body;
+  assert.equal(preview.canSend, true);
+  const sent = (await team.post('/api/portal/nutrition/batch', { store, how: 'store', only: 'all' })).body;
+  assert.deepEqual([sent.sent, sent.results[0].ok], [1, true]);
+  const set = adminCalls.find((c) => /metafieldsSet/.test(c.query));
+  assert.equal(set.token, 'shpat_test');
+  assert.deepEqual([set.variables.m[0].ownerId, set.variables.m[0].namespace, set.variables.m[0].key, set.variables.m[0].type], ['gid://shopify/Product/1', 'custom', 'nutrition_panel', 'json']);
+  assert.equal(JSON.parse(set.variables.m[0].value).calories, '200');
+  after1 = (await team.get(`/api/portal/nutrition/panels/${id}`)).body.panel;
+  assert.deepEqual([after1.status, after1.sentHow], ['approved', 'store']);
+  delete process.env.NUTRITION_SHOPIFY; delete process.env.NUTRITION_SHOPIFY_TEST_ORIGIN;
+
   // Scanning again leaves a reviewed panel alone.
   let again = (await team.post('/api/portal/nutrition/scans', { url: shopUrl })).body.scan;
   for (let i = 0; i < 90 && again.status === 'running'; i++) { await new Promise((r) => setTimeout(r, 1000)); again = (await team.get(`/api/portal/nutrition/scans/${again.id}`)).body.scan; }
@@ -157,7 +196,8 @@ test('the team scans a store, corrects a panel, confirms and approves it', async
   assert.equal((await team.get(`/api/portal/nutrition/panels/${id}`)).body.panel.content.contains, 'Fish (Tuna)');
 
   // Reopen, reject, delete.
-  assert.equal((await team.post(`/api/portal/nutrition/panels/${id}/reopen`)).body.panel.status, 'pending');
+  const reopened = (await team.post(`/api/portal/nutrition/panels/${id}/reopen`)).body.panel;
+  assert.deepEqual([reopened.status, reopened.sentAt], ['pending', null]);
   assert.equal((await team.post(`/api/portal/nutrition/panels/${id}/reject`)).body.panel.status, 'rejected');
   assert.equal((await team.get('/api/portal/nutrition?status=rejected')).body.panels.length, 1);
   assert.equal((await team.del(`/api/portal/nutrition/panels/${id}`)).status, 200);

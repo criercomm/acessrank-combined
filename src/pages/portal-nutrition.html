@@ -49,6 +49,34 @@
       <ul class="nut-list" data-nut-list></ul>
     </section>
 
+    <section class="portal-section" aria-labelledby="nut-batch-heading" data-nut-batch>
+      <div class="portal-section-head">
+        <h2 id="nut-batch-heading" tabindex="-1">Send approved panels</h2>
+      </div>
+      <p class="portal-meta">Sends every approved panel for one store in one go. Each product's nutrition facts and ingredients are saved on the product as text, where the store's product page reads them. Panels stay approved here after they are sent; pending and rejected panels are never sent.</p>
+      <div class="social-filters nut-filters">
+        <div class="field">
+          <label for="nut-batch-store">Store</label>
+          <select id="nut-batch-store" data-nut-batch-store><option value="">Choose a store</option></select>
+        </div>
+        <div class="field nut-batch-check">
+          <button class="btn btn-secondary" type="button" data-nut-batch-check>Check what will be sent</button>
+        </div>
+      </div>
+      <div data-nut-batch-body hidden>
+        <p class="portal-meta" data-nut-batch-summary></p>
+        <ul class="nut-list nut-batch-list" data-nut-batch-list></ul>
+        <div class="field">
+          <label class="nut-confirm"><input type="checkbox" data-nut-batch-only checked> <span>Leave out products already sent</span></label>
+        </div>
+        <div class="nut-actions">
+          <button class="btn btn-primary" type="button" data-nut-batch-send>Send to the store</button>
+          <button class="btn btn-secondary" type="button" data-nut-batch-file>Download the batch file</button>
+        </div>
+        <p class="field-hint" data-nut-batch-hint></p>
+      </div>
+    </section>
+
     <section class="portal-section nut-review" aria-labelledby="nut-review-heading" data-nut-review hidden>
       <div class="portal-section-head">
         <h2 id="nut-review-heading" tabindex="-1" data-nut-review-title>Review</h2>
@@ -121,6 +149,15 @@
         <li><strong>If the photo is too small to read,</strong> reject the panel and ask the client for a larger image or the label file from whoever prints their packaging.</li>
         <li><strong>A value that still doesn't add up can't be approved</strong> unless you add a note saying why the label really reads that way.</li>
       </ul>
+      <h3>Sending a batch</h3>
+      <ul class="walk-about-list">
+        <li><strong>What goes:</strong> one entry per product, joining its approved nutrition photo and its approved ingredients photo if they are separate. Nothing else on the store is touched: no theme, no description.</li>
+        <li><strong>What is held back:</strong> a product with two approved photos that disagree (two nutrition tables, or two different ingredient lists). Reject or delete the extra one, then send again.</li>
+        <li><strong>Send to the store</strong> only works for stores we have been given access to. For any other store, download the batch file and pass it to whoever looks after the store.</li>
+        <li><strong>It only shows on the store</strong> once the store's theme has the "Ingredients and nutrition" block on its product page.</li>
+        <li><strong>Reopening a sent panel</strong> clears its "sent" mark, because it needs approving and sending again. The store keeps the old text until you do.</li>
+      </ul>
+
       <h3>After approval</h3>
       <p>"Show page markup" gives the panel as a real table and ingredient list, ready to add to the product page. It has no styling of its own, so it takes the store's look. Adding it to a store is still done by hand, and follows the usual rule: the client approves visual changes.</p>
     </section>
