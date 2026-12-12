@@ -11,7 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { parsePanel, looksLikePanel, scanFiles, scanStore, reviewHtml, closeOcr } = await import('../../server/lib/nutrition.js');
+const { parsePanel, looksLikePanel, scanFiles, scanStore, reviewHtml, closeOcr, checkContent } = await import('../../server/lib/nutrition.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'nutrition');
 const f = (n) => path.join(dir, n);
@@ -59,6 +59,34 @@ test('parser: what a real tin label threw up (Dec 2026)', () => {
   assert.equal(p.ingredients, 'Atlantic Salmon, Water, Olive Oil, Salt, And Garlic'); // artwork after the full stop dropped
   assert.equal(get(p, 'calcium').amount, 29.9);
   assert.equal(p.calories, 230);
+});
+
+test('numbers that cannot both be right are caught, with the likely slip named (Top Seedz, Dec 2026)', () => {
+  // The live reading: fibre 3g at "1%" (the label says 11%), and a serving size cut at the line break.
+  const p = parsePanel('Nutrition Facts\nAbout 5 servings per container\nServing size 1 oz (28g/about 6\ncrackers)\nCalories 160\nTotal Fat 13g 17%\nSaturated Fat 1.5g 8%\nSodium 85mg 4%\nTotal Carbohydrate 9g 3%\nDietary Fiber 3g 1%\nTotal Sugars 0g\nProtein 4g');
+  assert.equal(p.servingSize, '1 oz (28g/about 6 crackers)');
+  const fibre = p.nutrients.find((n) => n.key === 'dietaryFiber');
+  assert.equal(fibre.check, 'doubt');
+  assert.equal(fibre.dailyValue, 1, 'the reading is never changed for the reviewer');
+  assert.match(fibre.note, /percentage is 11%/);
+
+  const row = (key, amount, unit, dailyValue) => ({ key, amount, unit, dailyValue, lessThan: false });
+  const base = { servingSize: '1 oz (28g)', servingsPerContainer: '5', calories: 160, ingredients: '', contains: '' };
+  const one = (...r) => checkContent({ ...base, nutrients: [row(...r)] }).rows[0];
+  assert.match(one('saturatedFat', 15, 'g', 8).note, /amount is 1\.5g/); // lost decimal point
+  assert.match(one('dietaryFiber', 30, 'g', 11).note, /amount is 3g/); // extra digit
+  assert.match(one('totalFat', 13, 'g', 71).note, /percentage is 17%/); // swapped digits
+  assert.equal(one('sodium', 85, 'mg', 0).check, 'doubt'); // 85mg can't be 0%
+  assert.equal(one('totalFat', 13, 'g', 17).check, 'ok');
+
+  // A part can't be bigger than its whole, and a cut-off serving size is flagged.
+  const c = checkContent({ ...base, servingSize: '1 oz (28g/about 6', nutrients: [row('totalFat', 3, 'g', null), row('saturatedFat', 15, 'g', null), row('totalCarbohydrate', 9, 'g', 3), row('dietaryFiber', 3, 'g', 11), row('totalSugars', 12, 'g', null), row('addedSugars', 14, 'g', null), row('protein', 4, 'g', null)] });
+  assert.equal(c.cutOff, true);
+  assert.ok(c.flags.some((f) => /bracket that never closes/.test(f)));
+  assert.ok(c.flags.some((f) => /Saturated plus trans fat/.test(f)));
+  assert.ok(c.flags.some((f) => /Fiber plus sugars/.test(f)));
+  assert.ok(c.flags.some((f) => /Added sugars/.test(f)));
+  assert.equal(c.rows.find((r) => r.key === 'saturatedFat').check, 'doubt');
 });
 
 test('a marketing photo is not mistaken for a panel', () => {

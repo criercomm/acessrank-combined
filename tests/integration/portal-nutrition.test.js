@@ -120,6 +120,15 @@ test('the team scans a store, corrects a panel, confirms and approves it', async
   assert.equal(panel.checks.rows.find((r) => r.key === 'sodium').check, 'doubt');
   const doubts = await team.post(`/api/portal/nutrition/panels/${id}/approve`, { confirmed: true });
   assert.equal(doubts.status, 400); assert.equal(doubts.body.code, 'doubts');
+  // A note about something else doesn't wave the sodium through.
+  await team.put(`/api/portal/nutrition/panels/${id}`, { content, note: 'Contains line added from the back of the tin.' });
+  const wrongNote = await team.post(`/api/portal/nutrition/panels/${id}/approve`, { confirmed: true });
+  assert.equal(wrongNote.status, 400); assert.equal(wrongNote.body.code, 'doubts');
+  // A serving size cut off mid-bracket can't be approved at all.
+  const cut = structuredClone(content); cut.nutrients.find((n) => n.key === 'sodium').amount = 450; cut.servingSize = '1 tin (120g';
+  await team.put(`/api/portal/nutrition/panels/${id}`, { content: cut, note: '' });
+  const cutOff = await team.post(`/api/portal/nutrition/panels/${id}/approve`, { confirmed: true });
+  assert.equal(cutOff.status, 400); assert.equal(cutOff.body.code, 'cut_off');
   const bad = await team.put(`/api/portal/nutrition/panels/${id}`, { content: { ...content, calories: 'lots' } });
   assert.equal(bad.status, 400); assert.equal(bad.body.field, 'calories');
 

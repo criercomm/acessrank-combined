@@ -44,6 +44,33 @@ const NUTRIENTS = [
 const CORE = ['totalFat', 'sodium', 'totalCarbohydrate', 'protein'];
 const ALLERGENS = ['milk', 'egg', 'eggs', 'fish', 'shellfish', 'crustacean', 'tree nuts', 'peanuts', 'wheat', 'soy', 'soybeans', 'sesame'];
 
+/** Does this amount give this % Daily Value, within label rounding? */
+const dvFits = (n, amount, dv) => Math.abs(Math.round((amount / n.dv) * 100) - dv) <= 2;
+const trim = (x) => Number(x.toFixed(2));
+
+/**
+ * An amount and its % Daily Value that can't both be right ("3g" of fibre at "1%"). Says which single slip would
+ * explain it: a digit dropped from or added to either number, or a lost decimal point. It only suggests; the
+ * value is never changed for the reviewer, and the row stays in doubt until a person fixes it from the photo.
+ */
+function mismatchHint(n, amount, dv) {
+  const expect = Math.round((amount / n.dv) * 100);
+  const d = String(dv); const dvTries = new Set();
+  for (let i = 0; i <= 9; i += 1) { dvTries.add(Number(`${d}${i}`)); dvTries.add(Number(`${i}${d}`)); }
+  if (d.length > 1) { dvTries.add(Number(d.slice(1))); dvTries.add(Number(d.slice(0, -1))); }
+  if (d.length === 2) dvTries.add(Number(d[1] + d[0])); // 71 for 17
+  const dvFix = [...dvTries].filter((x) => x !== dv && x <= 999 && dvFits(n, amount, x)).sort((a, b) => Math.abs(a - expect) - Math.abs(b - expect))[0];
+  const a = String(amount); const amtTries = new Set([trim(amount / 10), trim(amount * 10), trim(amount / 100)]);
+  if (!a.includes('.')) for (let i = 0; i <= 9; i += 1) { amtTries.add(Number(`${a}${i}`)); amtTries.add(Number(`${i}${a}`)); amtTries.add(Number(`${a}.${i}`)); }
+  if (a.replace('.', '').length > 1) { amtTries.add(Number(a.slice(1)) || 0); amtTries.add(Number(a.slice(0, -1)) || 0); }
+  const amtFix = [...amtTries].filter((x) => x !== amount && Number.isFinite(x) && dvFits(n, x, dv)).sort((x, y) => String(x).length - String(y).length)[0];
+  const tries = [];
+  if (dvFix !== undefined) tries.push(`the percentage is ${dvFix}%`);
+  if (amtFix !== undefined) tries.push(`the amount is ${amtFix}${n.unit}`);
+  if (!tries.length) return 'Neither number is one slip away from fitting, so read both from the photo.';
+  return `Most likely ${tries.join(', or ')} (a digit or decimal point misread). Check the photo and correct it.`;
+}
+
 /** OCR often reads 0 as O and 1 as l or I next to a unit. Only fixed where a number is expected. */
 function fixDigits(t) {
   return String(t)
@@ -72,8 +99,10 @@ export function parsePanel(readings) {
   const out = { servingSize: null, servingsPerContainer: null, calories: null, nutrients: [], ingredients: null, contains: null, allergensSeen: [], flags: [] };
   const first = (re) => { for (const t of texts) { const m = t.match(re); if (m) return m; } return null; };
 
-  let m = first(/serv(?:ing)?\.?\s*size\s*[:.]?\s*([^\n]{2,40})/i);
+  let m = first(/serv(?:ing)?\.?\s*size\s*[:.]?\s*([^\n]{2,40})(?:\n[ \t]*([^\n]{1,24}\)))?/i);
   if (m) {
+    // "1 oz (28g/about 6" + "crackers)" on the next line: a bracket left open is closed from the line below.
+    if (m[2] && /\([^)]*$/.test(m[1]) && !/\(/.test(m[2])) m[1] = `${m[1].trim()} ${m[2].trim()}`;
     // Stop at the closing bracket of "(120g)": on table-style labels the next column follows on the same line.
     const raw = m[1].replace(/\s+/g, ' ').replace(/[|_]+.*$/, '').trim();
     out.servingSize = (raw.match(/^[^)]*\)/) || [raw])[0].trim();
@@ -121,7 +150,7 @@ export function parsePanel(readings) {
     else if (n.dv && pick.dv !== null) {
       const expect = Math.round((pick.amount / n.dv) * 100);
       if (Math.abs(expect - pick.dv) <= 2) row.check = 'ok';
-      else { row.check = 'doubt'; row.note = `${pick.amount}${pick.unit} would be about ${expect}% of the daily value, but ${pick.dv}% was read. One of the two is misread.`; }
+      else { row.check = 'doubt'; row.note = `${pick.amount}${pick.unit} would be about ${expect}% of the daily value, but ${pick.dv}% was read. ${mismatchHint(n, pick.amount, pick.dv)}`; }
     } else if (!n.dv) row.note = 'No % Daily Value exists for this, so it can only be checked by eye.';
     else row.note = n.dvOptional ? 'No % Daily Value was read (labels may leave it off for protein).' : 'The % Daily Value was not read, so the amount is unconfirmed.';
     const others = [...new Set(cands.filter((c) => c.unit === n.unit).map((c) => c.amount))];
@@ -238,7 +267,7 @@ export function checkContent(content) {
     else if (n.dv && r.dailyValue !== null) {
       const expect = Math.round((r.amount / n.dv) * 100);
       if (Math.abs(expect - r.dailyValue) <= 2) row.check = 'ok';
-      else { row.check = 'doubt'; row.note = `${r.amount}${r.unit} would be about ${expect}% of the daily value, not ${r.dailyValue}%.`; }
+      else { row.check = 'doubt'; row.note = `${r.amount}${r.unit} would be about ${expect}% of the daily value, not ${r.dailyValue}%. ${mismatchHint(n, r.amount, r.dailyValue)}`; }
     } else if (!n.dv) row.note = 'No % Daily Value exists for this; confirm it by eye.';
     else row.note = n.dvOptional ? 'No % Daily Value given (labels may leave it off for protein); confirm by eye.' : 'No % Daily Value given; confirm by eye.';
     rows.push(row);
@@ -255,11 +284,28 @@ export function checkContent(content) {
   }
   if (rows.length && content.calories === null) flags.push('Calories are missing.');
   if (rows.length && !content.servingSize) flags.push('Serving size is missing.');
+  const open = (content.servingSize || '').split('(').length - (content.servingSize || '').split(')').length;
+  if (open !== 0) flags.push(`Serving size "${content.servingSize}" has a bracket that never ${open > 0 ? 'closes' : 'opens'}, so part of it was cut off. Complete it from the photo.`);
+  // A part can't be bigger than the whole it belongs to (labels round, so allow 1).
+  const amt = (k) => (get(k) && get(k).unit === NUTRIENTS.find((n) => n.key === k).unit ? get(k).amount : null);
+  const partOf = (parts, whole, words) => {
+    const have = parts.map(amt).filter((x) => x !== null); const w = amt(whole);
+    if (!have.length || w === null) return;
+    const sum = trim(have.reduce((x, y) => x + y, 0));
+    if (sum > w + 1) { flags.push(`${words} (${sum}${get(whole).unit}) can't be more than ${get(whole).label} (${w}${get(whole).unit}). One of them is misread.`); for (const k of [...parts, whole]) if (get(k) && get(k).check === 'unverified') get(k).check = 'doubt'; }
+  };
+  partOf(['saturatedFat', 'transFat'], 'totalFat', 'Saturated plus trans fat');
+  partOf(['dietaryFiber', 'totalSugars'], 'totalCarbohydrate', 'Fiber plus sugars');
+  partOf(['addedSugars'], 'totalSugars', 'Added sugars');
+  for (const r of rows) {
+    const n = NUTRIENTS.find((x) => x.key === r.key);
+    if (n.dv && r.unit === n.unit && r.dailyValue === 0 && r.amount / n.dv >= 0.03 && r.check !== 'doubt') { r.check = 'doubt'; r.note = `${r.amount}${r.unit} can't be 0% of the daily value.`; }
+  }
   const low = `${content.ingredients} ${content.contains}`.toLowerCase();
   const allergensSeen = ALLERGENS.filter((a) => new RegExp(`\\b${a}\\b`).test(low));
   if (!allergensSeen.includes('fish') && /\b(tuna|salmon|sardines?|anchov|mackerel|cod|trout|herring)\b/.test(low)) allergensSeen.push('fish');
   if (allergensSeen.length && !content.contains) flags.push(`The ingredients mention ${allergensSeen.join(', ')}, and there is no "Contains:" line. Check whether the label has one.`);
-  return { rows, flags, caloriesFromMacros, allergensSeen, counts: { ok: rows.filter((r) => r.check === 'ok').length, doubt: rows.filter((r) => r.check === 'doubt').length, unverified: rows.filter((r) => r.check === 'unverified').length } };
+  return { rows, flags, cutOff: open !== 0, caloriesFromMacros, allergensSeen, counts: { ok: rows.filter((r) => r.check === 'ok').length, doubt: rows.filter((r) => r.check === 'doubt').length, unverified: rows.filter((r) => r.check === 'unverified').length } };
 }
 
 const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
