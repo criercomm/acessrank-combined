@@ -4,9 +4,9 @@ import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie, clientScope, canAccessClient, adminOverview, addReport } from '../lib/portal.js';
 import { recordActivity } from '../lib/activity.js';
 import { reportCsp } from '../lib/reportCsp.js';
-import { cleanDraft, draftProblems, buildReportHtml, draftRepo, PANELS_MAX } from '../lib/approval-report.js';
+import { cleanDraft, draftProblems, buildReportHtml, draftRepo, PANELS_MAX, IMAGE_MAX_BYTES } from '../lib/approval-report.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { buildBatch } from '../lib/nutrition.js';
+import { buildBatch, fetchPhoto } from '../lib/nutrition.js';
 
 /**
  * The approval report builder (team only), mounted at /api/portal/report-builder.
@@ -88,6 +88,36 @@ builder.delete('/drafts/:id', wrap(async (req, res) => {
 }));
 
 /**
+ * A product's label photo, fetched from the store and kept inside the draft so the client's report can show
+ * it above the boxes (a report has no outside files). Null when it can't be fetched or is too large.
+ */
+async function labelImage(url, product) {
+  if (!url) return null;
+  try {
+    const { buffer, type } = await fetchPhoto(url, 1000);
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(type) || buffer.length > IMAGE_MAX_BYTES) return null;
+    return { src: `data:${type};base64,${buffer.toString('base64')}`, alt: `Photo of the label for ${product}` };
+  } catch { return null; }
+}
+async function attachPhotos(panels) {
+  const todo = panels.filter((p) => p.photo && !p.image);
+  const got = await Promise.all(todo.map((p) => labelImage(p.photo, p.product)));
+  todo.forEach((p, i) => { if (got[i]) p.image = got[i]; });
+  return { added: got.filter(Boolean).length, missing: panels.filter((p) => !p.image).map((p) => p.product) };
+}
+
+/** Fetch the label photo for every product in the draft that has a photo address but no picture yet. */
+builder.post('/drafts/:id/photos', wrap(async (req, res) => {
+  const { repo, draft } = await loadDraft(req);
+  if (draft.status !== 'draft') throw new PortalError('This report is published.', { code: 'published', status: 409 });
+  const data = cleanDraft(draft.data);
+  if (!data.panels.length) throw new PortalError('Add the products first.', { code: 'nothing', status: 409 });
+  const result = await attachPhotos(data.panels);
+  const saved = await repo.save(draft.id, { title: draft.title, data: cleanDraft(data), by: who(req) });
+  res.json({ ok: true, ...result, draft: view(saved, await clientsFor(req)) });
+}));
+
+/**
  * Add what the Nutrition tab has approved for one store as product text the client checks and corrects:
  * one entry per product, with the values exactly as they are sent to the store. Products already in the
  * draft are left alone, so an operator's note on them is kept.
@@ -108,8 +138,10 @@ builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   if (room <= 0) throw new PortalError(`A report holds up to ${PANELS_MAX} products. Start a second report for the rest.`, { code: 'full', status: 409 });
   const photo = (p) => rows.find((r) => p.panelIds.includes(r.id) && r.content?.nutrients?.length)?.image_url ?? rows.find((r) => p.panelIds.includes(r.id))?.image_url ?? '';
   for (const p of fresh.slice(0, room)) data.panels.push({ key: '', product: p.product, photo: photo(p), ...p.value });
-  const saved = await repo.save(draft.id, { title: draft.title, data: cleanDraft(data), by: who(req) });
-  res.json({ ok: true, added: Math.min(fresh.length, room), left: Math.max(0, fresh.length - room), draft: view(saved, await clientsFor(req)) });
+  const clean = cleanDraft(data);
+  const photos = await attachPhotos(clean.panels);
+  const saved = await repo.save(draft.id, { title: draft.title, data: cleanDraft(clean), by: who(req) });
+  res.json({ ok: true, photos: photos.added, missing: photos.missing, added: Math.min(fresh.length, room), left: Math.max(0, fresh.length - room), draft: view(saved, await clientsFor(req)) });
 }));
 
 builder.post('/drafts/:id/publish', wrap(async (req, res) => {

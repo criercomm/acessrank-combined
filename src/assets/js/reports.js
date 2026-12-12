@@ -224,8 +224,10 @@
       .concat([['Ingredients', p.ingredients], ['Contains', p.contains]]);
     var values = h('details', { class: 'rep-values' }, [h('summary', { text: 'Show the values for ' + p.product }),
       h('dl', {}, lines.reduce(function (all, l) { return all.concat([h('dt', { text: l[0] }), h('dd', { text: l[1] || '(empty)' })]); }, []))]);
+    var thumb = p.image ? h('img', { class: 'rep-thumb', alt: 'Label photo for ' + p.product }) : null;
+    if (thumb) thumb.src = p.image.src;
     var li = h('li', { class: 'rep-panel', 'data-panel': true }, [
-      h('div', {}, [h('strong', { text: p.product }), h('span', { class: 'nut-row-meta', text: ' ' + has }), values]),
+      h('div', {}, [h('strong', { text: p.product }), h('span', { class: 'nut-row-meta', text: ' ' + has + (p.image ? ', label photo attached' : ', no label photo yet') }), thumb, values]),
       h('div', { class: 'field' }, [h('label', { for: n, text: 'Ask the client to check something on ' + p.product + ' (optional)' }), note]),
       remove,
     ]);
@@ -307,7 +309,14 @@
     if (!nutStore.value) { setStatus('Choose a store first.', 'error'); nutStore.focus(); return; }
     var store = nutStore.value;
     save(true).then(function (draft) { return api('POST', BASE + '/drafts/' + draft.id + '/nutrition', { store: store }); })
-      .then(function (data) { show(data.draft); setStatus('Added the approved text for ' + data.added + ' product' + (data.added === 1 ? '' : 's') + (data.left ? '. ' + data.left + ' more did not fit; start a second report for those.' : '.') + ' The client can check and correct each one. Preview to see how it reads.', 'success'); })
+      .then(function (data) { show(data.draft); setStatus('Added the approved text for ' + data.added + ' product' + (data.added === 1 ? '' : 's') + (data.left ? '. ' + data.left + ' more did not fit; start a second report for those.' : '.') + (data.missing && data.missing.length ? ' No label photo could be fetched for: ' + data.missing.join(', ') + '.' : ' Each has its label photo.') + ' Preview to see how it reads.', 'success'); })
+      .catch(fail);
+  });
+
+  root.querySelector('[data-rep-photos]').addEventListener('click', function () {
+    setStatus('Getting the label photos from the store…', 'busy');
+    save(true).then(function (draft) { return api('POST', BASE + '/drafts/' + draft.id + '/photos', {}); })
+      .then(function (data) { show(data.draft); setStatus(data.added + ' label photo' + (data.added === 1 ? '' : 's') + ' added.' + (data.missing.length ? ' Still without a photo: ' + data.missing.join(', ') + '.' : ' Every product has its photo.'), data.missing.length ? 'error' : 'success'); })
       .catch(fail);
   });
 

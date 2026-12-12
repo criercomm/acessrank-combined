@@ -58,7 +58,7 @@ export function cleanDraft(raw) {
       return { label, amount: one(r?.amount, 30), dv: one(r?.dv, 12), indent: Math.min(2, Math.max(0, Math.trunc(Number(r?.indent)) || 0)), bold: r?.bold === true };
     }).filter((r) => r.label);
     return {
-      key, product: one(x?.product, 160), note: text(x?.note, 800), photo: link(x?.photo), servings: one(x?.servings, 40),
+      key, product: one(x?.product, 160), note: text(x?.note, 800), photo: link(x?.photo), image: picture(x?.image), servings: one(x?.servings, 40),
       servingSize: one(x?.servingSize ?? x?.serving_size, 80), calories: one(x?.calories, 20), rows: facts,
       ingredients: one(x?.ingredients, 3000), contains: one(x?.contains, 300),
     };
@@ -129,6 +129,9 @@ details.panel>summary h3{display:inline;margin:0}
 .pstate{margin-left:10px;color:#4a4d63;font-size:15px}
 .pbody{padding:2px 0 22px}
 .ask{padding:10px 14px;border:1px solid #17182c;border-radius:6px;background:#fff6d6}
+.label{margin:0 0 16px}
+.label img{display:block;max-width:100%;height:auto;border:1px solid #9a9db0}
+.label figcaption{margin-top:6px;font-size:15px;color:#4a4d63}
 .trio{display:flex;flex-wrap:wrap;gap:4px 18px}
 .trio>div{flex:1 1 170px;min-width:0}
 textarea[data-field]{min-height:124px}
@@ -288,7 +291,8 @@ ${opts.map(([value, label], n) => `<div class="opt"><input type="radio" name="${
 <summary><h3 id="h-${k}">${esc(x.product)}</h3><span class="pstate" data-state>${x.note ? 'Needs your check' : 'No issues found'}</span></summary>
 <div class="pbody">
 ${x.note ? `<p class="ask"><b>Please check:</b> ${esc(x.note).replace(/\n/g, '<br>')}</p>` : ''}
-${x.photo ? `<p><a href="${esc(x.photo)}" target="_blank" rel="noopener noreferrer">Open the label photo we read this from (opens in a new tab)</a></p>` : ''}
+${x.image ? `<figure class="label"><img src="${x.image.src}" alt="${esc(x.image.alt || `Photo of the label for ${x.product}`)}"><figcaption>The label photo we read this from. Compare it with the boxes below.${x.photo ? ` <a href="${esc(x.photo)}" target="_blank" rel="noopener noreferrer">Open it full size (opens in a new tab)</a>` : ''}</figcaption></figure>`
+  : x.photo ? `<p><a href="${esc(x.photo)}" target="_blank" rel="noopener noreferrer">Open the label photo we read this from (opens in a new tab)</a></p>` : ''}
 <div class="trio">
 <div><label class="block" for="${k}-sv">Servings per container</label>${field(`${k}-sv`, 'Servings per container', x.servings)}</div>
 <div><label class="block" for="${k}-ss">Serving size</label>${field(`${k}-ss`, 'Serving size', x.servingSize)}</div>

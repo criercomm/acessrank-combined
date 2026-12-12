@@ -11,6 +11,7 @@
 .rep-panels { margin: 8px 0 0; padding: 0; list-style: none; }
 .rep-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .rep-panel .field { margin: 0; }
+.rep-thumb { display: block; max-width: 160px; max-height: 120px; margin: 8px 0 0; border: 1px solid var(--hairline); }
 .rep-values { margin-top: 8px; font-size: 0.9rem; }
 .rep-values summary { cursor: pointer; min-height: 24px; }
 .rep-values dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; margin: 8px 0 0; }
