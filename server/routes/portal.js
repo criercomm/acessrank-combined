@@ -1019,7 +1019,7 @@ export const portalPageGate = wrap(async (req, res, next) => {
   if (req.path === '/admin' || req.path === '/admin/') {
     return res.redirect(302, isStaff(session) ? '/portal/approvals' : '/portal');
   }
-  const staffPage = /^\/(approvals|clients|client|vpat|repository|operators|social|social-post|blog|walk)(\/|$)/.test(req.path);
+  const staffPage = /^\/(approvals|clients|client|vpat|repository|operators|social|social-post|blog|walk|nutrition)(\/|$)/.test(req.path);
   if (staffPage && !isStaff(session)) return res.redirect(302, '/portal');
   // Repository and Operators are for master operators; everyone else lands on Approvals.
   if (/^\/(repository|operators)(\/|$)/.test(req.path) && !session.isMaster) {

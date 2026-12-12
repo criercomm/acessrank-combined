@@ -1,0 +1,314 @@
+/* Accessrank — nutrition panels (/portal/nutrition), team only.
+ *
+ * Bundled after portal.js, social.js and walk.js on portal pages. No framework; everything the server or a
+ * store sends back is written with textContent or as a form value, never as markup.
+ */
+(function () {
+  'use strict';
+
+  var root = document.querySelector('[data-portal-nutrition]');
+  if (!root) return;
+
+  function api(method, path, body) {
+    var options = { method: method, headers: { Accept: 'application/json' }, credentials: 'same-origin' };
+    if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
+    return fetch(path, options).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (response.ok && data.ok) return data;
+        var error = new Error(data.error || 'Something went wrong. Please try again.');
+        error.code = data.code; error.field = data.field;
+        throw error;
+      });
+    }, function () { throw new Error('We couldn’t reach the server. Check your connection and try again.'); })
+      .catch(function (error) { if (error.code === 'signed_out') window.location.assign('/client-login'); throw error; });
+  }
+  function h(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (key) {
+      var value = props[key];
+      if (value === null || value === undefined || value === false) return;
+      if (key === 'text') node.textContent = value;
+      else if (key === 'class') node.className = value;
+      else if (key === 'value') node.value = value;
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return node;
+  }
+  function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
+  var status = root.querySelector('[data-portal-status]');
+  function setStatus(message, kind) {
+    status.textContent = message || '';
+    status.classList.remove('is-error', 'is-success', 'is-working');
+    if (message && kind) status.classList.add(kind === 'error' ? 'is-error' : kind === 'busy' ? 'is-working' : 'is-success');
+  }
+  var whenFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' });
+  function when(iso) { return iso ? whenFmt.format(new Date(iso)) : ''; }
+  function host(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; } }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+
+  var BASE = '/api/portal/nutrition';
+  var STATUS = { pending: 'To review', approved: 'Approved', rejected: 'Rejected' };
+  var CHECK = { ok: 'Checks out', doubt: 'Check this', unverified: 'Confirm by eye' };
+
+  var form = root.querySelector('[data-nut-form]');
+  var startBtn = root.querySelector('[data-nut-start]');
+  var list = root.querySelector('[data-nut-list]');
+  var empty = root.querySelector('[data-nut-empty]');
+  var count = root.querySelector('[data-nut-count]');
+  var storeFilter = root.querySelector('[data-nut-filter-store]');
+  var statusFilter = root.querySelector('[data-nut-filter-status]');
+  var review = root.querySelector('[data-nut-review]');
+  var reviewTitle = root.querySelector('[data-nut-review-title]');
+  var reviewMeta = root.querySelector('[data-nut-review-meta]');
+  var photoBox = root.querySelector('[data-nut-photo]');
+  var fields = root.querySelector('[data-nut-fields]');
+  var nutrients = []; var open = null; var dirty = false; var poll = null; var lastOpener = null;
+
+  /* ------------------------------------------------------------ the list --- */
+  function load() {
+    var q = [];
+    if (storeFilter.value) q.push('store=' + encodeURIComponent(storeFilter.value));
+    if (statusFilter.value) q.push('status=' + encodeURIComponent(statusFilter.value));
+    return api('GET', BASE + (q.length ? '?' + q.join('&') : '')).then(function (data) {
+      nutrients = data.nutrients;
+      var chosen = storeFilter.value;
+      clear(storeFilter);
+      storeFilter.appendChild(h('option', { value: '', text: 'All stores' }));
+      data.stores.forEach(function (s) {
+        storeFilter.appendChild(h('option', { value: s.store, text: host(s.store) + ' (' + s.pending + ' to review, ' + s.approved + ' approved)' }));
+      });
+      storeFilter.value = chosen;
+      clear(list);
+      data.panels.forEach(function (p) {
+        var what = [p.hasNutrition ? p.counts.ok + ' checked, ' + p.counts.doubt + ' doubtful, ' + p.counts.unverified + ' by eye' : 'no nutrition facts', p.hasIngredients ? 'ingredients' : 'no ingredients'].join(' · ');
+        var who = p.status === 'pending' ? (p.editedBy ? 'edited by ' + p.editedBy : '') : STATUS[p.status].toLowerCase() + ' by ' + p.reviewedBy + ', ' + when(p.reviewedAt);
+        var button = h('button', { type: 'button', class: 'nut-open', text: p.product + (p.position > 1 ? ', photo ' + p.position : '') });
+        button.addEventListener('click', function () { lastOpener = button; show(p.id); });
+        list.appendChild(h('li', { class: 'nut-row' }, [
+          h('span', { class: 'nut-status nut-status--' + p.status, text: STATUS[p.status] }),
+          button,
+          h('span', { class: 'nut-row-meta', text: [host(p.store), what, who].filter(Boolean).join(' · ') }),
+        ]));
+      });
+      empty.hidden = data.panels.length > 0;
+      empty.textContent = data.stores.length ? 'No panels match these filters.' : 'No panels yet. Enter a store above to find some.';
+      count.textContent = data.panels.length ? '(' + data.panels.length + ')' : '';
+      var running = data.scans.filter(function (s) { return s.status === 'running'; })[0];
+      if (running && !poll) watch(running);
+      return data;
+    });
+  }
+  storeFilter.addEventListener('change', function () { load().catch(fail); });
+  statusFilter.addEventListener('change', function () { load().catch(fail); });
+  function fail(error) { setStatus(error.message, 'error'); }
+
+  /* ------------------------------------------------------------- scanning --- */
+  function watch(scan) {
+    startBtn.disabled = true;
+    var tick = function () {
+      api('GET', BASE + '/scans/' + scan.id).then(function (data) {
+        var s = data.scan;
+        if (s.status === 'running') {
+          setStatus('Reading ' + host(s.url) + ': ' + (s.total ? s.done + ' of ' + s.total + ' photos checked, ' : 'getting the product list, ') + plural(s.found, 'panel') + ' found so far.', 'busy');
+          poll = setTimeout(tick, 3000);
+          return;
+        }
+        poll = null; startBtn.disabled = false;
+        if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
+        setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found in ' + plural(s.total, 'photo') + '. ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.', 'success');
+        load().catch(fail);
+      }).catch(function (error) { poll = null; startBtn.disabled = false; fail(error); });
+    };
+    tick();
+  }
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    setStatus('Starting…', 'busy');
+    api('POST', BASE + '/scans', { url: form.elements.url.value, product: form.elements.product.value }).then(function (data) {
+      watch(data.scan);
+    }).catch(function (error) {
+      fail(error);
+      var field = error.field && form.elements[error.field];
+      if (field) field.focus();
+    });
+  });
+
+  /* --------------------------------------------------------------- review --- */
+  function show(id) {
+    if (dirty && open && !window.confirm('You have changes that aren’t saved. Leave them?')) return;
+    api('GET', BASE + '/panels/' + id).then(function (data) { render(data.panel, true); }).catch(fail);
+  }
+  function close() {
+    review.hidden = true; open = null; dirty = false;
+    if (lastOpener && document.contains(lastOpener)) lastOpener.focus();
+  }
+  root.querySelector('[data-nut-close]').addEventListener('click', close);
+
+  function collect() {
+    var c = { servingSize: fields.querySelector('[data-f="servingSize"]').value, servingsPerContainer: fields.querySelector('[data-f="servingsPerContainer"]').value, calories: fields.querySelector('[data-f="calories"]').value, nutrients: [], ingredients: fields.querySelector('[data-f="ingredients"]').value, contains: fields.querySelector('[data-f="contains"]').value };
+    Array.prototype.forEach.call(fields.querySelectorAll('[data-nutrient]'), function (tr) {
+      c.nutrients.push({ key: tr.getAttribute('data-nutrient'), amount: tr.querySelector('[data-n="amount"]').value, unit: tr.querySelector('[data-n="unit"]').value, lessThan: tr.querySelector('[data-n="lessThan"]').checked, dailyValue: tr.querySelector('[data-n="dailyValue"]').value });
+    });
+    return c;
+  }
+  function save() {
+    return api('PUT', BASE + '/panels/' + open.id, { content: collect(), note: fields.querySelector('[data-f="note"]').value }).then(function (data) {
+      dirty = false; render(data.panel, false); return data.panel;
+    });
+  }
+  function act(action, body, done) {
+    return api('POST', BASE + '/panels/' + open.id + '/' + action, body || {}).then(function (data) {
+      dirty = false; render(data.panel, false); setStatus(done, 'success'); load().catch(fail);
+    });
+  }
+
+  function nutrientRow(row, locked) {
+    var def = nutrients.filter(function (n) { return n.key === row.key; })[0] || { label: row.key, indent: 0 };
+    var unit = h('select', { 'data-n': 'unit', 'aria-label': def.label + ', unit', disabled: locked }, ['g', 'mg', 'mcg'].map(function (u) { return h('option', { value: u, text: u }); }));
+    unit.value = row.unit;
+    var less = h('input', { type: 'checkbox', 'data-n': 'lessThan', disabled: locked });
+    less.checked = !!row.lessThan;
+    var remove = locked ? null : h('button', { type: 'button', class: 'btn-small', text: 'Remove', 'aria-label': 'Remove ' + def.label });
+    var tr = h('tr', { 'data-nutrient': row.key }, [
+      h('th', { scope: 'row', class: 'nut-i' + (def.indent || 0), text: def.label }),
+      h('td', {}, [h('div', { class: 'nut-amount' }, [
+        h('input', { type: 'text', inputmode: 'decimal', 'data-n': 'amount', 'aria-label': def.label + ', amount', value: row.amount === null || row.amount === undefined ? '' : String(row.amount), disabled: locked }),
+        h('label', { class: 'nut-less' }, [less, h('span', { text: 'less than', 'aria-hidden': 'true' }), h('span', { class: 'visually-hidden', text: def.label + ' is less than this amount' })]),
+      ])]),
+      h('td', {}, [unit]),
+      h('td', {}, [h('input', { type: 'text', inputmode: 'numeric', 'data-n': 'dailyValue', 'aria-label': def.label + ', percent daily value', value: row.dailyValue === null || row.dailyValue === undefined ? '' : String(row.dailyValue), disabled: locked })]),
+      h('td', { class: 'nut-check nut-check--' + (row.check || 'unverified') }, [h('strong', { text: CHECK[row.check || 'unverified'] }), row.note ? ' · ' + row.note : '']),
+      h('td', {}, [remove]),
+    ]);
+    if (remove) remove.addEventListener('click', function () { tr.parentNode.removeChild(tr); touched(); refreshAdd(); });
+    return tr;
+  }
+  var addSelect = null;
+  function refreshAdd() {
+    if (!addSelect) return;
+    var have = Array.prototype.map.call(fields.querySelectorAll('[data-nutrient]'), function (tr) { return tr.getAttribute('data-nutrient'); });
+    clear(addSelect);
+    nutrients.filter(function (n) { return have.indexOf(n.key) < 0; }).forEach(function (n) { addSelect.appendChild(h('option', { value: n.key, text: n.label })); });
+    addSelect.parentNode.parentNode.hidden = !addSelect.options.length;
+  }
+  function touched() {
+    dirty = true;
+    var note = fields.querySelector('[data-nut-unsaved]');
+    if (note) note.hidden = false;
+  }
+
+  function render(panel, moveFocus) {
+    open = panel; dirty = false;
+    var locked = panel.status !== 'pending';
+    var c = panel.content; var k = panel.checks;
+    reviewTitle.textContent = panel.product + (panel.position > 1 ? ', photo ' + panel.position : '');
+    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), 'reading confidence ' + panel.ocrConfidence + '%', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
+
+    clear(photoBox);
+    var src = BASE + '/panels/' + panel.id + '/photo';
+    photoBox.appendChild(h('a', { href: src, target: '_blank', rel: 'noopener' }, [h('img', { src: src, alt: 'The product photo this panel was read from. Opens full size in a new tab.' })]));
+    photoBox.appendChild(h('p', { text: 'Select the photo to open it full size in a new tab.' }));
+    if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
+
+    clear(fields);
+    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up/.test(f); }));
+    if (flags.length) {
+      fields.appendChild(h('h3', { text: 'Check first' }));
+      fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));
+    }
+    fields.appendChild(h('h3', { text: 'Nutrition facts' }));
+    var basic = function (id, label, value, hint) {
+      return h('div', { class: 'field' }, [h('label', { for: 'nut-' + id, text: label }), h('input', { type: 'text', id: 'nut-' + id, 'data-f': id, value: value === null || value === undefined ? '' : String(value), disabled: locked }), hint ? h('p', { class: 'field-hint', text: hint }) : null]);
+    };
+    fields.appendChild(h('div', { class: 'nut-basics' }, [
+      basic('servingsPerContainer', 'Servings per container', c.servingsPerContainer),
+      basic('servingSize', 'Serving size', c.servingSize),
+      basic('calories', 'Calories', c.calories, k.caloriesFromMacros !== null ? 'Fat, carbohydrate and protein add up to about ' + k.caloriesFromMacros + '.' : ''),
+    ]));
+    var body = h('tbody', {}, k.rows.map(function (r) { return nutrientRow(r, locked); }));
+    fields.appendChild(h('table', { class: 'nut-table' }, [
+      h('caption', { class: 'visually-hidden', text: 'Nutrients as read, for checking against the photo' }),
+      h('thead', {}, [h('tr', {}, [h('th', { scope: 'col', text: 'Nutrient' }), h('th', { scope: 'col', text: 'Amount' }), h('th', { scope: 'col', text: 'Unit' }), h('th', { scope: 'col', text: '% Daily Value' }), h('th', { scope: 'col', text: 'Check' }), h('th', { scope: 'col' }, [h('span', { class: 'visually-hidden', text: 'Remove' })])])]),
+      body,
+    ]));
+    addSelect = null;
+    if (!locked) {
+      addSelect = h('select', { id: 'nut-add-select' });
+      var addBtn = h('button', { type: 'button', class: 'btn-small', text: 'Add nutrient' });
+      addBtn.addEventListener('click', function () {
+        if (!addSelect.value) return;
+        var def = nutrients.filter(function (n) { return n.key === addSelect.value; })[0];
+        var tr = nutrientRow({ key: def.key, amount: '', unit: def.unit, lessThan: false, dailyValue: null, check: 'unverified', note: 'Not saved yet.' }, false);
+        // Keep label order.
+        var order = nutrients.map(function (n) { return n.key; });
+        var after = Array.prototype.filter.call(body.children, function (x) { return order.indexOf(x.getAttribute('data-nutrient')) > order.indexOf(def.key); })[0];
+        body.insertBefore(tr, after || null);
+        touched(); refreshAdd(); tr.querySelector('[data-n="amount"]').focus();
+      });
+      fields.appendChild(h('div', { class: 'nut-add' }, [h('div', { class: 'field' }, [h('label', { for: 'nut-add-select', text: 'A nutrient on the label that wasn’t read' }), addSelect]), addBtn]));
+      refreshAdd();
+    }
+    fields.appendChild(h('h3', { text: 'Ingredients' }));
+    fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-ingredients', text: 'Ingredient list, exactly as on the label' }), h('textarea', { id: 'nut-ingredients', 'data-f': 'ingredients', rows: '4', value: c.ingredients, disabled: locked })]));
+    fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-contains', text: '“Contains:” allergen line' }), h('input', { type: 'text', id: 'nut-contains', 'data-f': 'contains', value: c.contains, disabled: locked, 'aria-describedby': 'nut-contains-hint' }), h('p', { class: 'field-hint', id: 'nut-contains-hint', text: 'Only what the label says. Leave empty if the label has no such line.' + (k.allergensSeen.length ? ' The ingredients mention: ' + k.allergensSeen.join(', ') + '.' : '') })]));
+    fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-note', text: 'Note for the team (optional)' }), h('textarea', { id: 'nut-note', 'data-f': 'note', rows: '2', value: panel.note, disabled: locked })]));
+
+    var actions = h('div', { class: 'nut-actions' });
+    var del = h('button', { type: 'button', class: 'btn-small btn-small--danger', text: 'Delete' });
+    del.addEventListener('click', function () {
+      if (del.getAttribute('data-armed') !== '1') { del.setAttribute('data-armed', '1'); del.textContent = 'Delete for good?'; return; }
+      api('DELETE', BASE + '/panels/' + panel.id).then(function () { setStatus('Deleted.', 'success'); review.hidden = true; open = null; dirty = false; return load(); }).catch(fail);
+    });
+    if (!locked) {
+      var confirmBox = h('input', { type: 'checkbox', id: 'nut-confirm' });
+      actions.appendChild(h('p', { class: 'field-hint', 'data-nut-unsaved': true, hidden: true, text: 'You have changes that aren’t saved yet. The checks update when you save.' }));
+      actions.appendChild(h('label', { class: 'nut-confirm', for: 'nut-confirm' }, [confirmBox, 'I compared every number, the ingredients and the allergen line with the photo, and they match.']));
+      var saveBtn = h('button', { type: 'button', class: 'btn-small', text: 'Save changes' });
+      saveBtn.addEventListener('click', function () { save().then(function () { setStatus('Saved. The checks are up to date.', 'success'); load().catch(fail); }).catch(fail); });
+      var approve = h('button', { type: 'button', class: 'btn-small btn-small--brand', text: 'Approve' });
+      approve.addEventListener('click', function () {
+        var confirmed = confirmBox.checked; // saving redraws the form, so read the box first
+        (dirty ? save() : Promise.resolve()).then(function () { return act('approve', { confirmed: confirmed }, 'Approved. It can now be turned into page markup.'); }).catch(function (error) {
+          fail(error);
+          if (error.code === 'confirm_required') { var box = fields.querySelector('#nut-confirm'); if (box) box.focus(); }
+        });
+      });
+      var reject = h('button', { type: 'button', class: 'btn-small', text: 'Reject' });
+      reject.addEventListener('click', function () { (dirty ? save() : Promise.resolve()).then(function () { return act('reject', {}, 'Rejected. Reopen it if a better photo turns up.'); }).catch(fail); });
+      actions.appendChild(saveBtn); actions.appendChild(approve); actions.appendChild(reject); actions.appendChild(del);
+    } else {
+      var reopen = h('button', { type: 'button', class: 'btn-small', text: 'Reopen to edit' });
+      reopen.addEventListener('click', function () { act('reopen', {}, 'Reopened. It needs approving again after any change.').catch(fail); });
+      if (panel.status === 'approved') {
+        var markupBtn = h('button', { type: 'button', class: 'btn-small btn-small--brand', text: 'Show page markup' });
+        markupBtn.addEventListener('click', function () {
+          api('GET', BASE + '/panels/' + panel.id + '/html').then(function (data) {
+            var old = fields.querySelector('[data-nut-markup]'); if (old) old.parentNode.removeChild(old);
+            var area = h('textarea', { class: 'nut-markup', id: 'nut-markup', readonly: true, rows: '14', value: data.html });
+            var copy = h('button', { type: 'button', class: 'btn-small', text: 'Copy markup' });
+            copy.addEventListener('click', function () {
+              area.select();
+              (navigator.clipboard ? navigator.clipboard.writeText(area.value) : Promise.reject()).then(function () { setStatus('Markup copied.', 'success'); }, function () { setStatus('Select the text and copy it (Cmd+C).', 'success'); });
+            });
+            fields.appendChild(h('div', { 'data-nut-markup': true }, [h('h3', { text: 'Page markup' }), h('div', { class: 'field' }, [h('label', { for: 'nut-markup', text: 'A real table and ingredient list for the product page. It has no styling of its own.' }), area]), h('div', { class: 'row-actions' }, [copy])]));
+            area.focus();
+          }).catch(fail);
+        });
+        actions.appendChild(markupBtn);
+      }
+      actions.appendChild(reopen); actions.appendChild(del);
+    }
+    fields.appendChild(actions);
+    if (panel.readings.length) {
+      fields.appendChild(h('details', { class: 'nut-raw' }, [h('summary', { text: 'Raw text as read from the photo' }), h('pre', { text: panel.readings.join('\n\n----------\n\n') })]));
+    }
+    Array.prototype.forEach.call(fields.querySelectorAll('input:not([type="checkbox"]), select:not(#nut-add-select), textarea:not(.nut-markup)'), function (el) { el.addEventListener('input', touched); el.addEventListener('change', touched); });
+    Array.prototype.forEach.call(fields.querySelectorAll('[data-n="lessThan"]'), function (el) { el.addEventListener('change', touched); });
+    review.hidden = false;
+    if (moveFocus) { reviewTitle.focus(); review.scrollIntoView({ block: 'start' }); }
+  }
+
+  window.addEventListener('beforeunload', function (event) { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+  load().catch(fail);
+}());

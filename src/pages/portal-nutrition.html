@@ -1,0 +1,94 @@
+<section class="portal-main" data-portal-nutrition>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Nutrition panels</h1>
+        <p class="portal-meta">Finds the product photos that are really nutrition facts or ingredient lists, reads them, and checks the numbers. You compare each one with its photo, correct it, and approve it. Only approved panels can be turned into real text for a product page. Nothing here changes a store. <a href="#nut-about-heading">How it works and what to watch for</a>.</p>
+      </div>
+    </header>
+
+    <form class="walk-form" data-nut-form novalidate>
+      <div class="social-grid">
+        <div class="field">
+          <label for="nut-url">Store address</label>
+          <input type="url" id="nut-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="nut-url-hint">
+          <p class="field-hint" id="nut-url-hint">Shopify stores only for now. It reads the store's public product photos.</p>
+        </div>
+        <div class="field">
+          <label for="nut-product">One product only (optional)</label>
+          <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
+          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product (the first 80 photos).</p>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-small btn-small--brand" type="submit" data-nut-start>Find panels</button>
+      </div>
+    </form>
+
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section" aria-labelledby="nut-list-heading">
+      <div class="portal-section-head">
+        <h2 id="nut-list-heading">Panels <span class="portal-count" data-nut-count></span></h2>
+      </div>
+      <div class="social-filters nut-filters">
+        <div class="field">
+          <label for="nut-filter-store">Store</label>
+          <select id="nut-filter-store" data-nut-filter-store><option value="">All stores</option></select>
+        </div>
+        <div class="field">
+          <label for="nut-filter-status">Status</label>
+          <select id="nut-filter-status" data-nut-filter-status>
+            <option value="">All</option><option value="pending">To review</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
+      <p class="portal-empty" data-nut-empty>No panels yet. Enter a store above to find some.</p>
+      <ul class="nut-list" data-nut-list></ul>
+    </section>
+
+    <section class="portal-section nut-review" aria-labelledby="nut-review-heading" data-nut-review hidden>
+      <div class="portal-section-head">
+        <h2 id="nut-review-heading" tabindex="-1" data-nut-review-title>Review</h2>
+        <button class="btn-small" type="button" data-nut-close>Close</button>
+      </div>
+      <p class="portal-meta" data-nut-review-meta></p>
+      <div class="nut-pair">
+        <div class="nut-photo" data-nut-photo></div>
+        <div class="nut-form" data-nut-fields></div>
+      </div>
+    </section>
+
+    <section class="portal-section walk-about" aria-labelledby="nut-about-heading">
+      <div class="portal-section-head">
+        <h2 id="nut-about-heading" tabindex="-1">How it works and what to watch for</h2>
+      </div>
+      <p>Some food stores show nutrition facts and ingredients only inside a photo. A screen reader user gets nothing from that, and neither do search engines or AI assistants. This reads those photos so the information can go on the page as real text.</p>
+      <h3>What it does</h3>
+      <ol class="walk-about-steps">
+        <li><strong>Looks at every product photo</strong> on the store and picks out the ones that are nutrition or ingredient panels.</li>
+        <li><strong>Reads each panel</strong> on our own server. Nothing is sent to an outside service.</li>
+        <li><strong>Checks the numbers.</strong> Each amount is compared with its % Daily Value, the calories with the fat, carbohydrate and protein, and any allergen named in the ingredients with the "Contains:" line.</li>
+        <li><strong>Saves each panel as "To review".</strong> Scanning a store again never changes a panel someone has edited or reviewed.</li>
+      </ol>
+      <h3>What the marks mean</h3>
+      <ul class="walk-about-list">
+        <li><strong>Checks out:</strong> the amount and its % Daily Value agree. This catches most misread digits, but not all.</li>
+        <li><strong>Check this:</strong> something doesn't add up, such as 760mg of sodium beside 7%. One of the two is wrong.</li>
+        <li><strong>Confirm by eye:</strong> there was nothing to check it against. Trans fat, total sugars and often protein have no % Daily Value.</li>
+      </ul>
+      <h3>Before you approve</h3>
+      <ul class="walk-about-list">
+        <li><strong>Compare every value with the photo,</strong> including the ones marked "Checks out". The reading is by machine and a wrong allergen or sodium figure is worse than a missing one.</li>
+        <li><strong>Read the ingredients word for word.</strong> There is no check for a misspelled ingredient.</li>
+        <li><strong>Look for a "Contains:" line on the label.</strong> If the label has one and it wasn't read, type it in. If the label has none, leave it empty and tell the account lead: that's a labeling question for the client.</li>
+        <li><strong>If the photo is too small to read,</strong> reject the panel and ask the client for a larger image or the label file from whoever prints their packaging.</li>
+        <li><strong>A value that still doesn't add up can't be approved</strong> unless you add a note saying why the label really reads that way.</li>
+      </ul>
+      <h3>After approval</h3>
+      <p>"Show page markup" gives the panel as a real table and ingredient list, ready to add to the product page. It has no styling of its own, so it takes the store's look. Adding it to a store is still done by hand, and follows the usual rule: the client approves visual changes.</p>
+    </section>
+  </div>
+</section>

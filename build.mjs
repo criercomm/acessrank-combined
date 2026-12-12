@@ -242,9 +242,9 @@ async function build() {
   // stylesheet and script, linked only from pages marked `portal` in site.json.
   // Bundling them into the files above would put admin-screen CSS inline in the
   // <head> of every marketing page, and its JS in front of every visitor.
-  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css'], cssDir));
+  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css', 'nutrition.css'], cssDir));
   const portalCssName = `portal.${hashOf(portalCss)}.css`;
-  const portalJs = bundle(['portal.js', 'social.js', 'walk.js'], jsDir);
+  const portalJs = bundle(['portal.js', 'social.js', 'walk.js', 'nutrition.js'], jsDir);
   const portalJsName = `portal.${hashOf(portalJs)}.js`;
   // The home page headline animation: GSAP plus hero-motion.js, linked only from pages marked `heroMotion`.
   const heroJs = bundle(['vendor/gsap.min.js', 'hero-motion.js'], jsDir);

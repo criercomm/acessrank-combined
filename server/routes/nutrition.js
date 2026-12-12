@@ -1,0 +1,195 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import { log } from '../lib/logger.js';
+import { getStore, isUuid } from '../lib/store.js';
+import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
+import { nutritionRepo } from '../lib/nutrition-store.js';
+import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+
+/**
+ * Team API for nutrition panels (server/lib/nutrition.js), mounted at /api/portal/nutrition.
+ *
+ * A scan goes through a store's product photos, reads the ones that are nutrition or ingredient panels with
+ * OCR, and saves each as "pending". A person then compares it with the photo, corrects it, and approves or
+ * rejects it. Only approved content can be turned into markup for a product page. Team only: clients get
+ * "not found". Nothing here writes to a store.
+ */
+
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+const staffOnly = wrap(async (req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const session = await sessionFor(await getStore(), req);
+  if (!session) throw new PortalError('Your session has ended. Sign in again.', { code: 'signed_out', status: 401 });
+  if (!isStaff(session)) throw new PortalError('Not found.', { code: 'not_found', status: 404 });
+  req.portal = session;
+  next();
+});
+const who = (req) => String(req.portal.name || req.portal.email || 'Accessrank team').slice(0, 120);
+const notFound = () => new PortalError('That panel is no longer here.', { code: 'not_found', status: 404 });
+
+/* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
+const scans = new Map();
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, error: s.error || null });
+function pruneScans() {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  for (const [id, s] of scans) if (s.status !== 'running' && Date.parse(s.startedAt) < cutoff) scans.delete(id);
+}
+function cleanUrl(raw) {
+  let v = String(raw ?? '').trim();
+  if (!v) throw new PortalError("Enter the store's address.", { code: 'url_required', field: 'url', status: 400 });
+  if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+  return v.slice(0, 500);
+}
+function cleanProduct(raw) {
+  const v = String(raw ?? '').trim().replace(/^.*\/products\//, '').replace(/[/?#].*$/, '');
+  if (!v) return null;
+  if (!/^[\w\-%.]{1,200}$/.test(v)) throw new PortalError('The product should be its address on the store, like /products/some-product.', { code: 'bad_product', field: 'product', status: 400 });
+  return v;
+}
+
+/** A panel as the page needs it: content with its checks worked out fresh. */
+function view(row, { full = false } = {}) {
+  const checks = checkContent(row.content);
+  const out = {
+    id: row.id, store: row.store, product: row.product, handle: row.handle, productUrl: row.product_url, position: row.position,
+    ocrConfidence: row.ocr_confidence, status: row.status, note: row.note, editedBy: row.edited_by, reviewedBy: row.reviewed_by,
+    reviewedAt: row.reviewed_at, updatedAt: row.updated_at, counts: checks.counts, flags: checks.flags.length,
+    hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
+  };
+  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url });
+  return out;
+}
+
+export const nutrition = express.Router();
+nutrition.use(staffOnly);
+
+nutrition.get('/', wrap(async (req, res) => {
+  pruneScans();
+  const repo = nutritionRepo(await getStore());
+  const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : null;
+  const store = typeof req.query.store === 'string' && req.query.store ? req.query.store.slice(0, 300) : null;
+  const [stores, rows] = await Promise.all([repo.stores(), repo.list({ store, status })]);
+  res.json({ ok: true, version: NUTRITION_VERSION, nutrients: NUTRIENT_LIST, stores, panels: rows.map((r) => view(r)), scans: [...scans.values()].reverse().slice(0, 10).map(scanSummary) });
+}));
+
+nutrition.post('/scans', wrap(async (req, res) => {
+  pruneScans();
+  const url = cleanUrl(req.body?.url);
+  const product = cleanProduct(req.body?.product);
+  const maxImages = Math.min(400, Math.max(1, Number(req.body?.max) || 80));
+  if ([...scans.values()].some((s) => s.status === 'running')) {
+    throw new PortalError('A scan is already running. Wait for it to finish, then start the next.', { code: 'busy', status: 429 });
+  }
+  const scan = { id: crypto.randomUUID(), url, product, status: 'running', startedAt: new Date().toISOString(), startedBy: who(req), done: 0, total: 0, found: 0, saved: 0, kept: 0, error: null };
+  scans.set(scan.id, scan);
+  log.info('nutrition scan started', { url, by: scan.startedBy });
+  const repo = nutritionRepo(await getStore());
+  scanStore(url, {
+    product, maxImages,
+    onProgress: ({ done, total, found }) => Object.assign(scan, { done, total, found }),
+    onPanel: async (p) => {
+      const id = await repo.saveRead({
+        store: new URL(p.productUrl).origin, product: p.product, handle: p.handle, productUrl: p.productUrl, imageUrl: p.src, position: p.position,
+        ocrConfidence: p.ocrConfidence, read: { panel: p.panel, readings: p.readings.map((t) => String(t).slice(0, 6000)) }, content: toContent(p.panel),
+      });
+      if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
+    },
+  })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.imagesTotal = r.imagesTotal; })
+    .catch((err) => {
+      scan.status = 'failed';
+      scan.error = String(err.message || err).split('\n')[0].slice(0, 200);
+      log.error('nutrition scan failed', { url, err: err.message });
+    })
+    .finally(() => { scan.finishedAt = new Date().toISOString(); });
+  res.status(202).json({ ok: true, scan: scanSummary(scan) });
+}));
+
+nutrition.get('/scans/:id', wrap(async (req, res) => {
+  const scan = scans.get(String(req.params.id));
+  if (!scan) throw new PortalError('That scan is no longer here.', { code: 'not_found', status: 404 });
+  res.json({ ok: true, scan: scanSummary(scan) });
+}));
+
+const load = async (req) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  const repo = nutritionRepo(await getStore());
+  const row = await repo.get(req.params.id);
+  if (!row) throw notFound();
+  return { repo, row };
+};
+
+nutrition.get('/panels/:id', wrap(async (req, res) => {
+  const { row } = await load(req);
+  res.json({ ok: true, panel: view(row, { full: true }) });
+}));
+
+/** The photo, fetched by us so the page can show it (portal pages only load images from our own address). */
+nutrition.get('/panels/:id/photo', wrap(async (req, res) => {
+  const { row } = await load(req);
+  let photo;
+  try { photo = await fetchPhoto(row.image_url); } catch (err) {
+    throw new PortalError(`The photo couldn't be loaded from the store (${String(err.message).slice(0, 80)}).`, { code: 'photo_unavailable', status: 502 });
+  }
+  res.setHeader('Content-Type', photo.type);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(photo.buffer);
+}));
+
+nutrition.put('/panels/:id', wrap(async (req, res) => {
+  const { repo, row } = await load(req);
+  if (row.status !== 'pending') throw new PortalError('This panel has been reviewed. Reopen it to change it.', { code: 'locked', status: 409 });
+  let content;
+  try { content = cleanContent(req.body?.content); } catch (err) { throw new PortalError(err.message, { code: 'bad_value', field: err.field, status: 400 }); }
+  const note = String(req.body?.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const saved = await repo.saveContent(row.id, content, note, who(req));
+  if (!saved) throw notFound();
+  res.json({ ok: true, panel: view(saved, { full: true }) });
+}));
+
+nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
+  const action = req.params.action;
+  if (!['approve', 'reject', 'reopen'].includes(action)) throw notFound();
+  const { repo, row } = await load(req);
+  if (action === 'approve') {
+    if (row.status !== 'pending') throw new PortalError('This panel has already been reviewed.', { code: 'locked', status: 409 });
+    if (req.body?.confirmed !== true) throw new PortalError('Tick the box to confirm you compared every value with the photo.', { code: 'confirm_required', field: 'confirmed', status: 400 });
+    if (!row.content.nutrients.length && !row.content.ingredients) throw new PortalError('There is nothing to approve: no nutrition facts and no ingredients.', { code: 'empty', status: 400 });
+    // An unresolved doubt has to be dealt with (fixed, or explained in the note) before it can go on a store.
+    const checks = checkContent(row.content);
+    if (checks.counts.doubt && !row.note) throw new PortalError(`${checks.counts.doubt} value${checks.counts.doubt === 1 ? " still doesn't" : "s still don't"} add up. Correct ${checks.counts.doubt === 1 ? 'it' : 'them'}, or add a note saying why the label really reads that way.`, { code: 'doubts', status: 400 });
+  }
+  const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending';
+  const saved = await repo.setStatus(row.id, status, who(req));
+  log.info('nutrition panel reviewed', { id: row.id, status, by: who(req) });
+  res.json({ ok: true, panel: view(saved, { full: true }) });
+}));
+
+/** The approved panel as markup for the product page. Never available before approval. */
+nutrition.get('/panels/:id/html', wrap(async (req, res) => {
+  const { row } = await load(req);
+  if (row.status !== 'approved') throw new PortalError('Approve the panel first. Only approved content can go on a store.', { code: 'not_approved', status: 409 });
+  res.json({ ok: true, html: panelHtml(row.content, { product: row.product }), product: row.product });
+}));
+
+nutrition.delete('/panels/:id', wrap(async (req, res) => {
+  const { repo, row } = await load(req);
+  await repo.remove(row.id);
+  res.json({ ok: true });
+}));
+
+nutrition.use((err, req, res, _next) => {
+  const status = err.status ?? 500;
+  const message = err.public === true ? err.message : 'Something went wrong on our side. Please try again.';
+  const code = err.code ?? 'error';
+  if (code === 'signed_out') clearSessionCookie(res);
+  if (status >= 500) log.error('nutrition api error', { err: err.message, code, path: req.path });
+  res.status(status).json({ ok: false, code, field: err.field ?? undefined, error: message });
+});
+
+/** For tests: forget every scan. */
+export function _clearScansForTests() { scans.clear(); }
+
+export default nutrition;

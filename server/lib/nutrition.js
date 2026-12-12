@@ -1,0 +1,506 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { log } from './logger.js';
+import { validateScanTarget, isAllowedHopSync, assertResolvesPublicly } from './ssrf.js';
+import { getBrowser } from './browser.js';
+
+const require = createRequire(import.meta.url);
+
+/**
+ * Nutrition panels: find the product photos that are really nutrition facts or ingredient lists, read them
+ * with free OCR (Tesseract, running here, nothing sent to an outside service), check the numbers, and hand
+ * a person something to review.
+ *
+ * Why: a human tester found (Dec 2026) that a food store's nutrition facts and ingredients existed only
+ * inside a photo. A screen reader user gets nothing, and neither do search engines or AI assistants.
+ *
+ * What this is not: a source of truth. OCR misreads small print, and a wrong allergen or sodium figure is
+ * worse than a missing one. Every value must be checked against the photo by a person before it goes on a
+ * store. The checks below (do the calories add up, does each % Daily Value match its amount) catch many
+ * misreads and mark the rest as unverified; they don't replace that review.
+ */
+
+export const NUTRITION_VERSION = '0.2.0';
+
+/** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
+const NUTRIENTS = [
+  { key: 'totalFat', label: 'Total Fat', re: /[tl1i]otal\s*fat/i, unit: 'g', dv: 78 },
+  { key: 'saturatedFat', label: 'Saturated Fat', re: /sat(?:urated|\.)?\s*fat/i, unit: 'g', dv: 20, indent: 1 },
+  { key: 'transFat', label: 'Trans Fat', re: /trans\s*fat/i, unit: 'g', indent: 1 },
+  { key: 'cholesterol', label: 'Cholesterol', re: /cholest(?:erol|\.)?/i, unit: 'mg', dv: 300 },
+  { key: 'sodium', label: 'Sodium', re: /sodium/i, unit: 'mg', dv: 2300 },
+  { key: 'totalCarbohydrate', label: 'Total Carbohydrate', re: /[tl1i]otal\s*carb(?:ohydrates?|\.)?/i, unit: 'g', dv: 275 },
+  { key: 'dietaryFiber', label: 'Dietary Fiber', re: /(?:dietary\s*)?fib(?:er|re)/i, unit: 'g', dv: 28, indent: 1 },
+  { key: 'totalSugars', label: 'Total Sugars', re: /[tl1i]otal\s*sugars?/i, unit: 'g', indent: 1 },
+  { key: 'addedSugars', label: 'Added Sugars', re: /added\s*sugars?/i, unit: 'g', dv: 50, indent: 2, amountFirst: true },
+  { key: 'protein', label: 'Protein', re: /protein/i, unit: 'g', dv: 50, dvOptional: true },
+  { key: 'vitaminD', label: 'Vitamin D', re: /vit(?:amin|\.)?\s*d/i, unit: 'mcg', dv: 20, micro: true },
+  { key: 'calcium', label: 'Calcium', re: /calcium/i, unit: 'mg', dv: 1300, micro: true },
+  { key: 'iron', label: 'Iron', re: /iron/i, unit: 'mg', dv: 18, micro: true },
+  { key: 'potassium', label: 'Potassium', re: /potas(?:sium|s?\.?)/i, unit: 'mg', dv: 4700, micro: true },
+];
+const CORE = ['totalFat', 'sodium', 'totalCarbohydrate', 'protein'];
+const ALLERGENS = ['milk', 'egg', 'eggs', 'fish', 'shellfish', 'crustacean', 'tree nuts', 'peanuts', 'wheat', 'soy', 'soybeans', 'sesame'];
+
+/** OCR often reads 0 as O and 1 as l or I next to a unit. Only fixed where a number is expected. */
+function fixDigits(t) {
+  return String(t)
+    .replace(/\b[Oo](?=\s?(?:mc?g|g|%)\b)/g, '0')
+    .replace(/(?<=\d)[Oo](?=\d|\s?(?:mc?g|g|%))/g, '0')
+    .replace(/\b[lI](?=\d)|(?<=\d)[lI](?=\s?(?:mc?g|g|%)|\d)/g, '1')
+    .replace(/(\d)\s+(?=(?:mc?g|g)\b)/g, '$1')
+    .replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+}
+const AMOUNT = '(<\\s*)?(\\d{1,4}(?:\\.\\d)?)\\s*(mcg|mg|g)\\b';
+
+/** Does this text look like it came from a nutrition panel or an ingredient list? */
+export function looksLikePanel(text) {
+  const t = String(text).toLowerCase();
+  const hits = ['nutrition', 'calories', 'total fat', 'sodium', 'protein', 'serving', 'daily value', 'carbohydrate'].filter((w) => t.includes(w)).length;
+  return { nutrition: hits >= 3, ingredients: /ingredients?\s*[:;.]/i.test(t), hits };
+}
+
+/**
+ * Read a panel out of OCR text. Several readings of the same photo can be passed; each value is taken from
+ * the reading where it passes its own check (amount against % Daily Value), else the first one found.
+ */
+export function parsePanel(readings) {
+  const texts = (Array.isArray(readings) ? readings : [readings]).map(fixDigits).filter(Boolean);
+  const all = texts.join('\n\n');
+  const out = { servingSize: null, servingsPerContainer: null, calories: null, nutrients: [], ingredients: null, contains: null, allergensSeen: [], flags: [] };
+  const first = (re) => { for (const t of texts) { const m = t.match(re); if (m) return m; } return null; };
+
+  let m = first(/serv(?:ing)?\.?\s*size\s*[:.]?\s*([^\n]{2,40})/i);
+  if (m) {
+    // Stop at the closing bracket of "(120g)": on table-style labels the next column follows on the same line.
+    const raw = m[1].replace(/\s+/g, ' ').replace(/[|_]+.*$/, '').trim();
+    out.servingSize = (raw.match(/^[^)]*\)/) || [raw])[0].trim();
+    if (/\(\d+9\)$/.test(out.servingSize)) out.flags.push(`Serving size was read as "${out.servingSize}". The last 9 is probably a "g" (grams).`);
+  }
+  m = first(/((?:about\s*)?\d+(?:\.\d)?)\s*servings?\s*per\s*container/i) || first(/servings?\s*per\s*container\s*[:.]?\s*((?:about\s*)?\d+(?:\.\d)?)/i);
+  if (m) out.servingsPerContainer = m[1].trim();
+  // Calories: every number near the word is a candidate (on table-style labels the big number sits on its own
+  // line); the one that agrees with the fat, carbohydrate and protein is chosen once those are read, below.
+  const calorieCands = [];
+  for (const t of texts) {
+    for (const hit of t.matchAll(/calories(?!\s*a\s*day)/gi)) {
+      const near = t.slice(Math.max(0, hit.index - 60), hit.index + 90);
+      for (const x of near.matchAll(/(?<![\d.,%<])(\d{1,4})(?!\s*(?:mc?g|g|%|\d|,\d|\.\d|\s*calories|\s*servings?))\b/gi)) {
+        const n = Number(x[1]); if (n !== 2000 && n <= 1500) calorieCands.push(n);
+      }
+    }
+  }
+
+  for (const n of NUTRIENTS) {
+    const cands = [];
+    for (const t of texts) {
+      const src = n.amountFirst
+        ? new RegExp(`${AMOUNT}\\s*${n.re.source}[^\\d\\n]{0,8}(\\d{1,3})?\\s*(%)?`, 'gi')
+        : new RegExp(`${n.re.source}[^\\d<\\n]{0,6}${AMOUNT}[^\\d\\n%]{0,6}(\\d{1,3})?\\s*(%)?`, 'gi');
+      for (const x of t.matchAll(src)) {
+        const amount = Number(x[2]); const unit = x[3].toLowerCase();
+        const dv = x[4] !== undefined && x[5] ? Number(x[4]) : null;
+        cands.push({ amount, unit, lessThan: !!x[1], dv });
+      }
+    }
+    if (!cands.length) continue;
+    const ok = (c) => c.unit === n.unit && (n.dv && c.dv !== null ? Math.abs(Math.round((c.amount / n.dv) * 100) - c.dv) <= 2 : false);
+    const pick = cands.find(ok) || cands.find((c) => c.unit === n.unit) || cands[0];
+    const row = { key: n.key, label: n.label, indent: n.indent || 0, amount: pick.amount, unit: pick.unit, lessThan: pick.lessThan, dailyValue: pick.dv, check: 'unverified', note: '' };
+    if (pick.unit !== n.unit) {
+      row.check = 'doubt';
+      // "40g 13%" for cholesterol: 40mg is 13% of the daily value, so the unit is what was misread.
+      const fitsAsUsual = n.dv && pick.dv !== null && Math.abs(Math.round((pick.amount / n.dv) * 100) - pick.dv) <= 2;
+      row.note = fitsAsUsual
+        ? `The unit was read as "${pick.unit}", but ${pick.amount}${n.unit} matches the ${pick.dv}% beside it, so it is shown as ${n.unit}. Confirm against the photo.`
+        : `Read as ${pick.unit}; this is normally in ${n.unit}.`;
+      if (fitsAsUsual) row.unit = n.unit;
+    }
+    else if (n.dv && pick.dv !== null) {
+      const expect = Math.round((pick.amount / n.dv) * 100);
+      if (Math.abs(expect - pick.dv) <= 2) row.check = 'ok';
+      else { row.check = 'doubt'; row.note = `${pick.amount}${pick.unit} would be about ${expect}% of the daily value, but ${pick.dv}% was read. One of the two is misread.`; }
+    } else if (!n.dv) row.note = 'No % Daily Value exists for this, so it can only be checked by eye.';
+    else row.note = n.dvOptional ? 'No % Daily Value was read (labels may leave it off for protein).' : 'The % Daily Value was not read, so the amount is unconfirmed.';
+    const others = [...new Set(cands.filter((c) => c.unit === n.unit).map((c) => c.amount))];
+    if (others.length > 1 && row.check !== 'ok') { row.check = 'doubt'; row.note = `${row.note} Readings disagree: ${others.join(', ')}.`.trim(); }
+    out.nutrients.push(row);
+  }
+
+  // Ingredients: each reading gives its own version. A side-by-side layout can get mixed with the panel beside it
+  // in one reading and come out clean in another, so the cleanest one is kept.
+  const lists = [];
+  for (const t of texts) {
+    const hit = t.match(/ingredients?\s*[:;.]\s*([\s\S]{8,900}?)(?=\n\s*\n|\bcontains\s*[:;]|\bdistributed\b|\bmanufactured\b|\bproduct of\b|$)/i);
+    if (!hit) continue;
+    let list = hit[1].replace(/-\n/g, '').replace(/\s+/g, ' ').replace(/[|_~]+/g, '').trim();
+    // The first full stop outside brackets ends the list (what follows on a photo is artwork read as noise).
+    let depth = 0; let stop = -1;
+    for (let k = 0; k < list.length && stop < 0; k++) {
+      if (list[k] === '(') depth += 1; else if (list[k] === ')') depth = Math.max(0, depth - 1);
+      else if (list[k] === '.' && depth === 0 && k > 8 && !/\d/.test(list[k + 1] || '')) stop = k;
+    }
+    if (stop > 0) list = list.slice(0, stop);
+    list = list.replace(/[.,;:\s]+$/, '');
+    const junk = (list.match(/\b(serving|calories|amount|nutrition|daily value|total fat)\b|%/gi) || []).length;
+    lists.push({ list, junk, commas: (list.match(/,/g) || []).length });
+  }
+  lists.sort((x, y) => x.junk - y.junk || y.commas - x.commas);
+  if (lists.length) {
+    out.ingredients = lists[0].list;
+    if (lists[0].junk) out.flags.push('The ingredient list got mixed up with other text on the label; rewrite it from the photo.');
+  }
+  m = all.match(/\bcontains\s*[:;]\s*([^\n.]{2,120})/i);
+  if (m) out.contains = m[1].replace(/\s+/g, ' ').trim();
+  const low = `${out.ingredients || ''} ${out.contains || ''}`.toLowerCase();
+  out.allergensSeen = ALLERGENS.filter((a) => new RegExp(`\\b${a}\\b`).test(low));
+  // Fish named by species ("skipjack tuna") is still fish.
+  if (!out.allergensSeen.includes('fish') && /\b(tuna|salmon|sardines?|anchov|mackerel|cod|trout|herring)\b/.test(low)) out.allergensSeen.push('fish');
+
+  // --- checks on the panel as a whole -----------------------------------------------------------------
+  const get = (k) => out.nutrients.find((r) => r.key === k);
+  const missing = CORE.filter((k) => !get(k));
+  if (out.nutrients.length && missing.length) out.flags.push(`Not read: ${missing.map((k) => NUTRIENTS.find((n) => n.key === k).label).join(', ')}.`);
+  const macros = ['totalFat', 'totalCarbohydrate', 'protein'].every((k) => get(k));
+  const est = macros ? 9 * get('totalFat').amount + 4 * get('totalCarbohydrate').amount + 4 * get('protein').amount : null;
+  if (calorieCands.length) {
+    // The number right after the word is what the label says, unless only a different nearby number adds up.
+    const direct = (() => { for (const t of texts) { const d = t.match(/calories(?!\s*a\s*day)(?:\s*per\s*serving)?[^\d\n]{0,12}(\d{1,4})\b(?!\s*(?:mc?g|g|%))/i); if (d && Number(d[1]) !== 2000) return Number(d[1]); } return null; })();
+    const fits = (n) => est !== null && Math.abs(n - est) <= Math.max(25, n * 0.2);
+    const fitting = calorieCands.filter(fits).sort((x, y) => Math.abs(x - est) - Math.abs(y - est))[0];
+    out.calories = direct !== null && (est === null || fits(direct)) ? direct : fitting ?? direct ?? calorieCands[0];
+  }
+  if (out.calories !== null && est !== null) {
+    out.caloriesFromMacros = Math.round(est);
+    if (Math.abs(est - out.calories) > Math.max(25, out.calories * 0.2)) {
+      out.flags.push(`Calories read as ${out.calories}, but the fat, carbohydrate and protein read add up to about ${Math.round(est)}. A number is probably misread.`);
+    }
+  }
+  if (out.nutrients.length && out.calories === null) out.flags.push('Calories were not read.');
+  if (out.nutrients.length && !out.servingSize) out.flags.push('Serving size was not read.');
+  if (out.ingredients && /[^\x20-\x7EÀ-ſ]/.test(out.ingredients)) out.flags.push('The ingredient list has odd characters; check it word by word.');
+  if (out.allergensSeen.length && !out.contains) out.flags.push(`The ingredients mention ${out.allergensSeen.join(', ')}, but no "Contains:" allergen line was read. Check whether the label has one.`);
+  out.found = { nutrition: out.nutrients.length >= 3, ingredients: !!out.ingredients };
+  out.counts = { ok: out.nutrients.filter((r) => r.check === 'ok').length, doubt: out.nutrients.filter((r) => r.check === 'doubt').length, unverified: out.nutrients.filter((r) => r.check === 'unverified').length };
+  return out;
+}
+
+/* ================================================= content a person edits === */
+
+/** The nutrients a panel can list, in label order, for the review form. */
+export const NUTRIENT_LIST = NUTRIENTS.map((n) => ({ key: n.key, label: n.label, unit: n.unit, indent: n.indent || 0, hasDailyValue: !!n.dv }));
+
+/** What was read, as the plain content a reviewer edits and approves. */
+export function toContent(panel) {
+  return {
+    servingSize: panel.servingSize || '', servingsPerContainer: panel.servingsPerContainer || '', calories: panel.calories,
+    nutrients: panel.nutrients.map((r) => ({ key: r.key, amount: r.amount, unit: r.unit, lessThan: !!r.lessThan, dailyValue: r.dailyValue })),
+    ingredients: panel.ingredients || '', contains: panel.contains || '',
+  };
+}
+
+const num = (v, max) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 10) / 10 : NaN; };
+const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** Tidy and validate content sent by the review form. Throws { field, message } on a bad value. */
+export function cleanContent(raw) {
+  const bad = (field, message) => Object.assign(new Error(message), { field, public: true });
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const calories = num(c.calories, 5000);
+  if (Number.isNaN(calories)) throw bad('calories', 'Calories should be a number.');
+  const seen = new Set(); const nutrients = [];
+  for (const r of Array.isArray(c.nutrients) ? c.nutrients.slice(0, 30) : []) {
+    const def = NUTRIENTS.find((n) => n.key === r?.key);
+    if (!def || seen.has(def.key)) continue;
+    seen.add(def.key);
+    const amount = num(r.amount, 100000); const dailyValue = num(r.dailyValue, 1000);
+    if (amount === null || Number.isNaN(amount)) throw bad(`nutrient:${def.key}`, `${def.label} needs an amount (a number).`);
+    if (Number.isNaN(dailyValue)) throw bad(`nutrient:${def.key}`, `${def.label}: the % Daily Value should be a number, or empty.`);
+    const unit = ['g', 'mg', 'mcg'].includes(r.unit) ? r.unit : def.unit;
+    nutrients.push({ key: def.key, amount, unit, lessThan: !!r.lessThan, dailyValue: dailyValue === null ? null : Math.round(dailyValue) });
+  }
+  nutrients.sort((a, b) => NUTRIENTS.findIndex((n) => n.key === a.key) - NUTRIENTS.findIndex((n) => n.key === b.key));
+  return {
+    servingSize: text(c.servingSize, 80), servingsPerContainer: text(c.servingsPerContainer, 40), calories,
+    nutrients, ingredients: text(c.ingredients, 2000), contains: text(c.contains, 300),
+  };
+}
+
+/** The same checks the reader runs, on content as it stands now (after a person's edits). */
+export function checkContent(content) {
+  const flags = []; const rows = [];
+  for (const r of content.nutrients) {
+    const n = NUTRIENTS.find((x) => x.key === r.key);
+    const row = { ...r, label: n.label, indent: n.indent || 0, check: 'unverified', note: '' };
+    if (r.unit !== n.unit) { row.check = 'doubt'; row.note = `This is normally in ${n.unit}.`; }
+    else if (n.dv && r.dailyValue !== null) {
+      const expect = Math.round((r.amount / n.dv) * 100);
+      if (Math.abs(expect - r.dailyValue) <= 2) row.check = 'ok';
+      else { row.check = 'doubt'; row.note = `${r.amount}${r.unit} would be about ${expect}% of the daily value, not ${r.dailyValue}%.`; }
+    } else if (!n.dv) row.note = 'No % Daily Value exists for this; confirm it by eye.';
+    else row.note = n.dvOptional ? 'No % Daily Value given (labels may leave it off for protein); confirm by eye.' : 'No % Daily Value given; confirm by eye.';
+    rows.push(row);
+  }
+  const get = (k) => rows.find((r) => r.key === k);
+  const missing = CORE.filter((k) => !get(k));
+  if (rows.length && missing.length) flags.push(`Missing: ${missing.map((k) => NUTRIENTS.find((n) => n.key === k).label).join(', ')}.`);
+  let caloriesFromMacros = null;
+  if (['totalFat', 'totalCarbohydrate', 'protein'].every((k) => get(k))) {
+    caloriesFromMacros = Math.round(9 * get('totalFat').amount + 4 * get('totalCarbohydrate').amount + 4 * get('protein').amount);
+    if (content.calories !== null && Math.abs(caloriesFromMacros - content.calories) > Math.max(25, content.calories * 0.2)) {
+      flags.push(`Calories are ${content.calories}, but the fat, carbohydrate and protein add up to about ${caloriesFromMacros}.`);
+    }
+  }
+  if (rows.length && content.calories === null) flags.push('Calories are missing.');
+  if (rows.length && !content.servingSize) flags.push('Serving size is missing.');
+  const low = `${content.ingredients} ${content.contains}`.toLowerCase();
+  const allergensSeen = ALLERGENS.filter((a) => new RegExp(`\\b${a}\\b`).test(low));
+  if (!allergensSeen.includes('fish') && /\b(tuna|salmon|sardines?|anchov|mackerel|cod|trout|herring)\b/.test(low)) allergensSeen.push('fish');
+  if (allergensSeen.length && !content.contains) flags.push(`The ingredients mention ${allergensSeen.join(', ')}, and there is no "Contains:" line. Check whether the label has one.`);
+  return { rows, flags, caloriesFromMacros, allergensSeen, counts: { ok: rows.filter((r) => r.check === 'ok').length, doubt: rows.filter((r) => r.check === 'doubt').length, unverified: rows.filter((r) => r.check === 'unverified').length } };
+}
+
+const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/**
+ * The panel as real text for a product page: a proper table a screen reader can move through, the
+ * ingredients and the allergen line. Plain markup with a few class names, no styling, so it takes the
+ * store's own look. Only ever built from content a person has approved.
+ */
+export function panelHtml(content, { product = '' } = {}) {
+  const rows = content.nutrients.map((r) => {
+    const n = NUTRIENTS.find((x) => x.key === r.key);
+    return `      <tr${n.indent ? ` class="nutrition-facts__sub nutrition-facts__sub--${n.indent}"` : ''}><th scope="row">${escHtml(n.label)}</th><td>${r.lessThan ? 'Less than ' : ''}${r.amount}${r.unit}</td><td>${r.dailyValue === null ? '' : `${r.dailyValue}%`}</td></tr>`;
+  }).join('\n');
+  const parts = [];
+  if (content.nutrients.length) {
+    const basics = [
+      content.servingsPerContainer ? `<strong>Servings per container:</strong> ${escHtml(content.servingsPerContainer)}` : '',
+      content.servingSize ? `<strong>Serving size:</strong> ${escHtml(content.servingSize)}` : '',
+      content.calories === null ? '' : `<strong>Calories per serving:</strong> ${content.calories}`,
+    ].filter(Boolean);
+    if (basics.length) parts.push(`  <p class="nutrition-facts__serving">${basics.join('<br>\n    ')}</p>`);
+    parts.push(`  <table class="nutrition-facts__table">
+    <caption>Nutrition facts${product ? ` for ${escHtml(product)}` : ''}</caption>
+    <thead><tr><th scope="col">Nutrient</th><th scope="col">Amount per serving</th><th scope="col">% Daily Value</th></tr></thead>
+    <tbody>
+${rows}
+    </tbody>
+  </table>
+  <p class="nutrition-facts__note">The % Daily Value tells you how much a nutrient in a serving of food contributes to a daily diet. 2,000 calories a day is used for general nutrition advice.</p>`);
+  }
+  if (content.ingredients) parts.push(`  <h3>Ingredients</h3>\n  <p>${escHtml(content.ingredients)}.</p>`);
+  if (content.contains) parts.push(`  <p><strong>Contains:</strong> ${escHtml(content.contains)}.</p>`);
+  return `<section class="nutrition-facts" aria-label="Nutrition facts and ingredients">\n  <h2>Nutrition facts</h2>\n${parts.join('\n')}\n</section>\n`;
+}
+
+/** Fetch a store's photo for the review page (the portal only shows images from its own address). */
+export async function fetchPhoto(src, width = 1600) {
+  const u = new URL(src);
+  if (!/^https?:$/.test(u.protocol)) throw new Error('Not a web address.');
+  if (/cdn\.shopify\.com$|\/cdn\/shop\//.test(u.hostname + u.pathname)) { u.searchParams.set('width', String(width)); u.searchParams.set('format', 'pjpg'); }
+  const res = await fetchPublic(u.href);
+  const type = (res.headers.get('content-type') || '').split(';')[0];
+  if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(type)) throw new Error('That is not a photo.');
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > 12 * 1024 * 1024) throw new Error('That photo is too large.');
+  return { buffer, type };
+}
+
+/* ============================================================ reading === */
+
+let worker = null;
+async function ocrWorker() {
+  if (worker) return worker;
+  const { createWorker } = await import('tesseract.js');
+  // The English data ships with the app (no download at run time).
+  const langPath = path.dirname(require.resolve('@tesseract.js-data/eng/4.0.0/eng.traineddata.gz'));
+  worker = await createWorker('eng', 1, { langPath, cachePath: path.join(os.tmpdir(), 'accessrank-ocr'), gzip: true, logger: () => {} });
+  return worker;
+}
+export async function closeOcr() { const w = worker; worker = null; if (w) await w.terminate().catch(() => {}); }
+
+/**
+ * Small print reads far better enlarged, in grey, with more contrast. The app's own Chromium does this
+ * (so there's no image library to install): returns PNGs, the second one inverted for light-on-dark text.
+ */
+async function prepare(buffer, mime, { width = 2600 } = {}) {
+  const browser = await getBrowser();
+  const page = await browser.newPage();
+  try {
+    await page.goto('about:blank');
+    const out = await page.evaluate(async ({ b64, mime, width }) => {
+      const blob = await (await fetch(`data:${mime};base64,${b64}`)).blob();
+      const bmp = await createImageBitmap(blob);
+      const scale = Math.min(4, Math.max(1, width / bmp.width));
+      const draw = (filter) => {
+        const c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.filter = filter; x.drawImage(bmp, 0, 0, c.width, c.height);
+        return c.toDataURL('image/png').split(',')[1];
+      };
+      return { w: bmp.width, h: bmp.height, plain: draw('grayscale(1) contrast(1.5)'), inverted: draw('grayscale(1) invert(1) contrast(1.5)') };
+    }, { b64: buffer.toString('base64'), mime, width });
+    return { width: out.w, height: out.h, images: [Buffer.from(out.plain, 'base64'), Buffer.from(out.inverted, 'base64')] };
+  } finally { await page.close().catch(() => {}); }
+}
+
+/** Read one image. quick: one pass, enough to tell whether it's a panel at all. */
+export async function readImage(buffer, { mime = 'image/jpeg', quick = false } = {}) {
+  const w = await ocrWorker();
+  const prep = await prepare(buffer, mime, { width: quick ? 1400 : 2600 });
+  const readings = []; let confidence = 0;
+  // Sparse text finds the scattered cells of a table-style panel; block text keeps ingredient sentences together.
+  const passes = quick ? [[prep.images[0], '11']] : [[prep.images[0], '6'], [prep.images[0], '11'], [prep.images[1], '6'], [prep.images[0], '3']];
+  for (const [img, psm] of passes) {
+    await w.setParameters({ tessedit_pageseg_mode: psm, user_defined_dpi: '300' });
+    const r = await w.recognize(img);
+    readings.push(r.data.text || '');
+    confidence = Math.max(confidence, r.data.confidence || 0);
+  }
+  return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height };
+}
+
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.bmp': 'image/bmp' };
+const mimeOf = (name, fallback = 'image/jpeg') => MIME[path.extname(String(name).split('?')[0]).toLowerCase()] || fallback;
+
+/**
+ * Fetch from a public address only. A store's product list is outside our control and could point a photo at
+ * an internal address, so every hop is checked: the address itself, what its name resolves to, and each
+ * redirect in turn (never followed blindly).
+ */
+async function fetchPublic(url, { timeoutMs = 20000 } = {}) {
+  let next = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const u = new URL(next);
+    if (!/^https?:$/.test(u.protocol) || !isAllowedHopSync(u.href)) throw new Error('That address cannot be fetched.');
+    await assertResolvesPublicly(u.hostname);
+    const res = await fetch(u.href, { signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'AccessrankNutrition/0.2 (+https://accessrank.ai/bot)' }, redirect: 'manual' });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { next = new URL(res.headers.get('location'), u).href; continue; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res;
+  }
+  throw new Error('Too many redirects.');
+}
+
+/** Every product photo in a Shopify store, from its public product list. */
+export async function listStoreImages(rawUrl, { product = null, maxProducts = 250 } = {}) {
+  const { url } = await validateScanTarget(rawUrl);
+  const res = await fetchPublic(new URL(`/products.json?limit=${Math.min(250, maxProducts)}`, url.origin).href);
+  const type = res.headers.get('content-type') || '';
+  if (!/json/.test(type)) throw new Error("The store didn't return its product list (it may not be a Shopify store, or it's showing a bot check).");
+  const { products = [] } = await res.json();
+  const out = [];
+  for (const p of products) {
+    if (product && p.handle !== String(product).replace(/^.*\/products\//, '').replace(/[/?#].*$/, '')) continue;
+    for (const [i, img] of (p.images || []).entries()) {
+      out.push({ product: p.title, handle: p.handle, productUrl: new URL(`/products/${p.handle}`, url.origin).href, src: img.src, alt: img.alt || '', position: i + 1, width: img.width, height: img.height });
+    }
+  }
+  return { origin: url.origin, products: products.length, images: out };
+}
+
+/**
+ * Go through a store's product photos: a quick look at each to find the panels, then a careful read of those.
+ * onProgress({ done, total, found }) is called as it goes.
+ */
+export async function scanStore(rawUrl, { product = null, maxImages = 80, onProgress = () => {}, onPanel = async () => {} } = {}) {
+  const started = Date.now();
+  const list = await listStoreImages(rawUrl, { product });
+  const images = list.images.slice(0, maxImages);
+  const panels = []; const errors = [];
+  for (const [i, img] of images.entries()) {
+    try {
+      // Shopify's image server hands back a JPEG at the size asked for (never larger than the original).
+      const sized = (w) => { const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
+      const small = Buffer.from(await (await fetchPublic(sized(1400))).arrayBuffer());
+      const look = await readImage(small, { mime: 'image/jpeg', quick: true });
+      const kind = looksLikePanel(look.readings.join('\n'));
+      if (kind.nutrition || kind.ingredients) {
+        const full = Buffer.from(await (await fetchPublic(sized(2600))).arrayBuffer());
+        const read = await readImage(full, { mime: 'image/jpeg' });
+        const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+        const found = { ...img, ocrConfidence: read.confidence, panel, readings: read.readings };
+        panels.push(found);
+        await onPanel(found);
+      }
+    } catch (err) {
+      log.debug('nutrition: image failed', { src: img.src, err: err.message });
+      errors.push({ src: img.src, error: err.message.split('\n')[0] });
+    }
+    onProgress({ done: i + 1, total: images.length, found: panels.length });
+  }
+  return {
+    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: list.origin, products: list.products,
+    imagesChecked: images.length, imagesTotal: list.images.length, panels, errors, durationMs: Date.now() - started,
+    notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'],
+  };
+}
+
+/** Read image files on disk (for a photo saved from a store, or a label file from a client). */
+const tooSmall = (read) => (read.confidence < 70 ? [`The text in this photo is too small or soft to read reliably (OCR confidence ${read.confidence}%). Ask the client for a larger image or the label file.`] : []);
+
+export async function scanFiles(files) {
+  const started = Date.now(); const panels = []; const errors = [];
+  for (const file of files) {
+    try {
+      const buffer = fs.readFileSync(file); const mime = mimeOf(file, 'image/png');
+      const read = await readImage(buffer, { mime });
+      const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+      panels.push({ product: path.basename(file), handle: '', productUrl: '', src: `data:${mime};base64,${buffer.toString('base64')}`, file, alt: '', position: 1, ocrConfidence: read.confidence, panel, readings: read.readings });
+    } catch (err) { errors.push({ src: file, error: err.message.split('\n')[0] }); }
+  }
+  return { ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: 'files', products: 0, imagesChecked: files.length, imagesTotal: files.length, panels, errors, durationMs: Date.now() - started, notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'] };
+}
+
+/* ============================================================ review page === */
+
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const WORD = { ok: 'Checks out', doubt: 'Check this', unverified: 'Confirm by eye' };
+
+/** One self-contained page: each photo beside what was read from it, doubtful values marked. */
+export function reviewHtml(result) {
+  const rows = (p) => p.nutrients.map((r) => `<tr class="${r.check}"><th scope="row" class="i${r.indent}">${esc(r.label)}</th><td>${r.lessThan ? '&lt;' : ''}${r.amount}${esc(r.unit)}</td><td>${r.dailyValue === null ? '' : `${r.dailyValue}%`}</td><td><strong>${WORD[r.check]}</strong>${r.note ? ` · ${esc(r.note)}` : ''}</td></tr>`).join('');
+  const one = (x, i) => {
+    const p = x.panel;
+    return `<section aria-labelledby="p${i}">
+<h2 id="p${i}">${esc(x.product)}${x.position > 1 ? ` <span class="muted">photo ${x.position}</span>` : ''}</h2>
+<p class="muted">${x.productUrl ? `<a href="${esc(x.productUrl)}">${esc(x.productUrl)}</a> · ` : ''}OCR confidence ${x.ocrConfidence}% · ${p.counts.ok} checked, ${p.counts.doubt} doubtful, ${p.counts.unverified} to confirm by eye</p>
+<div class="pair">
+<div class="photo"><a href="${esc(x.src)}"><img src="${esc(x.src)}" alt="The product photo this was read from. Open it full size to compare." loading="lazy"></a></div>
+<div class="read">
+${p.flags.length ? `<h3>Check first</h3><ul class="flags">${p.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+${p.found.nutrition ? `<h3>Nutrition facts</h3>
+<p>${p.servingsPerContainer ? `${esc(p.servingsPerContainer)} serving${p.servingsPerContainer === '1' ? '' : 's'} per container · ` : ''}Serving size: ${p.servingSize ? esc(p.servingSize) : '<strong>not read</strong>'} · Calories: ${p.calories === null ? '<strong>not read</strong>' : p.calories}${p.caloriesFromMacros ? ` <span class="muted">(fat, carbohydrate and protein add up to about ${p.caloriesFromMacros})</span>` : ''}</p>
+<table><thead><tr><th scope="col">Nutrient</th><th scope="col">Amount</th><th scope="col">% Daily Value</th><th scope="col">Check</th></tr></thead><tbody>${rows(p)}</tbody></table>` : '<p>No nutrition facts were read from this photo.</p>'}
+<h3>Ingredients</h3><p>${p.ingredients ? esc(p.ingredients) : '<strong>Not read.</strong>'}</p>
+<h3>Allergens</h3><p>${p.contains ? `Contains: ${esc(p.contains)}` : 'No "Contains:" line was read.'}${p.allergensSeen.length ? ` Mentioned in the ingredients: ${esc(p.allergensSeen.join(', '))}.` : ''}</p>
+<details><summary>Raw text as read</summary><pre>${esc(x.readings.join('\n\n----------\n\n'))}</pre></details>
+</div></div></section>`;
+  };
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Nutrition panels to review: ${esc(result.store)}</title>
+<style>
+body{font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1b1b1f;background:#fff;margin:0;padding:32px 40px 80px}
+h1{font-size:28px;margin:0 0 8px}h2{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:22px 0 6px}
+p{margin:6px 0}a{color:#27408b}.muted{color:#5c5f6a;font-weight:400;font-size:14px}
+section{border-top:1px solid #d9dbe1;padding-top:28px;margin-top:36px}
+.pair{display:grid;grid-template-columns:minmax(260px,42%) 1fr;gap:36px;align-items:start;margin-top:14px}
+.photo img{width:100%;height:auto;display:block;border:1px solid #d9dbe1}
+table{border-collapse:collapse;width:100%;margin-top:6px}th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid #e4e6eb;vertical-align:top;font-size:15px}
+thead th{font-size:13px;color:#5c5f6a}th.i1{padding-left:18px;font-weight:400}th.i2{padding-left:36px;font-weight:400}
+tr.doubt td:last-child,tr.doubt td:nth-child(2),tr.doubt td:nth-child(3){color:#a3260f}tr.ok td:last-child strong{color:#1c6b3a}
+.flags{margin:4px 0;padding-left:20px;color:#a3260f}pre{white-space:pre-wrap;font-size:12.5px;background:#f5f6f8;padding:12px;overflow:auto}
+summary{cursor:pointer;margin-top:18px;color:#27408b}
+@media (max-width:820px){.pair{grid-template-columns:1fr}body{padding:20px}}
+</style></head><body>
+<h1>Nutrition panels to review</h1>
+<p>${esc(result.store)} · ${result.panels.length} panel${result.panels.length === 1 ? '' : 's'} found in ${result.imagesChecked} photo${result.imagesChecked === 1 ? '' : 's'}${result.imagesTotal > result.imagesChecked ? ` (of ${result.imagesTotal}; the rest were not checked)` : ''} · took ${Math.round(result.durationMs / 1000)} seconds</p>
+<p><strong>These values were read by a machine and are not yet safe to publish.</strong> Compare every number, ingredient and allergen with the photo. "Checks out" means the amount and its % Daily Value agree with each other, which catches most misreads but not all. "Check this" means something doesn't add up. "Confirm by eye" means there was nothing to check it against.</p>
+${result.panels.length ? result.panels.map(one).join('\n') : '<p>No nutrition or ingredient panels were found in the photos checked.</p>'}
+${result.errors.length ? `<section><h2>Photos that couldn't be read</h2><ul>${result.errors.map((e) => `<li>${esc(e.src).slice(0, 140)}: ${esc(e.error)}</li>`).join('')}</ul></section>` : ''}
+</body></html>`;
+}
+
+export default { parsePanel, looksLikePanel, readImage, scanStore, scanFiles, listStoreImages, reviewHtml, closeOcr, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, NUTRIENT_LIST, NUTRITION_VERSION };
