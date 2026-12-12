@@ -1,0 +1,123 @@
+<section class="portal-main" data-portal-reports>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Approval reports</h1>
+        <p class="portal-meta">Write the report a client reads and answers in their portal: what is already live, what is waiting in the draft theme, and each decision we need from them, with a before and after picture. Preview it as the client will see it, then publish. Their answers arrive on the Approvals tab, as they do for any report.</p>
+      </div>
+    </header>
+
+    <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section" aria-labelledby="rep-list-heading" data-rep-home>
+      <div class="portal-section-head">
+        <h2 id="rep-list-heading" tabindex="-1">Reports <span class="portal-count" data-rep-count></span></h2>
+      </div>
+      <form class="walk-form" data-rep-new novalidate>
+        <div class="social-grid">
+          <div class="field">
+            <label for="rep-client">Client</label>
+            <select id="rep-client" data-rep-client required><option value="">Choose a client</option></select>
+          </div>
+          <div class="field">
+            <label for="rep-new-title">Report title</label>
+            <input type="text" id="rep-new-title" data-rep-new-title maxlength="160" placeholder="Client name: Accessibility Status Update and Approvals">
+          </div>
+        </div>
+        <div class="row-actions">
+          <button class="btn-small btn-small--brand" type="submit">Start a report</button>
+        </div>
+      </form>
+      <ul class="nut-list" data-rep-list></ul>
+      <p class="portal-empty" data-rep-empty hidden>No reports yet. Choose a client and start one.</p>
+    </section>
+
+    <section class="portal-section" aria-labelledby="rep-edit-heading" data-rep-editor hidden>
+      <div class="portal-section-head">
+        <h2 id="rep-edit-heading" tabindex="-1" data-rep-edit-title>Report</h2>
+        <button class="btn-small" type="button" data-rep-back>Back to the list</button>
+      </div>
+      <p class="portal-meta" data-rep-edit-meta></p>
+
+      <form data-rep-form novalidate>
+        <div class="social-grid">
+          <div class="field">
+            <label for="rep-title">Report title</label>
+            <input type="text" id="rep-title" data-rep-title maxlength="160">
+          </div>
+          <div class="field">
+            <label for="rep-date">Date shown on the report</label>
+            <input type="date" id="rep-date" data-rep-date>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rep-intro">Where things stand</label>
+          <textarea id="rep-intro" data-rep-intro rows="5" aria-describedby="rep-intro-hint"></textarea>
+          <p class="field-hint" id="rep-intro-hint">Two or three plain sentences: what is done, what is waiting on them, and that nothing in the draft goes live until they have reviewed it. Leave a blank line between paragraphs.</p>
+        </div>
+
+        <h3 class="rep-sub">Already live on the store</h3>
+        <p class="field-hint">Changes shoppers can already see. One row each.</p>
+        <div data-rep-rows="live"></div>
+        <button class="btn-small" type="button" data-rep-add-row="live">Add a live change</button>
+
+        <h3 class="rep-sub">Ready in the draft theme</h3>
+        <p class="field-hint">Changes made in the private copy of the site, not yet visible to shoppers.</p>
+        <div data-rep-rows="draft"></div>
+        <div class="row-actions rep-inline">
+          <button class="btn-small" type="button" data-rep-add-row="draft">Add a draft change</button>
+          <span class="rep-nutrition">
+            <label for="rep-nut-store">Add approved nutrition panels from</label>
+            <select id="rep-nut-store" data-rep-nut-store><option value="">Choose a store</option></select>
+            <button class="btn-small" type="button" data-rep-nut-add>Add</button>
+          </span>
+        </div>
+
+        <h3 class="rep-sub">Decisions we need from the client</h3>
+        <p class="field-hint">One for each change shoppers will see: a colour, an outline, something added or removed, new text on a page. Changes shoppers can't see don't need the client's approval.</p>
+        <div data-rep-decisions></div>
+        <button class="btn-small" type="button" data-rep-add-decision>Add a decision</button>
+
+        <h3 class="rep-sub">What shoppers will notice</h3>
+        <div class="field">
+          <label for="rep-notice">One point per line</label>
+          <textarea id="rep-notice" data-rep-notice rows="4"></textarea>
+        </div>
+
+        <h3 class="rep-sub">What happens next</h3>
+        <div class="field">
+          <label for="rep-next">One point per line</label>
+          <textarea id="rep-next" data-rep-next rows="4"></textarea>
+        </div>
+
+        <ul class="rep-problems" data-rep-problems></ul>
+        <div class="field" data-rep-confirm-wrap>
+          <label class="nut-confirm"><input type="checkbox" data-rep-confirm> <span>I have previewed this report, and the client should see it.</span></label>
+        </div>
+        <div class="nut-actions">
+          <button class="btn btn-secondary" type="submit" data-rep-save>Save draft</button>
+          <button class="btn btn-secondary" type="button" data-rep-preview>Preview as the client</button>
+          <button class="btn btn-primary" type="button" data-rep-publish>Publish to the client's portal</button>
+          <button class="btn-small" type="button" data-rep-delete>Delete draft</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="portal-section walk-about" aria-labelledby="rep-about-heading">
+      <div class="portal-section-head">
+        <h2 id="rep-about-heading" tabindex="-1">How approval reports work</h2>
+      </div>
+      <ul class="walk-about-list">
+        <li><strong>What needs a client's approval:</strong> anything shoppers will see change. Colours, outlines, layout, something added or removed, and new text on a page. Changes to names, roles and keyboard behaviour that shoppers can't see are approved by the team.</li>
+        <li><strong>Pictures:</strong> add a before and an after screenshot to a decision whenever the change is visible. They are shrunk to fit and stored inside the report. Write a short caption saying what to look at.</li>
+        <li><strong>Choices:</strong> when there is more than one good answer (add a pause button, or turn rotation off), set the decision to "Client picks one" and list the options, one per line. The client can still ask for something else.</li>
+        <li><strong>Preview first.</strong> The preview is the exact page the client gets. Answers saved in a preview are not kept.</li>
+        <li><strong>Publishing</strong> puts the report in the client's portal and records it in their activity. It can't be edited afterwards; start a new report for a correction, and close the old one from the client's page.</li>
+        <li><strong>Answers</strong> appear on the Approvals tab, with the spreadsheet record, exactly as for a report written by hand.</li>
+        <li><strong>Write for the client.</strong> Plain words, no jargon, and say what happens if they do nothing. The report doesn't add anything you didn't type, except the rows from "Add approved nutrition panels", which you should read and edit.</li>
+      </ul>
+    </section>
+  </div>
+</section>

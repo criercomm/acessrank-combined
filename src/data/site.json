@@ -516,6 +516,16 @@
       "excludeFromSitemap": true
     },
     {
+      "file": "portal-reports.html",
+      "url": "/portal/reports",
+      "layout": "page",
+      "title": "Approval reports — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
       "file": "portal-nutrition.html",
       "url": "/portal/nutrition",
       "layout": "page",
