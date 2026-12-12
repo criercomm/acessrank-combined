@@ -22,8 +22,15 @@
             <select id="rep-client" data-rep-client required><option value="">Choose a client</option></select>
           </div>
           <div class="field">
+            <label for="rep-kind">Kind of report</label>
+            <select id="rep-kind" data-rep-kind>
+              <option value="status">Status update and approvals</option>
+              <option value="nutrition">Nutrition and ingredient review</option>
+            </select>
+          </div>
+          <div class="field">
             <label for="rep-new-title">Report title</label>
-            <input type="text" id="rep-new-title" data-rep-new-title maxlength="160" placeholder="Client name: Accessibility Status Update and Approvals">
+            <input type="text" id="rep-new-title" data-rep-new-title maxlength="160" placeholder="Leave empty for the usual title">
           </div>
         </div>
         <div class="row-actions">
@@ -58,6 +65,7 @@
           <p class="field-hint" id="rep-intro-hint">Two or three plain sentences: what is done, what is waiting on them, and that nothing in the draft goes live until they have reviewed it. Leave a blank line between paragraphs.</p>
         </div>
 
+        <div data-rep-status-only>
         <h3 class="rep-sub">Already live on the store</h3>
         <p class="field-hint">Changes shoppers can already see. One row each.</p>
         <div data-rep-rows="live"></div>
@@ -73,9 +81,12 @@
         <div data-rep-decisions></div>
         <button class="btn-small" type="button" data-rep-add-decision>Add a decision</button>
 
+        </div>
+
         <h3 class="rep-sub">Product text for the client to check and correct</h3>
         <p class="field-hint">For ingredients and nutrition facts. The client sees every value in a box, can correct it against their current label, and approves each product. Their corrections come back on the Approvals tab; nothing changes on the store until you have applied them in the Nutrition tab and sent them. To change a value here, edit and approve the panel in the Nutrition tab, then remove the product below and add it again.</p>
         <ul class="rep-panels" data-rep-panels></ul>
+        <p class="field-hint">A product with a note is flagged for the client: it is listed first and opens by itself. A product with no note is listed as "No issues found" and stays closed unless the client opens it. Write a note only where you found something they must look at.</p>
         <p class="field-hint" data-rep-panels-empty>No products added yet.</p>
         <div class="row-actions rep-nutrition">
           <label for="rep-nut-store">Add approved nutrition panels from</label>
@@ -83,6 +94,7 @@
           <button class="btn-small" type="button" data-rep-nut-add>Add</button>
         </div>
 
+        <div data-rep-status-only>
         <h3 class="rep-sub">What shoppers will notice</h3>
         <div class="field">
           <label for="rep-notice">One point per line</label>
@@ -93,6 +105,8 @@
         <div class="field">
           <label for="rep-next">One point per line</label>
           <textarea id="rep-next" data-rep-next rows="4"></textarea>
+        </div>
+
         </div>
 
         <ul class="rep-problems" data-rep-problems></ul>
@@ -115,7 +129,8 @@
       <ul class="walk-about-list">
         <li><strong>What needs a client's approval:</strong> anything shoppers will see change. Colours, outlines, layout, something added or removed, and new text on a page. Changes to names, roles and keyboard behaviour that shoppers can't see are approved by the team.</li>
         <li><strong>Pictures:</strong> add a before and an after screenshot to a decision whenever the change is visible. They are shrunk to fit and stored inside the report. Write a short caption saying what to look at.</li>
-        <li><strong>Ingredients and nutrition facts:</strong> use "Product text for the client to check and correct". Each product becomes a section the client opens, with every value in a box. They correct what is wrong and choose "Approve as shown" or "Use my corrections". A layout change that goes with it, such as a new Nutrition facts row, is one ordinary decision with a picture.</li>
+        <li><strong>Two kinds of report.</strong> "Status update and approvals" has every section. "Nutrition and ingredient review" has only the opening section and the product text, for a client to read their nutrition and ingredient information in detail.</li>
+        <li><strong>Ingredients and nutrition facts:</strong> use "Product text for the client to check and correct". Press "Show the values" on a product to see what the client will get. Each product becomes a section the client opens, with every value in a box. They correct what is wrong and choose "Approve as shown" or "Use my corrections". A layout change that goes with it, such as a new Nutrition facts row, is one ordinary decision with a picture.</li>
         <li><strong>Client corrections are not applied for you.</strong> They arrive on the Approvals tab as a list, for example "Sodium amount: 340mg → 350mg". Check each against the label photo, make the change in the Nutrition tab, approve it there and send it to the store.</li>
         <li><strong>Choices:</strong> when there is more than one good answer (add a pause button, or turn rotation off), set the decision to "Client picks one" and list the options, one per line. The client can still ask for something else.</li>
         <li><strong>Preview first.</strong> The preview is the exact page the client gets. Answers saved in a preview are not kept.</li>

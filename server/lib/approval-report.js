@@ -64,6 +64,7 @@ export function cleanDraft(raw) {
     };
   }).filter((x) => x.product);
   return {
+    kind: d.kind === 'nutrition' ? 'nutrition' : 'status',
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(d.date ?? '')) ? d.date : new Date().toISOString().slice(0, 10),
     intro: text(d.intro, 4000), live: rows(d.live, 30), draft: rows(d.draft, 30), decisions, panels,
     notice: lines(d.notice, 20), next: lines(d.next, 20),
@@ -124,6 +125,7 @@ button:hover{background:#ffdc7a}
 details.panel{border-bottom:1px solid #d6d8e2}
 details.panel>summary{min-height:48px;padding:12px 0;cursor:pointer}
 details.panel>summary h3{display:inline;margin:0}
+.wrap a{color:#17182c}
 .pstate{margin-left:10px;color:#4a4d63;font-size:15px}
 .pbody{padding:2px 0 22px}
 .ask{padding:10px 14px;border:1px solid #17182c;border-radius:6px;background:#fff6d6}
@@ -203,6 +205,9 @@ const SCRIPT = `
     });
     if (closed) { say('This approval is closed and no longer takes answers.', ''); form.querySelector('button[type=submit]').disabled = true; }
   }
+  Array.prototype.forEach.call(document.querySelectorAll('a[href^="#h-"]'), function (a) {
+    a.addEventListener('click', function () { var h = document.getElementById(a.getAttribute('href').slice(1)); var box = h && h.parentNode && h.parentNode.parentNode; if (box && box.tagName === 'DETAILS') box.open = true; });
+  });
   items().forEach(function (box) {
     if (box.getAttribute('data-kind') !== 'panel') return;
     box.addEventListener('input', function (event) { if (event.target.hasAttribute('data-field')) mark(box, true); });
@@ -279,8 +284,8 @@ ${opts.map(([value, label], n) => `<div class="opt"><input type="radio" name="${
   const field = (id, name, value, extra = '') => `<input type="text" id="${id}" data-field="${esc(name)}" data-orig="${esc(value)}" value="${esc(value)}"${extra}>`;
   const panel = (x) => {
     const k = esc(x.key); const name = `a-${x.key}`;
-    return `<details class="panel" data-item="${k}" data-kind="panel" data-title="${esc(x.product)}">
-<summary><h3 id="h-${k}">${esc(x.product)}</h3><span class="pstate" data-state>Not answered yet</span></summary>
+    return `<details class="panel"${x.note ? ' open' : ''} data-item="${k}" data-kind="panel" data-title="${esc(x.product)}">
+<summary><h3 id="h-${k}">${esc(x.product)}</h3><span class="pstate" data-state>${x.note ? 'Needs your check' : 'No issues found'}</span></summary>
 <div class="pbody">
 ${x.note ? `<p class="ask"><b>Please check:</b> ${esc(x.note).replace(/\n/g, '<br>')}</p>` : ''}
 ${x.photo ? `<p><a href="${esc(x.photo)}" target="_blank" rel="noopener noreferrer">Open the label photo we read this from (opens in a new tab)</a></p>` : ''}
@@ -311,6 +316,9 @@ ${field(`${k}-co`, 'Contains', x.contains)}
 </details>`;
   };
   const asks = data.decisions.length + data.panels.length;
+  // Products with a question from us come first and start opened; the rest start closed.
+  const flagged = data.panels.filter((x) => x.note); const clean = data.panels.filter((x) => !x.note);
+  const links = (l) => `<ul>${l.map((x) => `<li><a href="#h-${esc(x.key)}">${esc(x.product)}</a></li>`).join('')}</ul>`;
   const list = (l) => `<ul>${l.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   return `<!doctype html>
 <html lang="en">
@@ -335,10 +343,14 @@ ${asks ? `<form data-form novalidate>
 ${data.decisions.length ? `<h2>What we need from you</h2>
 <p>${data.decisions.length === 1 ? 'There is one decision' : `There are ${data.decisions.length} decisions`} below. Choose an answer for each, add a comment if you like, then save at the end. You can come back and change an answer until we close this approval.</p>
 ${data.decisions.map(decision).join('\n')}` : ''}
-${data.panels.length ? `<h2>Check the text for each product</h2>
-<p>This is the ingredients and nutrition text for ${data.panels.length === 1 ? 'one product' : `${data.panels.length} products`}, typed out from your labels. Open each product and compare it with your current label. If something is wrong, correct it right in the box, then choose an answer and save at the end.</p>
-<p>Your corrections come to us first. We check them, update your site, and tell you when they are live. Nothing on your site changes the moment you press save.</p>
-${data.panels.map(panel).join('\n')}` : ''}
+${data.panels.length ? `<h2>${flagged.length ? 'Product text that needs your check' : 'Your product text'}</h2>
+<p>This is the ingredients and nutrition text for ${data.panels.length === 1 ? 'one product' : `${data.panels.length} products`}, typed out from your labels and compared with the label photos.</p>
+${flagged.length ? `<p><b>${flagged.length === 1 ? 'One product has' : `${flagged.length} products have`} something we need you to check.</b> ${flagged.length === 1 ? 'It is' : 'They are'} open below, with our question at the top:</p>
+${links(flagged)}` : ''}
+${clean.length ? `<p>${flagged.length ? `We found no issues with the other ${clean.length === 1 ? 'product' : clean.length}` : 'We found no issues'}. You don’t need to answer for ${clean.length === 1 ? 'it' : 'these'}, but you can open ${clean.length === 1 ? 'it' : 'any of them'} to read or correct the text:</p>
+${links(clean)}` : ''}
+<p>If something is wrong, correct it right in the box, choose an answer, and save at the end. Your corrections come to us first. We check them, update your site, and tell you when they are live. Nothing on your site changes the moment you press save.</p>
+${[...flagged, ...clean].map(panel).join('\n')}` : ''}
 <div class="send">
 <h2>Send your approvals and comments</h2>
 <label class="block" for="signer">Your name</label>

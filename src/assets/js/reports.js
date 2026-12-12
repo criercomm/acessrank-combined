@@ -69,6 +69,7 @@
   var nutStore = root.querySelector('[data-rep-nut-store]');
   var editTitle = root.querySelector('[data-rep-edit-title]');
   var editMeta = root.querySelector('[data-rep-edit-meta]');
+  var kindSel = root.querySelector('[data-rep-kind]');
   var panelsBox = root.querySelector('[data-rep-panels]');
   var panelsEmpty = root.querySelector('[data-rep-panels-empty]');
   var current = null; // the draft being edited
@@ -100,8 +101,9 @@
   root.querySelector('[data-rep-new]').addEventListener('submit', function (event) {
     event.preventDefault();
     if (!clientSel.value) { setStatus('Choose a client first.', 'error'); clientSel.focus(); return; }
-    var title = newTitle.value.trim() || (clientSel.options[clientSel.selectedIndex].text + ': Accessibility Status Update and Approvals');
-    api('POST', BASE + '/drafts', { clientId: clientSel.value, title: title, data: {} }, true).then(function (data) {
+    var kind = kindSel.value === 'nutrition' ? 'nutrition' : 'status';
+    var title = newTitle.value.trim() || (clientSel.options[clientSel.selectedIndex].text + (kind === 'nutrition' ? ': Ingredients and Nutrition Facts Review' : ': Accessibility Status Update and Approvals'));
+    api('POST', BASE + '/drafts', { clientId: clientSel.value, title: title, data: { kind: kind } }, true).then(function (data) {
       newTitle.value = ''; setStatus('Draft started.', 'success'); show(data.draft);
     }).catch(fail);
   });
@@ -217,8 +219,13 @@
     var has = [p.rows && p.rows.length ? p.rows.length + ' nutrition lines' : 'no nutrition facts', p.ingredients ? 'ingredients' : 'no ingredients', p.contains ? 'allergen line' : 'no allergen line'].join(', ');
     var note = h('textarea', { id: n, rows: '2', maxlength: '800' }); note.value = p.note || '';
     var remove = h('button', { class: 'btn-small', type: 'button', text: 'Remove' });
+    var lines = [['Servings per container', p.servings], ['Serving size', p.servingSize], ['Calories', p.calories]]
+      .concat((p.rows || []).map(function (r) { return [r.label, [r.amount, r.dv].filter(Boolean).join(', ')]; }))
+      .concat([['Ingredients', p.ingredients], ['Contains', p.contains]]);
+    var values = h('details', { class: 'rep-values' }, [h('summary', { text: 'Show the values for ' + p.product }),
+      h('dl', {}, lines.reduce(function (all, l) { return all.concat([h('dt', { text: l[0] }), h('dd', { text: l[1] || '(empty)' })]); }, []))]);
     var li = h('li', { class: 'rep-panel', 'data-panel': true }, [
-      h('div', {}, [h('strong', { text: p.product }), h('span', { class: 'nut-row-meta', text: ' ' + has })]),
+      h('div', {}, [h('strong', { text: p.product }), h('span', { class: 'nut-row-meta', text: ' ' + has }), values]),
       h('div', { class: 'field' }, [h('label', { for: n, text: 'Ask the client to check something on ' + p.product + ' (optional)' }), note]),
       remove,
     ]);
@@ -230,7 +237,7 @@
   /* --- editor: open, save, preview, publish ------------------------------------------------------------- */
   function linesOf(box) { return box.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean); }
   function collect() {
-    return { title: titleBox.value.trim(), data: { date: dateBox.value, intro: introBox.value.trim(), live: readRows('live'), draft: readRows('draft'),
+    return { title: titleBox.value.trim(), data: { kind: current && current.data && current.data.kind === 'nutrition' ? 'nutrition' : 'status', date: dateBox.value, intro: introBox.value.trim(), live: readRows('live'), draft: readRows('draft'),
       decisions: Array.prototype.map.call(decisionsBox.querySelectorAll('[data-decision]'), function (b) { return b.read(); }).filter(function (d) { return d.title; }),
       panels: Array.prototype.map.call(panelsBox.querySelectorAll('[data-panel]'), function (li) { return li.read(); }),
       notice: linesOf(noticeBox), next: linesOf(nextBox) } };
@@ -238,7 +245,7 @@
   function show(draft) {
     current = draft; var d = draft.data || {};
     home.hidden = true; editor.hidden = false;
-    editTitle.textContent = draft.clientName ? 'Report for ' + draft.clientName : 'Report';
+    editTitle.textContent = (d.kind === 'nutrition' ? 'Nutrition and ingredient review' : 'Report') + (draft.clientName ? ' for ' + draft.clientName : '');
     editMeta.textContent = 'Draft. Last saved ' + when(draft.updatedAt) + ' by ' + draft.updatedBy + '. The client can’t see it until you publish.';
     titleBox.value = draft.title; dateBox.value = d.date || ''; introBox.value = d.intro || '';
     noticeBox.value = (d.notice || []).join('\n'); nextBox.value = (d.next || []).join('\n');
@@ -246,6 +253,7 @@
     clear(decisionsBox); (d.decisions || []).forEach(addDecision);
     clear(panelsBox); (d.panels || []).forEach(addPanel); panelsEmpty.hidden = (d.panels || []).length > 0;
     clear(problems); (draft.problems || []).forEach(function (p) { problems.appendChild(h('li', { text: p })); });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-rep-status-only]'), function (box) { box.hidden = d.kind === 'nutrition'; });
     confirmBox.checked = false;
     editTitle.focus();
   }

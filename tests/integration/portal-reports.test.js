@@ -139,7 +139,7 @@ test('product text: the client corrects values in the report and the corrections
   const login = (await team.post(`/api/portal/admin/clients/${client.id}/logins`, { name: 'Sam Tide', email: 'sam@tintide.test' })).body;
   const started = (await team.raw('POST', `${B}/drafts`, { clientId: client.id, title: 'Tin & Tide: Nutrition Text Review', data: {} })).body.draft;
   const data = {
-    intro: 'Please check the text for each product.',
+    kind: 'nutrition', intro: 'Please check the text for each product.',
     panels: [
       { product: 'Smoked  Trout "Classic"', serving_size: '1 can (120g)', servings: '1', calories: '230', photo: 'https://cdn.example.com/label.jpg', note: 'Label prints 40g.\nWe show 40mg.',
         rows: [{ label: 'Total Fat', amount: '17g', dv: '22%', bold: true }, { label: 'Sodium', amount: '340mg', dv: '15%', bold: true }, { label: 'Sodium', amount: '1mg', dv: '', indent: 9 }],
@@ -154,13 +154,19 @@ test('product text: the client corrects values in the report and the corrections
   assert.deepEqual(saved.data.panels[0].rows.map((r) => [r.label, r.indent]), [['Total Fat', 0], ['Sodium', 0], ['Sodium (2)', 2]]);
   assert.equal(saved.data.panels[0].ingredients, 'Trout, Water, Salt <b>');
   assert.equal(saved.data.panels[0].servingSize, '1 can (120g)');
+  assert.equal(saved.data.kind, 'nutrition');
 
   // No approved panels for that store: nothing is added, and the draft is untouched.
   assert.equal((await team.post(`${B}/drafts/${started.id}/nutrition`, { store: 'https://nowhere.example' })).body.code, 'nothing');
 
   const preview = await team.get(`/portal/report-preview/${saved.id}`);
   assert.equal(preview.status, 200);
-  assert.match(preview.body, /data-item="p1" data-kind="panel" data-title="Smoked Trout &quot;Classic&quot;"/);
+  assert.match(preview.body, /<details class="panel" open data-item="p1" data-kind="panel" data-title="Smoked Trout &quot;Classic&quot;"/);
+  assert.match(preview.body, /<a href="#h-p2">Plain Sardines<\/a>/);
+  // A product with a question from us starts opened and comes first; one without starts closed.
+  assert.match(preview.body, /<details class="panel" data-item="p2" data-kind="panel"/);
+  assert.match(preview.body, /One product has something we need you to check/);
+  assert.ok(preview.body.indexOf('data-item="p1"') < preview.body.indexOf('data-item="p2"'));
   assert.match(preview.body, /data-field="Sodium amount" data-orig="340mg" value="340mg"/);
   assert.match(preview.body, /data-field="Ingredients" data-orig="Trout, Water, Salt &lt;b&gt;">Trout, Water, Salt &lt;b&gt;<\/textarea>/);
   assert.match(preview.body, /<b>Please check:<\/b> Label prints 40g\.<br>We show 40mg\./);
