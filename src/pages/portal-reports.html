@@ -66,19 +66,22 @@
         <h3 class="rep-sub">Ready in the draft theme</h3>
         <p class="field-hint">Changes made in the private copy of the site, not yet visible to shoppers.</p>
         <div data-rep-rows="draft"></div>
-        <div class="row-actions rep-inline">
-          <button class="btn-small" type="button" data-rep-add-row="draft">Add a draft change</button>
-          <span class="rep-nutrition">
-            <label for="rep-nut-store">Add approved nutrition panels from</label>
-            <select id="rep-nut-store" data-rep-nut-store><option value="">Choose a store</option></select>
-            <button class="btn-small" type="button" data-rep-nut-add>Add</button>
-          </span>
-        </div>
+        <button class="btn-small" type="button" data-rep-add-row="draft">Add a draft change</button>
 
         <h3 class="rep-sub">Decisions we need from the client</h3>
         <p class="field-hint">One for each change shoppers will see: a colour, an outline, something added or removed, new text on a page. Changes shoppers can't see don't need the client's approval.</p>
         <div data-rep-decisions></div>
         <button class="btn-small" type="button" data-rep-add-decision>Add a decision</button>
+
+        <h3 class="rep-sub">Product text for the client to check and correct</h3>
+        <p class="field-hint">For ingredients and nutrition facts. The client sees every value in a box, can correct it against their current label, and approves each product. Their corrections come back on the Approvals tab; nothing changes on the store until you have applied them in the Nutrition tab and sent them. To change a value here, edit and approve the panel in the Nutrition tab, then remove the product below and add it again.</p>
+        <ul class="rep-panels" data-rep-panels></ul>
+        <p class="field-hint" data-rep-panels-empty>No products added yet.</p>
+        <div class="row-actions rep-nutrition">
+          <label for="rep-nut-store">Add approved nutrition panels from</label>
+          <select id="rep-nut-store" data-rep-nut-store><option value="">Choose a store</option></select>
+          <button class="btn-small" type="button" data-rep-nut-add>Add</button>
+        </div>
 
         <h3 class="rep-sub">What shoppers will notice</h3>
         <div class="field">
@@ -112,11 +115,13 @@
       <ul class="walk-about-list">
         <li><strong>What needs a client's approval:</strong> anything shoppers will see change. Colours, outlines, layout, something added or removed, and new text on a page. Changes to names, roles and keyboard behaviour that shoppers can't see are approved by the team.</li>
         <li><strong>Pictures:</strong> add a before and an after screenshot to a decision whenever the change is visible. They are shrunk to fit and stored inside the report. Write a short caption saying what to look at.</li>
+        <li><strong>Ingredients and nutrition facts:</strong> use "Product text for the client to check and correct". Each product becomes a section the client opens, with every value in a box. They correct what is wrong and choose "Approve as shown" or "Use my corrections". A layout change that goes with it, such as a new Nutrition facts row, is one ordinary decision with a picture.</li>
+        <li><strong>Client corrections are not applied for you.</strong> They arrive on the Approvals tab as a list, for example "Sodium amount: 340mg → 350mg". Check each against the label photo, make the change in the Nutrition tab, approve it there and send it to the store.</li>
         <li><strong>Choices:</strong> when there is more than one good answer (add a pause button, or turn rotation off), set the decision to "Client picks one" and list the options, one per line. The client can still ask for something else.</li>
         <li><strong>Preview first.</strong> The preview is the exact page the client gets. Answers saved in a preview are not kept.</li>
         <li><strong>Publishing</strong> puts the report in the client's portal and records it in their activity. It can't be edited afterwards; start a new report for a correction, and close the old one from the client's page.</li>
         <li><strong>Answers</strong> appear on the Approvals tab, with the spreadsheet record, exactly as for a report written by hand.</li>
-        <li><strong>Write for the client.</strong> Plain words, no jargon, and say what happens if they do nothing. The report doesn't add anything you didn't type, except the rows from "Add approved nutrition panels", which you should read and edit.</li>
+        <li><strong>Write for the client.</strong> Plain words, no jargon, and say what happens if they do nothing. The report doesn't add anything you didn't type, except the product text from "Add approved nutrition panels", which comes from the Nutrition tab as approved.</li>
       </ul>
     </section>
   </div>

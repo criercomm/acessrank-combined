@@ -16,6 +16,9 @@ const text = (v, max) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u000
 const IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 export const IMAGE_MAX_BYTES = 900 * 1024;
 export const DECISIONS_MAX = 20;
+export const PANELS_MAX = 20;
+const one = (v, max) => text(v, max).replace(/\s+/g, ' ');
+const link = (v) => { const u = text(v, 600); return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; };
 
 function picture(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -42,9 +45,27 @@ export function cleanDraft(raw) {
       beforeNote: text(x?.beforeNote, 300), afterNote: text(x?.afterNote, 300), source: text(x?.source, 120),
     };
   }).filter((x) => x.title);
+  // Product text the client checks and corrects line by line (ingredients and nutrition facts).
+  const panels = (Array.isArray(d.panels) ? d.panels : []).slice(0, PANELS_MAX).map((x, i) => {
+    let key = /^[a-z][a-z0-9_-]{0,31}$/.test(String(x?.key ?? '')) ? String(x.key) : `p${i + 1}`;
+    while (used.has(key)) key = `p${crypto.randomBytes(3).toString('hex')}`;
+    used.add(key);
+    const labels = new Set();
+    const facts = (Array.isArray(x?.rows) ? x.rows : []).slice(0, 40).map((r) => {
+      let label = one(r?.label, 80);
+      for (let n = 2; label && labels.has(label); n += 1) label = `${one(r?.label, 74)} (${n})`;
+      labels.add(label);
+      return { label, amount: one(r?.amount, 30), dv: one(r?.dv, 12), indent: Math.min(2, Math.max(0, Math.trunc(Number(r?.indent)) || 0)), bold: r?.bold === true };
+    }).filter((r) => r.label);
+    return {
+      key, product: one(x?.product, 160), note: text(x?.note, 800), photo: link(x?.photo), servings: one(x?.servings, 40),
+      servingSize: one(x?.servingSize ?? x?.serving_size, 80), calories: one(x?.calories, 20), rows: facts,
+      ingredients: one(x?.ingredients, 3000), contains: one(x?.contains, 300),
+    };
+  }).filter((x) => x.product);
   return {
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(d.date ?? '')) ? d.date : new Date().toISOString().slice(0, 10),
-    intro: text(d.intro, 4000), live: rows(d.live, 30), draft: rows(d.draft, 30), decisions,
+    intro: text(d.intro, 4000), live: rows(d.live, 30), draft: rows(d.draft, 30), decisions, panels,
     notice: lines(d.notice, 20), next: lines(d.next, 20),
   };
 }
@@ -54,7 +75,7 @@ export function draftProblems(title, data) {
   const out = [];
   if (String(title ?? '').trim().length < 2) out.push('Give the report a title.');
   if (!data.intro) out.push('Write the opening section, "Where things stand".');
-  if (!data.decisions.length && !data.live.length && !data.draft.length) out.push('Add at least one change or one decision.');
+  if (!data.decisions.length && !data.live.length && !data.draft.length && !data.panels.length) out.push('Add at least one change, one decision or one product\u2019s text.');
   for (const x of data.decisions) if (!x.why) out.push(`Decision "${x.title}" has no explanation.`);
   return out;
 }
@@ -100,6 +121,24 @@ button:hover{background:#ffdc7a}
 .status[data-kind=error]{color:#a11212}
 .saved{margin:0 0 6px;color:#4a4d63;font-size:15px}
 .answers li{margin-bottom:10px}
+details.panel{border-bottom:1px solid #d6d8e2}
+details.panel>summary{min-height:48px;padding:12px 0;cursor:pointer}
+details.panel>summary h3{display:inline;margin:0}
+.pstate{margin-left:10px;color:#4a4d63;font-size:15px}
+.pbody{padding:2px 0 22px}
+.ask{padding:10px 14px;border:1px solid #17182c;border-radius:6px;background:#fff6d6}
+.trio{display:flex;flex-wrap:wrap;gap:4px 18px}
+.trio>div{flex:1 1 170px;min-width:0}
+textarea[data-field]{min-height:124px}
+.facts caption{padding:18px 0 4px;text-align:left;font-weight:700}
+.facts tbody th{width:44%;font-weight:400}
+.facts tbody th.b{font-weight:700}
+.facts .i1{padding-left:18px}
+.facts .i2{padding-left:36px}
+.facts td{padding-top:6px;padding-bottom:6px}
+.facts td input[type=text]{min-width:64px;padding:7px 9px}
+button.plain{min-height:40px;margin-top:4px;padding:8px 16px;border-width:1px;background:#fff;font-size:15px}
+button.plain:hover{background:#eef0f6}
 @media print{button,.send{display:none}}
 `;
 
@@ -113,38 +152,92 @@ const SCRIPT = `
   var nameBox = document.getElementById('signer');
   function say(text, kind) { status.textContent = text; status.setAttribute('data-kind', kind || ''); }
   function items() { return Array.prototype.slice.call(document.querySelectorAll('[data-item]')); }
+  function fields(box) { return Array.prototype.slice.call(box.querySelectorAll('[data-field]')); }
+  function orig(f) { return f.getAttribute('data-orig') || ''; }
+  function val(f) { return f.value.replace(/\\s+/g, ' ').trim(); }
+  function changed(box) { return fields(box).filter(function (f) { return val(f) !== orig(f); }); }
+  function quote(v) { return v ? '\u201c' + v + '\u201d' : '(blank)'; }
+  function changeLines(box) { return changed(box).map(function (f) { return f.getAttribute('data-field') + ': ' + quote(orig(f)) + ' \u2192 ' + quote(val(f)); }); }
+  function mark(box, auto) {
+    var n = changed(box).length;
+    box.querySelector('[data-changed]').textContent = n ? n + (n === 1 ? ' value is' : ' values are') + ' different from what is on your site now.' : '';
+    box.querySelector('[data-undo]').hidden = !n;
+    if (auto && n) box.querySelector('input[type=radio][value=changes]').checked = true;
+  }
+  // A saved answer for a product carries the corrections as readable lines; this puts them back in the boxes.
+  function restore(box, comment) {
+    var all = fields(box); all.forEach(function (f) { f.value = orig(f); });
+    var lines = String(comment || '').split('\\n'); var note = [];
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      if (note.length) { note.push(line); continue; }
+      if (line === 'Corrections:') continue;
+      if (line.indexOf('Note: ') === 0) { note.push(line.slice(6)); continue; }
+      var at = line.lastIndexOf(' \u2192 '); var hit = null;
+      if (at > 0) all.forEach(function (f) { if (line.indexOf(f.getAttribute('data-field') + ': ') === 0) hit = f; });
+      if (hit) { var v = line.slice(at + 3); hit.value = v === '(blank)' ? '' : v.replace(/^\u201c/, '').replace(/\u201d$/, ''); } else note.push(line);
+    }
+    box.querySelector('[data-comment]').value = note.join('\\n');
+    mark(box, false);
+  }
+  function words(box, a) {
+    if (box.getAttribute('data-kind') === 'panel') return a.decision === 'approve' ? 'Approved as shown' : a.decision === 'changes' ? 'Corrections sent' : 'Note only';
+    return a.choice || (a.decision === 'approve' ? 'Approved' : a.decision === 'changes' ? 'Changes requested' : 'Comment only');
+  }
   function show(list, closed) {
     var byKey = {}; (list || []).forEach(function (a) { byKey[a.key] = a; });
     items().forEach(function (box) {
-      var a = byKey[box.getAttribute('data-item')]; var note = box.querySelector('[data-saved]');
+      var a = byKey[box.getAttribute('data-item')]; var note = box.querySelector('[data-saved]'); var state = box.querySelector('[data-state]');
       if (!a) { note.textContent = ''; return; }
       var pick = box.querySelector('input[type=radio][value="' + (a.choice || a.decision).replace(/"/g, '') + '"]') || box.querySelector('input[type=radio][value="' + a.decision + '"]');
       if (pick) pick.checked = true;
-      box.querySelector('textarea').value = a.comment || '';
-      note.textContent = 'Saved answer: ' + (a.choice || (a.decision === 'approve' ? 'Approved' : a.decision === 'changes' ? 'Changes requested' : 'Comment only')) + (a.signerName ? ', by ' + a.signerName : '');
+      if (box.getAttribute('data-kind') === 'panel') restore(box, a.comment); else box.querySelector('[data-comment]').value = a.comment || '';
+      note.textContent = 'Saved answer: ' + words(box, a) + (a.signerName ? ', by ' + a.signerName : '');
+      if (state) state.textContent = words(box, a);
     });
     while (answers.firstChild) answers.removeChild(answers.firstChild);
     items().forEach(function (box) {
       var a = byKey[box.getAttribute('data-item')]; var li = document.createElement('li');
-      li.textContent = box.getAttribute('data-title') + ': ' + (a ? (a.choice || (a.decision === 'approve' ? 'Approved' : a.decision === 'changes' ? 'Changes requested' : 'Comment only')) + (a.comment ? '. Comment: ' + a.comment : '') : 'Not answered yet');
+      li.textContent = box.getAttribute('data-title') + ': ' + (a ? words(box, a) + (a.comment ? '. ' + (box.getAttribute('data-kind') === 'panel' ? '' : 'Comment: ') + a.comment.replace(/\\n/g, '; ') : '') : 'Not answered yet');
       answers.appendChild(li);
     });
-    if (closed) { say('This approval is closed and no longer takes answers.', ''); form.querySelector('button').disabled = true; }
+    if (closed) { say('This approval is closed and no longer takes answers.', ''); form.querySelector('button[type=submit]').disabled = true; }
   }
+  items().forEach(function (box) {
+    if (box.getAttribute('data-kind') !== 'panel') return;
+    box.addEventListener('input', function (event) { if (event.target.hasAttribute('data-field')) mark(box, true); });
+    box.querySelector('[data-undo]').addEventListener('click', function () {
+      fields(box).forEach(function (f) { f.value = orig(f); }); mark(box, false);
+      box.querySelector('[data-changed]').textContent = 'Your corrections to this product were undone.';
+    });
+  });
   function load() {
     return fetch(api, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); })
       .then(function (d) { if (d && d.ok) show(d.items, d.closed); });
   }
   form.addEventListener('submit', function (event) {
     event.preventDefault();
-    var out = [];
+    var out = []; var problem = null;
     items().forEach(function (box) {
-      var picked = box.querySelector('input[type=radio]:checked'); var comment = box.querySelector('textarea').value.trim();
+      var picked = box.querySelector('input[type=radio]:checked'); var comment = box.querySelector('[data-comment]').value.trim();
+      var base = { key: box.getAttribute('data-item'), title: box.getAttribute('data-title'), choice: '', decidedAt: new Date().toISOString() };
+      if (box.getAttribute('data-kind') === 'panel') {
+        var lines = changeLines(box); var name = box.getAttribute('data-title');
+        if (!picked && !lines.length && !comment) return;
+        if (picked && picked.value === 'approve' && lines.length && !problem) problem = { box: box, text: name + ': you changed ' + lines.length + (lines.length === 1 ? ' value' : ' values') + ' but chose \u201cApprove as shown\u201d. Choose \u201cUse my corrections\u201d, or press \u201cUndo my corrections\u201d.' };
+        if (picked && picked.value === 'changes' && !lines.length && !comment && !problem) problem = { box: box, text: name + ': you chose \u201cUse my corrections\u201d but nothing is changed. Correct a value, or write a note.' };
+        base.comment = (lines.length ? 'Corrections:\\n' + lines.join('\\n') : '') + (comment ? (lines.length ? '\\n' : '') + 'Note: ' + comment : '');
+        if (base.comment.length > 4800 && !problem) problem = { box: box, text: name + ': that is more than one answer can hold. Send the longer corrections to your Accessrank team by email.' };
+        base.decision = lines.length ? 'changes' : picked ? picked.value : 'comment';
+        out.push(base); return;
+      }
       if (!picked && !comment) return;
       var isChoice = box.getAttribute('data-kind') === 'choice';
-      var decision = !picked ? 'comment' : isChoice ? (picked.value === 'changes' ? 'changes' : 'approve') : picked.value;
-      out.push({ key: box.getAttribute('data-item'), title: box.getAttribute('data-title'), decision: decision, choice: isChoice && picked && picked.value !== 'changes' ? picked.value : '', comment: comment, decidedAt: new Date().toISOString() });
+      base.decision = !picked ? 'comment' : isChoice ? (picked.value === 'changes' ? 'changes' : 'approve') : picked.value;
+      base.choice = isChoice && picked && picked.value !== 'changes' ? picked.value : ''; base.comment = comment;
+      out.push(base);
     });
+    if (problem) { problem.box.open = true; say(problem.text, 'error'); problem.box.querySelector('input[type=radio]').focus(); return; }
     if (!nameBox.value.trim()) { say('Enter your name. It is recorded with each answer.', 'error'); nameBox.focus(); return; }
     if (!out.length) { say('Choose an answer or write a comment on at least one item first.', 'error'); return; }
     say('Saving…', '');
@@ -179,10 +272,45 @@ ${x.before || x.after ? `<div class="pair">${fig(x.before, 'Before', x.beforeNot
 ${opts.map(([value, label], n) => `<div class="opt"><input type="radio" name="${esc(name)}" id="${esc(name)}-${n}" value="${esc(value)}"><label for="${esc(name)}-${n}">${esc(label)}</label></div>`).join('\n')}
 </fieldset>
 <label class="block" for="c-${esc(x.key)}">Comments (optional)</label>
-<textarea id="c-${esc(x.key)}"></textarea>
+<textarea id="c-${esc(x.key)}" data-comment></textarea>
 <p class="saved" data-saved></p>
 </section>`;
   };
+  const field = (id, name, value, extra = '') => `<input type="text" id="${id}" data-field="${esc(name)}" data-orig="${esc(value)}" value="${esc(value)}"${extra}>`;
+  const panel = (x) => {
+    const k = esc(x.key); const name = `a-${x.key}`;
+    return `<details class="panel" data-item="${k}" data-kind="panel" data-title="${esc(x.product)}">
+<summary><h3 id="h-${k}">${esc(x.product)}</h3><span class="pstate" data-state>Not answered yet</span></summary>
+<div class="pbody">
+${x.note ? `<p class="ask"><b>Please check:</b> ${esc(x.note).replace(/\n/g, '<br>')}</p>` : ''}
+${x.photo ? `<p><a href="${esc(x.photo)}" target="_blank" rel="noopener noreferrer">Open the label photo we read this from (opens in a new tab)</a></p>` : ''}
+<div class="trio">
+<div><label class="block" for="${k}-sv">Servings per container</label>${field(`${k}-sv`, 'Servings per container', x.servings)}</div>
+<div><label class="block" for="${k}-ss">Serving size</label>${field(`${k}-ss`, 'Serving size', x.servingSize)}</div>
+<div><label class="block" for="${k}-ca">Calories</label>${field(`${k}-ca`, 'Calories', x.calories)}</div>
+</div>
+${x.rows.length ? `<table class="facts"><caption>Nutrition facts for ${esc(x.product)}</caption>
+<thead><tr><th scope="col">Nutrient</th><th scope="col">Amount</th><th scope="col">% Daily Value</th></tr></thead>
+<tbody>${x.rows.map((r, n) => `<tr><th scope="row" class="${r.bold ? 'b' : ''}${r.indent ? ` i${r.indent}` : ''}">${esc(r.label)}</th>
+<td>${field(`${k}-a${n}`, `${r.label} amount`, r.amount, ` aria-label="${esc(r.label)} amount"`)}</td>
+<td>${field(`${k}-d${n}`, `${r.label} % Daily Value`, r.dv, ` aria-label="${esc(r.label)} percent daily value"`)}</td></tr>`).join('\n')}</tbody></table>` : ''}
+<label class="block" for="${k}-in">Ingredients, exactly as on the label</label>
+<textarea id="${k}-in" data-field="Ingredients" data-orig="${esc(x.ingredients)}">${esc(x.ingredients)}</textarea>
+<label class="block" for="${k}-co">“Contains” allergen line</label>
+${field(`${k}-co`, 'Contains', x.contains)}
+<p class="saved" data-changed></p>
+<p><button type="button" class="plain" data-undo hidden>Undo my corrections</button></p>
+<fieldset><legend>Your answer for ${esc(x.product)}</legend>
+<div class="opt"><input type="radio" name="${esc(name)}" id="${esc(name)}-0" value="approve"><label for="${esc(name)}-0">Approve as shown</label></div>
+<div class="opt"><input type="radio" name="${esc(name)}" id="${esc(name)}-1" value="changes"><label for="${esc(name)}-1">Use my corrections</label></div>
+</fieldset>
+<label class="block" for="c-${k}">Note for us (optional)</label>
+<textarea id="c-${k}" data-comment></textarea>
+<p class="saved" data-saved></p>
+</div>
+</details>`;
+  };
+  const asks = data.decisions.length + data.panels.length;
   const list = (l) => `<ul>${l.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   return `<!doctype html>
 <html lang="en">
@@ -203,10 +331,14 @@ ${opts.map(([value, label], n) => `<div class="opt"><input type="radio" name="${
 ${paras(data.intro)}
 ${data.live.length ? `<h2>Already live on your store</h2>${changeTable(data.live)}` : ''}
 ${data.draft.length ? `<h2>Ready in the draft theme, not live until you review</h2>${changeTable(data.draft)}` : ''}
-${data.decisions.length ? `<form data-form novalidate>
-<h2>What we need from you</h2>
+${asks ? `<form data-form novalidate>
+${data.decisions.length ? `<h2>What we need from you</h2>
 <p>${data.decisions.length === 1 ? 'There is one decision' : `There are ${data.decisions.length} decisions`} below. Choose an answer for each, add a comment if you like, then save at the end. You can come back and change an answer until we close this approval.</p>
-${data.decisions.map(decision).join('\n')}
+${data.decisions.map(decision).join('\n')}` : ''}
+${data.panels.length ? `<h2>Check the text for each product</h2>
+<p>This is the ingredients and nutrition text for ${data.panels.length === 1 ? 'one product' : `${data.panels.length} products`}, typed out from your labels. Open each product and compare it with your current label. If something is wrong, correct it right in the box, then choose an answer and save at the end.</p>
+<p>Your corrections come to us first. We check them, update your site, and tell you when they are live. Nothing on your site changes the moment you press save.</p>
+${data.panels.map(panel).join('\n')}` : ''}
 <div class="send">
 <h2>Send your approvals and comments</h2>
 <label class="block" for="signer">Your name</label>
@@ -221,7 +353,7 @@ ${data.notice.length ? `<h2>What shoppers will notice</h2>${list(data.notice)}` 
 ${data.next.length ? `<h2>What happens next</h2>${list(data.next)}` : ''}
 </main>
 </div>
-${data.decisions.length ? `<script>${SCRIPT}</script>` : ''}
+${asks ? `<script>${SCRIPT}</script>` : ''}
 </body>
 </html>
 `;

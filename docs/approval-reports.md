@@ -14,6 +14,15 @@ Client-facing reports that ask a client to approve visible changes. Written in t
 
 A draft is structured content: opening section, "already live" rows, "ready in the draft theme" rows, decisions (approve / request changes, or pick one option), before and after pictures, "what shoppers will notice", "what happens next". Publishing builds one self-contained HTML page from it and stores it with `addReport`, exactly as a hand-written report is stored. The draft is then locked.
 
+## Product text the client checks and corrects
+
+For ingredients and nutrition facts. A draft can carry up to 20 products (`data.panels`), added from the Nutrition tab's approved panels with "Add approved nutrition panels". In the client's report each product is a section that opens, with every value in a box: servings, serving size, calories, each nutrient's amount and % Daily Value, ingredients and the "Contains" line. An operator can add a "Please check" note per product. The client corrects what is wrong and chooses "Approve as shown" or "Use my corrections".
+
+- Corrections are saved through the same approvals API as every other answer, in the answer's comment, as readable lines: `Sodium amount: “340mg” → “350mg”`. The decision is `changes` when anything was corrected, `approve` otherwise. So they appear on the Approvals tab and in the spreadsheet record with no other change.
+- Corrections are never applied to a store automatically. An operator checks each one against the label photo, edits and approves the panel in the Nutrition tab, and sends it.
+- The values in a draft are a copy taken when the product was added. To refresh one, remove it from the draft and add it again.
+- A layout change that goes with the text (a new Nutrition facts row, say) is one ordinary decision with a picture.
+
 ## Rules the generator follows
 
 - Everything an operator types is escaped. Nothing typed can become markup or script.

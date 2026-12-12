@@ -131,3 +131,54 @@ test('the team writes, previews and publishes a report; the client answers it', 
   const seen = (await team.get(`/api/portal/reports/${published.report.id}/approvals`)).body.items;
   assert.deepEqual(seen.map((a) => [a.key, a.decision, a.choice]).sort(), [['d1', 'approve', ''], ['d2', 'approve', 'Add a pause button']]);
 });
+
+test('product text: the client corrects values in the report and the corrections reach the team as a list', async () => {
+  const team = browser();
+  await team.post('/api/portal/login', { email: 'team@accessrank.test', password: 'admin-password-for-tests' });
+  const client = (await team.post('/api/portal/admin/clients', { name: 'Tin & Tide' })).body.client;
+  const login = (await team.post(`/api/portal/admin/clients/${client.id}/logins`, { name: 'Sam Tide', email: 'sam@tintide.test' })).body;
+  const started = (await team.raw('POST', `${B}/drafts`, { clientId: client.id, title: 'Tin & Tide: Nutrition Text Review', data: {} })).body.draft;
+  const data = {
+    intro: 'Please check the text for each product.',
+    panels: [
+      { product: 'Smoked  Trout "Classic"', serving_size: '1 can (120g)', servings: '1', calories: '230', photo: 'https://cdn.example.com/label.jpg', note: 'Label prints 40g.\nWe show 40mg.',
+        rows: [{ label: 'Total Fat', amount: '17g', dv: '22%', bold: true }, { label: 'Sodium', amount: '340mg', dv: '15%', bold: true }, { label: 'Sodium', amount: '1mg', dv: '', indent: 9 }],
+        ingredients: 'Trout, Water,\n  Salt <b>', contains: 'Fish (Trout)' },
+      { product: 'Plain Sardines', rows: [], photo: 'javascript:alert(1)' },
+      { product: '', rows: [{ label: 'x', amount: '1g' }] },
+    ],
+  };
+  const saved = (await team.raw('PUT', `${B}/drafts/${started.id}`, { title: started.title, data })).body.draft;
+  assert.deepEqual(saved.problems, []);
+  assert.deepEqual(saved.data.panels.map((p) => [p.key, p.product, p.rows.length, p.photo]), [['p1', 'Smoked Trout "Classic"', 3, 'https://cdn.example.com/label.jpg'], ['p2', 'Plain Sardines', 0, '']]);
+  assert.deepEqual(saved.data.panels[0].rows.map((r) => [r.label, r.indent]), [['Total Fat', 0], ['Sodium', 0], ['Sodium (2)', 2]]);
+  assert.equal(saved.data.panels[0].ingredients, 'Trout, Water, Salt <b>');
+  assert.equal(saved.data.panels[0].servingSize, '1 can (120g)');
+
+  // No approved panels for that store: nothing is added, and the draft is untouched.
+  assert.equal((await team.post(`${B}/drafts/${started.id}/nutrition`, { store: 'https://nowhere.example' })).body.code, 'nothing');
+
+  const preview = await team.get(`/portal/report-preview/${saved.id}`);
+  assert.equal(preview.status, 200);
+  assert.match(preview.body, /data-item="p1" data-kind="panel" data-title="Smoked Trout &quot;Classic&quot;"/);
+  assert.match(preview.body, /data-field="Sodium amount" data-orig="340mg" value="340mg"/);
+  assert.match(preview.body, /data-field="Ingredients" data-orig="Trout, Water, Salt &lt;b&gt;">Trout, Water, Salt &lt;b&gt;<\/textarea>/);
+  assert.match(preview.body, /<b>Please check:<\/b> Label prints 40g\.<br>We show 40mg\./);
+  assert.match(preview.body, /href="https:\/\/cdn\.example\.com\/label\.jpg" target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(preview.body, /javascript:/);
+  const csp = preview.headers.get('content-security-policy');
+  assert.equal(inlineHashes(preview.body).script.length, 1);
+  for (const hash of inlineHashes(preview.body).script) assert.ok(csp.includes(hash));
+
+  const published = (await team.post(`${B}/drafts/${saved.id}/publish`, { confirmed: true })).body;
+  const person = browser();
+  await person.post('/api/portal/login', { email: 'sam@tintide.test', password: login.password });
+  const comment = 'Corrections:\nSodium amount: \u201c340mg\u201d \u2192 \u201c350mg\u201d\nNote: New label from March.';
+  const answered = await person.post(`/api/portal/reports/${published.report.id}/approvals`, { name: 'Sam Tide', items: [
+    { key: 'p1', title: 'Smoked Trout "Classic"', decision: 'changes', choice: '', comment },
+    { key: 'p2', title: 'Plain Sardines', decision: 'approve', choice: '', comment: '' },
+  ] });
+  assert.equal(answered.status, 201);
+  const seen = (await team.get(`/api/portal/reports/${published.report.id}/approvals`)).body.items;
+  assert.deepEqual(seen.map((a) => [a.key, a.decision, a.comment]).sort(), [['p1', 'changes', comment], ['p2', 'approve', '']]);
+});

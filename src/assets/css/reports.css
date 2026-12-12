@@ -8,6 +8,9 @@
 .rep-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 6px; }
 .rep-pic img { display: block; max-width: 100%; max-height: 220px; margin: 8px 0; border: 1px solid var(--hairline); }
 .rep-pic .row-actions { margin-top: 6px; }
+.rep-panels { margin: 8px 0 0; padding: 0; list-style: none; }
+.rep-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.rep-panel .field { margin: 0; }
 .rep-inline { flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .rep-nutrition { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rep-nutrition label { margin: 0; }
@@ -16,6 +19,6 @@
 .rep-problems:empty { display: none; }
 .rep-state { font-weight: 600; }
 @media (max-width: 760px) {
-  .rep-row { grid-template-columns: minmax(0, 1fr); }
+  .rep-row, .rep-panel { grid-template-columns: minmax(0, 1fr); }
   .rep-pics { grid-template-columns: minmax(0, 1fr); }
 }

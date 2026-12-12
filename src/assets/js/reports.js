@@ -69,6 +69,8 @@
   var nutStore = root.querySelector('[data-rep-nut-store]');
   var editTitle = root.querySelector('[data-rep-edit-title]');
   var editMeta = root.querySelector('[data-rep-edit-meta]');
+  var panelsBox = root.querySelector('[data-rep-panels]');
+  var panelsEmpty = root.querySelector('[data-rep-panels-empty]');
   var current = null; // the draft being edited
   var maxImage = 900 * 1024;
 
@@ -208,11 +210,29 @@
   }
   root.querySelector('[data-rep-add-decision]').addEventListener('click', function () { addDecision().querySelector('[data-title]').focus(); });
 
+  /* --- editor: product text the client checks ------------------------------------------------------------ */
+  // The values themselves are edited in the Nutrition tab; here an operator only adds a note or removes a product.
+  function addPanel(p) {
+    var n = nextId('rep-pn');
+    var has = [p.rows && p.rows.length ? p.rows.length + ' nutrition lines' : 'no nutrition facts', p.ingredients ? 'ingredients' : 'no ingredients', p.contains ? 'allergen line' : 'no allergen line'].join(', ');
+    var note = h('textarea', { id: n, rows: '2', maxlength: '800' }); note.value = p.note || '';
+    var remove = h('button', { class: 'btn-small', type: 'button', text: 'Remove' });
+    var li = h('li', { class: 'rep-panel', 'data-panel': true }, [
+      h('div', {}, [h('strong', { text: p.product }), h('span', { class: 'nut-row-meta', text: ' ' + has })]),
+      h('div', { class: 'field' }, [h('label', { for: n, text: 'Ask the client to check something on ' + p.product + ' (optional)' }), note]),
+      remove,
+    ]);
+    li.read = function () { var copy = JSON.parse(JSON.stringify(p)); copy.note = note.value.trim(); return copy; };
+    remove.addEventListener('click', function () { li.parentNode.removeChild(li); panelsEmpty.hidden = panelsBox.children.length > 0; });
+    panelsBox.appendChild(li);
+  }
+
   /* --- editor: open, save, preview, publish ------------------------------------------------------------- */
   function linesOf(box) { return box.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean); }
   function collect() {
     return { title: titleBox.value.trim(), data: { date: dateBox.value, intro: introBox.value.trim(), live: readRows('live'), draft: readRows('draft'),
       decisions: Array.prototype.map.call(decisionsBox.querySelectorAll('[data-decision]'), function (b) { return b.read(); }).filter(function (d) { return d.title; }),
+      panels: Array.prototype.map.call(panelsBox.querySelectorAll('[data-panel]'), function (li) { return li.read(); }),
       notice: linesOf(noticeBox), next: linesOf(nextBox) } };
   }
   function show(draft) {
@@ -224,6 +244,7 @@
     noticeBox.value = (d.notice || []).join('\n'); nextBox.value = (d.next || []).join('\n');
     ['live', 'draft'].forEach(function (kind) { clear(rowsBox(kind)); (d[kind] || []).forEach(function (r) { addRow(kind, r); }); });
     clear(decisionsBox); (d.decisions || []).forEach(addDecision);
+    clear(panelsBox); (d.panels || []).forEach(addPanel); panelsEmpty.hidden = (d.panels || []).length > 0;
     clear(problems); (draft.problems || []).forEach(function (p) { problems.appendChild(h('li', { text: p })); });
     confirmBox.checked = false;
     editTitle.focus();
@@ -278,7 +299,7 @@
     if (!nutStore.value) { setStatus('Choose a store first.', 'error'); nutStore.focus(); return; }
     var store = nutStore.value;
     save(true).then(function (draft) { return api('POST', BASE + '/drafts/' + draft.id + '/nutrition', { store: store }); })
-      .then(function (data) { show(data.draft); setStatus('Added a draft change and a decision covering ' + data.added + ' product' + (data.added === 1 ? '' : 's') + '. Read both and edit the wording.', 'success'); })
+      .then(function (data) { show(data.draft); setStatus('Added the approved text for ' + data.added + ' product' + (data.added === 1 ? '' : 's') + (data.left ? '. ' + data.left + ' more did not fit; start a second report for those.' : '.') + ' The client can check and correct each one. Preview to see how it reads.', 'success'); })
       .catch(fail);
   });
 

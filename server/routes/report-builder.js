@@ -4,7 +4,7 @@ import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie, clientScope, canAccessClient, adminOverview, addReport } from '../lib/portal.js';
 import { recordActivity } from '../lib/activity.js';
 import { reportCsp } from '../lib/reportCsp.js';
-import { cleanDraft, draftProblems, buildReportHtml, draftRepo } from '../lib/approval-report.js';
+import { cleanDraft, draftProblems, buildReportHtml, draftRepo, PANELS_MAX } from '../lib/approval-report.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
 import { buildBatch } from '../lib/nutrition.js';
 
@@ -88,24 +88,28 @@ builder.delete('/drafts/:id', wrap(async (req, res) => {
 }));
 
 /**
- * Add what the Nutrition tab has approved for one store: a row for the draft-theme table and one decision
- * asking the client to approve the new sections. The operator edits both before publishing.
+ * Add what the Nutrition tab has approved for one store as product text the client checks and corrects:
+ * one entry per product, with the values exactly as they are sent to the store. Products already in the
+ * draft are left alone, so an operator's note on them is kept.
  */
 builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   const { store, repo, draft } = await loadDraft(req);
   if (draft.status !== 'draft') throw new PortalError('This report is published.', { code: 'published', status: 409 });
   const site = String(req.body?.store ?? '').trim().slice(0, 500);
   if (!site) throw new PortalError('Choose a store.', { code: 'store_required', field: 'store', status: 400 });
-  const products = buildBatch(await nutritionRepo(store).list({ store: site, status: 'approved' })).filter((p) => !p.problems.length);
+  const rows = await nutritionRepo(store).list({ store: site, status: 'approved' });
+  const products = buildBatch(rows).filter((p) => !p.problems.length);
   if (!products.length) throw new PortalError('That store has no approved panels to add.', { code: 'nothing', status: 409 });
-  const names = products.map((p) => p.product);
   const data = cleanDraft(draft.data);
-  data.draft.push({ change: 'Ingredients and nutrition facts as text', meaning: `${names.length} product${names.length === 1 ? '' : 's'} now show ingredients and nutrition facts as real text, read from each label: ${names.join(', ')}. The label photos stay.` });
-  data.decisions.push({ key: `nutrition${data.decisions.length + 1}`, title: 'Approve ingredients and nutrition facts shown as text', kind: 'approve', options: [],
-    why: 'Today this information exists only inside a photo of the label, so shoppers using a screen reader can’t hear it, and search engines and AI assistants can’t read it. We have typed it out from each label and checked it against the photo. It appears in two new rows, “Ingredients” and “Nutrition facts”, on each product.\n\nPlease check the wording and numbers for your products before approving. Tell us in the comments about anything that differs from your current labels.',
-    before: null, after: null, beforeNote: 'The facts are only in the label photo.', afterNote: 'The same facts as text the shopper can open.', source: 'nutrition' });
+  const have = new Set(data.panels.map((p) => p.product));
+  const fresh = products.filter((p) => !have.has(cleanDraft({ panels: [{ product: p.product }] }).panels[0]?.product));
+  const room = PANELS_MAX - data.panels.length;
+  if (!fresh.length) throw new PortalError('Every approved product from that store is already in this report.', { code: 'nothing', status: 409 });
+  if (room <= 0) throw new PortalError(`A report holds up to ${PANELS_MAX} products. Start a second report for the rest.`, { code: 'full', status: 409 });
+  const photo = (p) => rows.find((r) => p.panelIds.includes(r.id) && r.content?.nutrients?.length)?.image_url ?? rows.find((r) => p.panelIds.includes(r.id))?.image_url ?? '';
+  for (const p of fresh.slice(0, room)) data.panels.push({ key: '', product: p.product, photo: photo(p), ...p.value });
   const saved = await repo.save(draft.id, { title: draft.title, data: cleanDraft(data), by: who(req) });
-  res.json({ ok: true, added: names.length, draft: view(saved, await clientsFor(req)) });
+  res.json({ ok: true, added: Math.min(fresh.length, room), left: Math.max(0, fresh.length - room), draft: view(saved, await clientsFor(req)) });
 }));
 
 builder.post('/drafts/:id/publish', wrap(async (req, res) => {
@@ -119,7 +123,7 @@ builder.post('/drafts/:id/publish', wrap(async (req, res) => {
   const clientName = clients.find((c) => c.id === draft.clientId)?.name ?? '';
   const report = await addReport(store, draft.clientId, { title: draft.title, html: buildReportHtml({ clientName, title: draft.title, data }) });
   const done = await repo.published(draft.id, report.id, who(req));
-  log.info('approval report published from the builder', { draftId: draft.id, reportId: report.id, clientId: draft.clientId, decisions: data.decisions.length, by: who(req) });
+  log.info('approval report published from the builder', { draftId: draft.id, reportId: report.id, clientId: draft.clientId, decisions: data.decisions.length, panels: data.panels.length, by: who(req) });
   await recordActivity(store, draft.clientId, { kind: 'packet', title: `Approval packet published: ${report.title}`, data: { reportId: report.id, draftId: draft.id }, by: { name: who(req), email: req.portal.email } });
   res.status(201).json({ ok: true, report, draft: view(done, clients) });
 }));
