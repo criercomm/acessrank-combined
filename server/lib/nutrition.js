@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.3.0';
+export const NUTRITION_VERSION = '0.5.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -362,6 +362,16 @@ export async function readImage(buffer, { mime = 'image/jpeg', quick = false } =
   return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height };
 }
 
+/** The cheap first look: one pass over the photo as it is, no enlarging. Returns the text. */
+async function quickLook(buffer, mime) {
+  const w = await ocrWorker();
+  let image = buffer;
+  if (!/^image\/(jpeg|png|bmp)$/.test(mime)) image = (await prepare(buffer, mime, { width: 900 })).images[0]; // WebP and AVIF need converting first
+  await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' });
+  const r = await w.recognize(image);
+  return r.data.text || '';
+}
+
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.bmp': 'image/bmp' };
 const mimeOf = (name, fallback = 'image/jpeg') => MIME[path.extname(String(name).split('?')[0]).toLowerCase()] || fallback;
 
@@ -442,54 +452,97 @@ export async function listPageImages(rawUrl) {
   return { origin: url.origin, products: 1, images: out, page: true };
 }
 
+const HINT = /nutri|facts|ingredient|label|panel|\bnfp\b|supplement|allergen|back[-_ ]?of|[-_ ]back\b|info/i;
+
 /**
- * Go through a store's product photos: a quick look at each to find the panels, then a careful read of those.
- * onProgress({ done, total, found }) is called as it goes.
+ * Go through a store's product photos, product by product, and read the nutrition and ingredient panels.
+ *
+ * Two things make this quick enough to cover a whole store:
+ *  - The first look at a photo is cheap: a 900-pixel copy read once, straight from the file (about a second),
+ *    only to see whether words like "Calories" or "Ingredients:" are there. Only a photo that passes gets the
+ *    slow, careful read at full size.
+ *  - Photos are taken product by product, likeliest first: a name or description that says "nutrition",
+ *    "ingredients" or "label", then from the last photo backwards (panels usually come after the lifestyle
+ *    shots). A product is finished as soon as its nutrition facts and ingredients are both found, and the
+ *    same photo attached to several products is read once.
+ *
+ * (A "does it look like a label" score from a thumbnail was tried and dropped: pack shots and food photos
+ * scored as high as real panels.)
+ *
+ * onProgress({ done, total, found, products, productsDone, product }) is called as it goes.
  */
-export async function scanStore(rawUrl, { product = null, maxImages = 80, onProgress = () => {}, onPanel = async () => {} } = {}) {
+export async function scanStore(rawUrl, { product = null, maxImages = 600, looksPerProduct = 10, budgetMs = 25 * 60 * 1000, onProgress = () => {}, onPanel = async () => {} } = {}) {
   const started = Date.now();
   let list;
   try { list = await listStoreImages(rawUrl, { product }); } catch (err) {
     if (!err.notShopify) throw err;
     list = await listPageImages(rawUrl); // not a Shopify store: read the photos on the page that was given
   }
-  const images = list.images.slice(0, maxImages);
-  const panels = []; const errors = [];
-  for (const [i, img] of images.entries()) {
-    try {
-      // Shopify's image server hands back a JPEG at the size asked for (never larger than the original).
-      // Anywhere else the photo is fetched once, as it is, and used for both the quick look and the careful read.
-      const shopify = !list.page;
-      const sized = (w) => { if (!shopify) return img.src; const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
-      const get = async (w) => {
-        const r = await fetchPublic(sized(w));
-        const type = (r.headers.get('content-type') || '').split(';')[0];
-        if (!/^image\/(jpeg|png|webp|avif|bmp)$/.test(type)) throw new Error('not a photo');
-        const buffer = Buffer.from(await r.arrayBuffer());
-        if (buffer.length > 15 * 1024 * 1024) throw new Error('photo too large');
-        return { buffer, type };
-      };
-      const small = await get(1400);
-      if (!shopify && small.buffer.length < 6000) { onProgress({ done: i + 1, total: images.length, found: panels.length }); continue; } // an icon, not a photo
-      const look = await readImage(small.buffer, { mime: small.type, quick: true });
-      const kind = looksLikePanel(look.readings.join('\n'));
-      if (kind.nutrition || kind.ingredients) {
-        const full = shopify ? await get(2600) : small;
-        const read = await readImage(full.buffer, { mime: full.type });
-        const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
-        const found = { ...img, ocrConfidence: read.confidence, panel, readings: read.readings };
-        panels.push(found);
-        await onPanel(found);
+  const shopify = !list.page;
+  // The same photo is often attached to several products or variants: one copy is enough.
+  const seenSrc = new Set(); const groups = new Map();
+  for (const img of list.images) {
+    const key = img.src.split('?')[0];
+    if (seenSrc.has(key)) continue;
+    seenSrc.add(key);
+    const g = groups.get(img.productUrl) ?? []; g.push(img); groups.set(img.productUrl, g);
+  }
+  const perProduct = shopify ? looksPerProduct : Math.max(looksPerProduct, 30);
+  const sized = (img, w) => { if (!shopify) return img.src; const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
+  const get = async (img, w) => {
+    const r = await fetchPublic(sized(img, w));
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!/^image\/(jpeg|png|webp|avif|bmp)$/.test(type)) throw new Error('not a photo');
+    const buffer = Buffer.from(await r.arrayBuffer());
+    if (buffer.length > 15 * 1024 * 1024) throw new Error('photo too large');
+    return { buffer, type };
+  };
+  const hinted = (img) => HINT.test(decodeURIComponent(img.src.split('?')[0].split('/').pop() || '')) || HINT.test(img.alt || '');
+
+  const panels = []; const errors = []; const without = [];
+  let looked = 0; let productsDone = 0; let stopped = '';
+  const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  const report = (name) => onProgress({ done: looked, total: Math.min(maxImages, total), found: panels.length, products: groups.size, productsDone, product: name || '' });
+
+  for (const [, imgs] of groups) {
+    if (looked >= maxImages) { stopped = `the limit of ${maxImages} photos was reached`; break; }
+    if (Date.now() - started > budgetMs) { stopped = `the time limit of ${Math.round(budgetMs / 60000)} minutes was reached`; break; }
+    const name = imgs[0].product;
+    const order = [...imgs].sort((x, y) => (hinted(y) - hinted(x)) || (y.position - x.position));
+    let gotNutrition = false; let gotIngredients = false; let looks = 0;
+    for (const img of order) {
+      if (looks >= perProduct || looked >= maxImages || (gotNutrition && gotIngredients)) break;
+      looks += 1; looked += 1;
+      try {
+        const small = await get(img, 900);
+        if (!shopify && small.buffer.length < 6000) continue; // an icon, not a photo
+        const look = await quickLook(small.buffer, small.type);
+        const kind = looksLikePanel(look);
+        // The first look is lenient (small print is half-legible at this size); the careful read decides.
+        if (kind.hits >= 2 || kind.ingredients) {
+          const full = shopify ? await get(img, 2600) : small;
+          const read = await readImage(full.buffer, { mime: full.type });
+          const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+          if (panel.found.nutrition || panel.found.ingredients) {
+            const found = { ...img, ocrConfidence: read.confidence, panel, readings: read.readings };
+            panels.push(found);
+            await onPanel(found);
+            gotNutrition = gotNutrition || panel.found.nutrition; gotIngredients = gotIngredients || panel.found.ingredients;
+          }
+        }
+      } catch (err) {
+        log.debug('nutrition: image failed', { src: img.src, err: err.message });
+        errors.push({ src: img.src, error: err.message.split('\n')[0] });
       }
-    } catch (err) {
-      log.debug('nutrition: image failed', { src: img.src, err: err.message });
-      errors.push({ src: img.src, error: err.message.split('\n')[0] });
+      report(name);
     }
-    onProgress({ done: i + 1, total: images.length, found: panels.length });
+    if (!gotNutrition && !gotIngredients) without.push(name);
+    productsDone += 1;
+    report(name);
   }
   return {
-    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: list.origin, products: list.products,
-    imagesChecked: images.length, imagesTotal: list.images.length, panels, errors, durationMs: Date.now() - started, pageOnly: !!list.page,
+    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: list.origin, products: groups.size, productsDone, productsWithout: without.slice(0, 300),
+    imagesChecked: looked, imagesTotal: total, stopped, panels, errors, durationMs: Date.now() - started, pageOnly: !!list.page,
     notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'],
   };
 }

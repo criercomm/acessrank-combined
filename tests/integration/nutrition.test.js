@@ -99,7 +99,8 @@ test('a store: only the photos that are panels are read in full', async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   try {
     const r = await scanStore(`http://127.0.0.1:${server.address().port}/`);
-    assert.equal(r.imagesChecked, 2);
+    assert.equal(r.imagesChecked, 1); // the last photo is tried first; it has both the facts and the ingredients, so the product is done
+    assert.equal(r.imagesTotal, 2);
     assert.equal(r.panels.length, 1);
     assert.equal(r.panels[0].position, 2);
     assert.equal(r.panels[0].panel.calories, 200);

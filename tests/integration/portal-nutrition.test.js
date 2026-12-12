@@ -93,7 +93,7 @@ test('the team scans a store, corrects a panel, confirms and approves it', async
   let scan = started.body.scan;
   for (let i = 0; i < 90 && scan.status === 'running'; i++) { await new Promise((r) => setTimeout(r, 1000)); scan = (await team.get(`/api/portal/nutrition/scans/${scan.id}`)).body.scan; }
   assert.equal(scan.status, 'done', scan.error || '');
-  assert.deepEqual([scan.total, scan.found, scan.saved], [2, 1, 1]);
+  assert.deepEqual([scan.total, scan.photos, scan.found, scan.saved, scan.productsDone], [1, 2, 1, 1, 1]);
 
   const list = (await team.get('/api/portal/nutrition')).body;
   assert.deepEqual(list.stores, [{ store: shopUrl, pending: 1, approved: 0, rejected: 0 }]);

@@ -19,7 +19,7 @@
         <div class="field">
           <label for="nut-product">One product only (optional)</label>
           <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
-          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product (the first 80 photos).</p>
+          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product. A large store can take several minutes.</p>
         </div>
       </div>
       <div class="row-actions">
@@ -68,7 +68,7 @@
       <p>Some food stores show nutrition facts and ingredients only inside a photo. A screen reader user gets nothing from that, and neither do search engines or AI assistants. This reads those photos so the information can go on the page as real text.</p>
       <h3>What it does</h3>
       <ol class="walk-about-steps">
-        <li><strong>Looks at every product photo</strong> on the store and picks out the ones that are nutrition or ingredient panels.</li>
+        <li><strong>Goes through the store product by product.</strong> It takes a quick look at each photo, likeliest first (photos named "nutrition", "ingredients" or "label", then from the last photo backwards), and moves on as soon as a product's nutrition facts and ingredients are both found.</li>
         <li><strong>Reads each panel</strong> on our own server. Nothing is sent to an outside service.</li>
         <li><strong>Checks the numbers.</strong> Each amount is compared with its % Daily Value, the calories with the fat, carbohydrate and protein, and any allergen named in the ingredients with the "Contains:" line.</li>
         <li><strong>Saves each panel as "To review".</strong> Scanning a store again never changes a panel someone has edited or reviewed.</li>

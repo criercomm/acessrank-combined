@@ -5,9 +5,9 @@
 ## Running it
 
 ```
-npm run nutrition -- https://store.com                    # every product (first 80 photos)
+npm run nutrition -- https://store.com                    # every product (up to 600 photos)
 npm run nutrition -- https://store.com --product handle   # one product
-npm run nutrition -- https://store.com --max 300          # check more photos
+npm run nutrition -- https://store.com --max 1500         # a very large store
 npm run nutrition -- --files label.jpg other.png          # photos saved on this computer
 ```
 
@@ -15,11 +15,13 @@ Results go to `nutrition-results/<store>/` (not committed): `Review.html`, with 
 
 ## How it works
 
-1. Lists every product photo from the store's public product list (Shopify).
-2. Takes a quick look at each photo to see whether it's a panel.
-3. Reads each panel carefully: the photo is enlarged and turned grey with more contrast (in the app's own Chromium), then read four ways (as blocks, as scattered text, inverted for light-on-dark text).
+1. Lists every product photo from the store's public product list (Shopify). On any other site it reads the photos on the one page given.
+2. Goes product by product. Each photo gets a cheap first look (a 900-pixel copy read once, about a second) to see whether words like "Calories" or "Ingredients:" are there. Likeliest photos go first: a file name or description saying "nutrition", "ingredients" or "label", then from the last photo backwards. A product is finished once its nutrition facts and ingredients are both found, and a photo shared by several products is read once.
+3. Reads each panel carefully (about ten seconds): the photo is enlarged and turned grey with more contrast (in the app's own Chromium), then read four ways (as blocks, as scattered text, inverted for light-on-dark text).
 4. Pulls out serving size, calories, each nutrient with its amount and % Daily Value, the ingredients and any "Contains:" line.
 5. Checks: each amount against its % Daily Value (FDA daily values), calories against fat, carbohydrate and protein, readings against each other, and allergens named in the ingredients against the "Contains:" line.
+
+It stops at 600 photos or 25 minutes, says so, and lists the products where no panel was found. Running it again carries on safely: panels already saved are kept.
 
 OCR is Tesseract (the `tesseract.js` package, with its English data from `@tesseract.js-data/eng`). It runs on this computer; nothing is sent to an outside service. 
 

@@ -30,7 +30,7 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, error: s.error || null });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null });
 function pruneScans() {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   for (const [id, s] of scans) if (s.status !== 'running' && Date.parse(s.startedAt) < cutoff) scans.delete(id);
@@ -77,7 +77,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
   pruneScans();
   const url = cleanUrl(req.body?.url);
   const product = cleanProduct(req.body?.product);
-  const maxImages = Math.min(400, Math.max(1, Number(req.body?.max) || 80));
+  const maxImages = Math.min(1500, Math.max(1, Number(req.body?.max) || 600));
   if ([...scans.values()].some((s) => s.status === 'running')) {
     throw new PortalError('A scan is already running. Wait for it to finish, then start the next.', { code: 'busy', status: 429 });
   }
@@ -87,7 +87,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
   const repo = nutritionRepo(await getStore());
   scanStore(url, {
     product, maxImages,
-    onProgress: ({ done, total, found }) => Object.assign(scan, { done, total, found }),
+    onProgress: ({ done, total, found, products, productsDone, product: name }) => Object.assign(scan, { done, total, found, products, productsDone, productName: name }),
     onPanel: async (p) => {
       const id = await repo.saveRead({
         store: new URL(p.productUrl).origin, product: p.product, handle: p.handle, productUrl: p.productUrl, imageUrl: p.src, position: p.position,
@@ -96,7 +96,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.imagesTotal = r.imagesTotal; scan.pageOnly = r.pageOnly; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; })
     .catch((err) => {
       scan.status = 'failed';
       const raw = String(err.message || err).split('\n')[0];

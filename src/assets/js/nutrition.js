@@ -110,13 +110,15 @@
       api('GET', BASE + '/scans/' + scan.id).then(function (data) {
         var s = data.scan;
         if (s.status === 'running') {
-          setStatus('Reading ' + host(s.url) + ': ' + (s.total ? s.done + ' of ' + s.total + ' photos checked, ' : 'getting the product list, ') + plural(s.found, 'panel') + ' found so far.', 'busy');
+          setStatus('Reading ' + host(s.url) + ': ' + (s.products ? 'product ' + Math.min(s.productsDone + 1, s.products) + ' of ' + s.products + (s.productName ? ' (' + s.productName + ')' : '') + ', ' + plural(s.done, 'photo') + ' looked at, ' : 'getting the product list, ') + plural(s.found, 'panel') + ' found so far.', 'busy');
           poll = setTimeout(tick, 3000);
           return;
         }
         poll = null; startBtn.disabled = false;
         if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
-        setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found in ' + plural(s.total, 'photo') + '. ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.pageOnly ? ' This isn’t a Shopify store, so only the photos on that one page were read. Enter each product page in turn.' : ''), 'success');
+        var none = s.productsWithout.length ? ' No panel was found for ' + plural(s.productsWithout.length, 'product') + ': ' + s.productsWithout.slice(0, 12).join(', ') + (s.productsWithout.length > 12 ? ' and more' : '') + '.' : '';
+        var early = s.stopped ? ' It stopped early because ' + s.stopped + ', after ' + s.productsDone + ' of ' + plural(s.products, 'product') + '. Run it again to carry on: panels already found are kept.' : '';
+        setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found across ' + plural(s.productsDone, 'product') + ' (' + plural(s.total, 'photo') + ' looked at of ' + s.photos + '). ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.pageOnly ? ' This isn’t a Shopify store, so only the photos on that one page were read. Enter each product page in turn.' : '') + none + early, 'success');
         load().catch(fail);
       }).catch(function (error) { poll = null; startBtn.disabled = false; fail(error); });
     };
