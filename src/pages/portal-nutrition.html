@@ -14,10 +14,10 @@
         <div class="field">
           <label for="nut-url">Store address</label>
           <input type="url" id="nut-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="nut-url-hint">
-          <p class="field-hint" id="nut-url-hint">A Shopify store's home page reads every product. For any other site, enter one product page at a time.</p>
+          <p class="field-hint" id="nut-url-hint">Enter the home page to go through every product (Shopify, WordPress, Wix and most other sites). Enter a product page to read just that page.</p>
         </div>
         <div class="field">
-          <label for="nut-product">One product only (optional)</label>
+          <label for="nut-product">One product only (optional, Shopify)</label>
           <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
           <p class="field-hint" id="nut-product-hint">Leave empty to go through every product. A large store can take several minutes.</p>
         </div>
@@ -68,7 +68,8 @@
       <p>Some food stores show nutrition facts and ingredients only inside a photo. A screen reader user gets nothing from that, and neither do search engines or AI assistants. This reads those photos so the information can go on the page as real text.</p>
       <h3>What it does</h3>
       <ol class="walk-about-steps">
-        <li><strong>Goes through the store product by product.</strong> It takes a quick look at each photo, likeliest first (photos named "nutrition", "ingredients" or "label", then from the last photo backwards), and moves on as soon as a product's nutrition facts and ingredients are both found.</li>
+        <li><strong>Finds the products.</strong> On Shopify and WordPress (WooCommerce) it uses the store's own product list. On Wix, Squarespace and custom sites it uses the site's sitemap. If a site has neither, enter its product pages one at a time.</li>
+        <li><strong>Goes through them product by product.</strong> It takes a quick look at each photo, likeliest first (photos named "nutrition", "ingredients" or "label", then from the last photo backwards), and moves on as soon as a product's nutrition facts and ingredients are both found.</li>
         <li><strong>Reads each panel</strong> on our own server. Nothing is sent to an outside service.</li>
         <li><strong>Checks the numbers.</strong> Each amount is compared with its % Daily Value, the calories with the fat, carbohydrate and protein, and any allergen named in the ingredients with the "Contains:" line.</li>
         <li><strong>Saves each panel as "To review".</strong> Scanning a store again never changes a panel someone has edited or reviewed.</li>

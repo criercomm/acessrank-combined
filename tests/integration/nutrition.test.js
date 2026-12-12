@@ -129,3 +129,83 @@ test('a site that is not a Shopify store: the photos on the page given are read'
     assert.equal(r.panels[0].panel.calories, 230);
   } finally { await new Promise((r) => server.close(r)); }
 });
+
+/** A practice site with the fixtures as its photos and whatever other routes a test needs. */
+async function practiceSite(routes) {
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const m = u.pathname.match(/^\/(?:img|wp-content\/uploads)\/([\w.~-]+)$/);
+    if (m && fs.existsSync(f(m[1]))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(f(m[1]))); }
+    const hit = routes(u, origin);
+    if (!hit) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': hit[0] }); res.end(hit[1]);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise((r) => server.close(r)) };
+}
+
+test('WordPress (WooCommerce): products come from the store\'s public list; the page is read when the gallery has no panel', async () => {
+  const site = await practiceSite((u, origin) => {
+    if (u.pathname === '/wp-json/wc/store/v1/products') {
+      return ['application/json', u.searchParams.get('page') === '1' ? JSON.stringify([
+        { id: 1, name: 'Almond Granola', slug: 'almond-granola', permalink: `${origin}/product/almond-granola/`, images: [{ src: `${origin}/wp-content/uploads/not-a-label.jpg` }, { src: `${origin}/wp-content/uploads/label-vertical.jpg`, alt: 'Nutrition label' }] },
+        { id: 2, name: 'Provence Nicoise', slug: 'provence-nicoise', permalink: `${origin}/product/provence-nicoise/`, images: [{ src: `${origin}/wp-content/uploads/not-a-label.jpg` }] },
+      ]) : '[]'];
+    }
+    // The second product keeps its panel in the description, not the gallery.
+    if (u.pathname === '/product/provence-nicoise/') return ['text/html', '<html><head><title>Provence Nicoise</title></head><body><img src="/wp-content/uploads/not-a-label.jpg"><p><img src="/wp-content/uploads/label-tabular-600x760.jpg"></p></body></html>'];
+    return null;
+  });
+  try {
+    const r = await scanStore(site.url);
+    assert.equal(r.platform, 'woocommerce');
+    assert.deepEqual([r.products, r.productsDone, r.panels.length], [2, 2, 2]);
+    assert.deepEqual(r.panels.map((p) => [p.product, p.panel.calories]), [['Almond Granola', 230], ['Provence Nicoise', 200]]);
+    assert.match(r.panels[1].src, /label-tabular\.jpg$/); // the full-size original, not the 600x760 copy
+    assert.deepEqual(r.productsWithout, []);
+  } finally { await site.close(); }
+});
+
+test('Wix, Squarespace and custom sites: product pages come from the sitemap', async () => {
+  const site = await practiceSite((u, origin) => {
+    if (u.pathname === '/robots.txt') return ['text/plain', `User-agent: *\nSitemap: ${origin}/sitemap.xml\n`];
+    if (u.pathname === '/sitemap.xml') return ['application/xml', `<sitemapindex><sitemap><loc>${origin}/blog-posts-sitemap.xml</loc></sitemap><sitemap><loc>${origin}/store-products-sitemap.xml</loc></sitemap></sitemapindex>`];
+    if (u.pathname === '/store-products-sitemap.xml') {
+      return ['application/xml', `<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+        <url><loc>${origin}/product-page/almond-granola</loc><image:image><image:loc>${origin}/img/label-vertical.jpg</image:loc><image:title>Almond Granola</image:title></image:image></url>
+        <url><loc>${origin}/product-page/provence-nicoise</loc></url>
+        <url><loc>${origin}/product-page/plain-tin</loc></url></urlset>`];
+    }
+    if (u.pathname === '/product-page/provence-nicoise') return ['text/html', '<html><head><meta property="og:title" content="Provence Nicoise"></head><body><img src="/img/not-a-label.jpg"><img src="/img/label-tabular.jpg"></body></html>'];
+    if (u.pathname === '/product-page/plain-tin') return ['text/html', '<html><head><title>Plain Tin</title></head><body><img src="/img/not-a-label.jpg"><img src="/img/also-missing.jpg"></body></html>'];
+    return null;
+  });
+  try {
+    const r = await scanStore(site.url);
+    assert.equal(r.platform, 'sitemap');
+    assert.equal(r.products, 3);
+    assert.deepEqual(r.panels.map((p) => [p.product, p.panel.calories]), [['Almond Granola', 230], ['Provence Nicoise', 200]]);
+    assert.deepEqual(r.productsWithout, ['Plain Tin']);
+  } finally { await site.close(); }
+});
+
+test('a site with no product list and no sitemap: only the home page is read, and it says so', async () => {
+  const site = await practiceSite((u) => (u.pathname === '/' ? ['text/html', '<html><head><title>Tiny Shop</title></head><body><img src="/img/not-a-label.jpg"><img src="/img/label-vertical.jpg"></body></html>'] : null));
+  try {
+    const r = await scanStore(site.url);
+    assert.deepEqual([r.platform, r.noProductsFound, r.panels.length], ['page', true, 1]);
+  } finally { await site.close(); }
+});
+
+test('a page that builds itself with a script (as Wix pages do) is opened in a browser to find its photos', async () => {
+  const site = await practiceSite((u) => (u.pathname === '/product-page/granola'
+    ? ['text/html', '<html><head><title>Script Granola</title></head><body><div id="app"></div><script>setTimeout(function(){["not-a-label.jpg","label-vertical.jpg"].forEach(function(n){var i=new Image();i.src="/img/"+n;document.getElementById("app").appendChild(i);});},50);</script></body></html>']
+    : null));
+  try {
+    const r = await scanStore(`${site.url}product-page/granola`);
+    assert.deepEqual([r.platform, r.panels.length], ['page', 1]);
+    assert.equal(r.panels[0].product, 'Script Granola');
+    assert.equal(r.panels[0].panel.calories, 230);
+  } finally { await site.close(); }
+});

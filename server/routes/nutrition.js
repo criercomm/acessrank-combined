@@ -30,7 +30,7 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null });
 function pruneScans() {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   for (const [id, s] of scans) if (s.status !== 'running' && Date.parse(s.startedAt) < cutoff) scans.delete(id);
@@ -96,7 +96,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; })
     .catch((err) => {
       scan.status = 'failed';
       const raw = String(err.message || err).split('\n')[0];

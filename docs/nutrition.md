@@ -5,7 +5,8 @@
 ## Running it
 
 ```
-npm run nutrition -- https://store.com                    # every product (up to 600 photos)
+npm run nutrition -- https://store.com                    # every product (up to 600 photos), on any platform
+npm run nutrition -- https://site.com/product/granola/     # just that page
 npm run nutrition -- https://store.com --product handle   # one product
 npm run nutrition -- https://store.com --max 1500         # a very large store
 npm run nutrition -- --files label.jpg other.png          # photos saved on this computer
@@ -15,7 +16,13 @@ Results go to `nutrition-results/<store>/` (not committed): `Review.html`, with 
 
 ## How it works
 
-1. Lists every product photo from the store's public product list (Shopify). On any other site it reads the photos on the one page given.
+1. Finds the products (`listSite`), whatever the site runs on:
+   - **Shopify:** the store's public product list (`/products.json`).
+   - **A page that isn't the home page:** just that page.
+   - **WordPress with WooCommerce:** its public product list (`/wp-json/wc/store/v1/products`). If a product's gallery has no panel, its page is read too, since the panel often sits in the description.
+   - **Wix, Squarespace, custom sites:** product pages from the sitemap (`robots.txt`, `/sitemap.xml`, `/sitemap_index.xml`, `/wp-sitemap.xml`). Photos listed in the sitemap are used directly; otherwise the page is read.
+   - **None of those:** the home page only, and the result says so.
+   A page's photos are taken from the page as sent; if that shows fewer than two, the page is opened in the app's Chromium so script-built pages (Wix) work. Small copies are swapped for the full-size original where the pattern is known (Wix `/v1/fill/...`, WordPress `-300x300`).
 2. Goes product by product. Each photo gets a cheap first look (a 900-pixel copy read once, about a second) to see whether words like "Calories" or "Ingredients:" are there. Likeliest photos go first: a file name or description saying "nutrition", "ingredients" or "label", then from the last photo backwards. A product is finished once its nutrition facts and ingredients are both found, and a photo shared by several products is read once.
 3. Reads each panel carefully (about ten seconds): the photo is enlarged and turned grey with more contrast (in the app's own Chromium), then read four ways (as blocks, as scattered text, inverted for light-on-dark text).
 4. Pulls out serving size, calories, each nutrient with its amount and % Daily Value, the ingredients and any "Contains:" line.

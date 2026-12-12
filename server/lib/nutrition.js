@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.5.0';
+export const NUTRITION_VERSION = '0.6.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -326,22 +326,22 @@ export async function closeOcr() { const w = worker; worker = null; if (w) await
  * Small print reads far better enlarged, in grey, with more contrast. The app's own Chromium does this
  * (so there's no image library to install): returns PNGs, the second one inverted for light-on-dark text.
  */
-async function prepare(buffer, mime, { width = 2600 } = {}) {
+async function prepare(buffer, mime, { width = 2600, shrink = false } = {}) {
   const browser = await getBrowser();
   const page = await browser.newPage();
   try {
     await page.goto('about:blank');
-    const out = await page.evaluate(async ({ b64, mime, width }) => {
+    const out = await page.evaluate(async ({ b64, mime, width, shrink }) => {
       const blob = await (await fetch(`data:${mime};base64,${b64}`)).blob();
       const bmp = await createImageBitmap(blob);
-      const scale = Math.min(4, Math.max(1, width / bmp.width));
+      const scale = Math.min(4, shrink ? width / bmp.width : Math.max(1, width / bmp.width));
       const draw = (filter) => {
         const c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
         const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.filter = filter; x.drawImage(bmp, 0, 0, c.width, c.height);
         return c.toDataURL('image/png').split(',')[1];
       };
       return { w: bmp.width, h: bmp.height, plain: draw('grayscale(1) contrast(1.5)'), inverted: draw('grayscale(1) invert(1) contrast(1.5)') };
-    }, { b64: buffer.toString('base64'), mime, width });
+    }, { b64: buffer.toString('base64'), mime, width, shrink });
     return { width: out.w, height: out.h, images: [Buffer.from(out.plain, 'base64'), Buffer.from(out.inverted, 'base64')] };
   } finally { await page.close().catch(() => {}); }
 }
@@ -362,11 +362,12 @@ export async function readImage(buffer, { mime = 'image/jpeg', quick = false } =
   return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height };
 }
 
-/** The cheap first look: one pass over the photo as it is, no enlarging. Returns the text. */
-async function quickLook(buffer, mime) {
+/** The cheap first look: one pass over a copy about 900 pixels wide, no enlarging. Returns the text. */
+async function quickLook(buffer, mime, { resize = false } = {}) {
   const w = await ocrWorker();
   let image = buffer;
-  if (!/^image\/(jpeg|png|bmp)$/.test(mime)) image = (await prepare(buffer, mime, { width: 900 })).images[0]; // WebP and AVIF need converting first
+  // Shopify hands us a 900-pixel JPEG already. Anything else (a full-size original, WebP, AVIF) is converted first.
+  if (resize || !/^image\/(jpeg|png|bmp)$/.test(mime)) image = (await prepare(buffer, mime, { width: 900, shrink: true })).images[0];
   await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' });
   const r = await w.recognize(image);
   return r.data.text || '';
@@ -414,57 +415,186 @@ export async function listStoreImages(rawUrl, { product = null, maxProducts = 25
   return { origin: url.origin, products: products.length, images: out };
 }
 
-/**
- * Any web page, on any platform: the photos on that one page. Used when a site isn't a Shopify store, so there
- * is no product list to go through; the person gives the address of a product page instead.
- */
-export async function listPageImages(rawUrl) {
-  const { url } = await validateScanTarget(rawUrl);
-  const res = await fetchPublic(url.href);
-  if (!/html/.test(res.headers.get('content-type') || '')) throw new Error('That address is not a web page.');
-  const html = (await res.text()).slice(0, 3_000_000);
-  const base = (html.match(/<base[^>]+href=["']([^"']+)["']/i) || [])[1] || url.href;
-  const title = ((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || html.match(/<title[^>]*>([^<]{1,200})<\/title>/i) || [])[1] || url.pathname)
-    .replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim().slice(0, 120);
+const decode = (t) => String(t).replace(/&amp;/g, '&').replace(/&#0?39;|&apos;|&#8217;/g, "'").replace(/&quot;/g, '"').replace(/&#8211;|&ndash;/g, '-').replace(/\s+/g, ' ').trim();
+const SKIP_IMAGE = /\.(svg|gif|ico)$|(logo|icon|sprite|avatar|favicon|placeholder|badge|payment|emoji|spinner)/i;
+
+/** A photo's address as a candidate: the full-size original where the platform's pattern is known, the address as given as a fallback. */
+function candidate(raw, base) {
+  if (!raw || /^data:/i.test(raw)) return null;
+  let u; try { u = new URL(decode(raw), base); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || SKIP_IMAGE.test(u.pathname)) return null;
+  const given = u.href;
+  // Wix: .../media/abc~mv2.jpg/v1/fill/w_500,h_500,.../abc~mv2.jpg  ->  .../media/abc~mv2.jpg
+  const wix = u.href.match(/^(https?:\/\/static\.wixstatic\.com\/media\/[^/]+\.(?:jpe?g|png|webp))\/v1\//i);
+  if (wix) return { src: wix[1], fallback: given, key: wix[1] };
+  // WordPress: photo-300x300.jpg is a small copy of photo.jpg
+  const wp = u.pathname.match(/^(.*)-\d{2,4}x\d{2,4}(\.\w+)$/);
+  if (wp) { const big = new URL(u.href); big.pathname = wp[1] + wp[2]; return { src: big.href, fallback: given, key: big.origin + big.pathname }; }
+  return { src: given, fallback: null, key: u.origin + u.pathname };
+}
+
+function imagesInHtml(html, pageUrl) {
+  const base = (html.match(/<base[^>]+href=["']([^"']+)["']/i) || [])[1] || pageUrl;
   const seen = new Set(); const out = [];
-  const add = (raw) => {
-    if (!raw || /^data:/i.test(raw)) return;
-    let u; try { u = new URL(raw.replace(/&amp;/g, '&').trim(), base); } catch { return; }
-    if (!/^https?:$/.test(u.protocol) || /\.(svg|gif|ico)$/i.test(u.pathname) || /(logo|icon|sprite|avatar|favicon|placeholder|badge|payment)/i.test(u.pathname)) return;
-    const key = u.origin + u.pathname.replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, ''); // WordPress size variants are one photo
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ product: title, handle: '', productUrl: url.href, src: u.href, alt: '', position: out.length + 1 });
-  };
+  const add = (raw) => { const c = candidate(raw, base); if (!c || seen.has(c.key)) return; seen.add(c.key); out.push(c); };
   // Links straight to image files come first: on most product pages those are the full-size photos.
   for (const m of html.matchAll(/<a\b[^>]+href=["']([^"']+\.(?:jpe?g|png|webp|avif)(?:\?[^"']*)?)["']/gi)) add(m[1]);
   for (const tag of html.matchAll(/<(?:img|source)\b[^>]*>/gi)) {
     const t = tag[0];
     const set = (t.match(/\b(?:data-)?srcset=["']([^"']+)["']/i) || [])[1];
     if (set) {
-      // The largest candidate in the set.
-      const best = set.split(',').map((c) => c.trim().split(/\s+/)).map(([u2, d]) => ({ u: u2, w: parseFloat(d) || 0 })).sort((a, b) => b.w - a.w)[0];
+      const best = set.split(/,\s+/).map((c) => c.trim().split(/\s+/)).map(([u2, d]) => ({ u: u2, w: parseFloat(d) || 0 })).sort((x, y) => y.w - x.w)[0];
       if (best) add(best.u);
     }
-    add((t.match(/\bdata-(?:src|large_image|zoom-image|full)=["']([^"']+)["']/i) || [])[1]);
+    add((t.match(/\bdata-(?:src|large_image|zoom-image|full|original)=["']([^"']+)["']/i) || [])[1]);
     add((t.match(/\bsrc=["']([^"']+)["']/i) || [])[1]);
   }
-  return { origin: url.origin, products: 1, images: out, page: true };
+  const title = decode((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || html.match(/<title[^>]*>([^<]{1,200})<\/title>/i) || [])[1] || '').slice(0, 120);
+  return { title, images: out };
 }
 
+/** For pages that build themselves with scripts (Wix, many custom sites): open the page in the app's browser and take the photos it shows. */
+async function imagesInRenderedPage(pageUrl) {
+  const browser = await getBrowser();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1600 }, serviceWorkers: 'block' });
+  try {
+    await ctx.route('**/*', (route) => (isAllowedHopSync(route.request().url()) && !['media', 'font', 'websocket'].includes(route.request().resourceType()) ? route.continue() : route.abort()));
+    const page = await ctx.newPage();
+    await page.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    // Scroll once so photos that load only when reached get their addresses.
+    await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 900) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } window.scrollTo(0, 0); }).catch(() => {});
+    const found = await page.evaluate(() => ({
+      title: (document.querySelector('meta[property="og:title"]')?.content || document.title || '').slice(0, 120),
+      images: [...document.images].filter((i) => (i.naturalWidth || i.width) >= 200).map((i) => i.currentSrc || i.src)
+        .concat([...document.querySelectorAll('a[href]')].map((x) => x.href).filter((h) => /\.(jpe?g|png|webp|avif)(\?|$)/i.test(h))),
+    }));
+    const seen = new Set(); const out = [];
+    for (const raw of found.images) { const c = candidate(raw, pageUrl); if (c && !seen.has(c.key)) { seen.add(c.key); out.push(c); } }
+    return { title: decode(found.title), images: out };
+  } finally { await ctx.close().catch(() => {}); }
+}
+
+/** The photos on one page, on any platform. Tries the page as sent; if that shows almost nothing, opens it in a browser. */
+export async function listPageImages(rawUrl) {
+  const { url } = await validateScanTarget(rawUrl);
+  const res = await fetchPublic(url.href);
+  if (!/html/.test(res.headers.get('content-type') || '')) throw new Error('That address is not a web page.');
+  let found = imagesInHtml((await res.text()).slice(0, 3_000_000), url.href);
+  if (found.images.length < 2) {
+    const rendered = await imagesInRenderedPage(url.href).catch((err) => { log.debug('nutrition: rendering failed', { url: url.href, err: err.message }); return null; });
+    if (rendered && rendered.images.length > found.images.length) found = rendered;
+  }
+  const title = found.title || decodeURIComponent(url.pathname.replace(/\/$/, '').split('/').pop() || url.hostname).replace(/[-_]+/g, ' ');
+  return { origin: url.origin, title, images: found.images.map((c, i) => ({ product: title, handle: '', productUrl: url.href, src: c.src, fallback: c.fallback, alt: '', position: i + 1 })) };
+}
+
+/** WooCommerce (WordPress) stores publish their products, photos included, at a standard public address. */
+async function wooProducts(origin, max = 300) {
+  const out = [];
+  for (let pageNo = 1; pageNo <= 5 && out.length < max; pageNo++) {
+    let res;
+    try { res = await fetchPublic(`${origin}/wp-json/wc/store/v1/products?per_page=100&page=${pageNo}`); } catch { break; }
+    if (!/json/.test(res.headers.get('content-type') || '')) break;
+    const rows = await res.json().catch(() => null);
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const p of rows) {
+      const url = p.permalink || `${origin}/?p=${p.id}`;
+      const images = (p.images || []).map((im, i) => ({ product: decode(p.name || ''), handle: p.slug || '', productUrl: url, src: im.src, fallback: null, alt: im.alt || im.name || '', position: i + 1 })).filter((im) => im.src);
+      // The description often holds the nutrition photo too; the page itself is read when the gallery has no panel.
+      out.push({ title: decode(p.name || ''), url, images, alsoPage: true });
+    }
+    if (rows.length < 100) break;
+  }
+  return out;
+}
+
+/** File names and descriptions that suggest a photo is a panel. */
 const HINT = /nutri|facts|ingredient|label|panel|\bnfp\b|supplement|allergen|back[-_ ]?of|[-_ ]back\b|info/i;
+const PRODUCT_PATH = /\/(products?|product-page|shop|store|item|items|p|menu)\/[^/?#]+\/?$/i;
+
+/** Product pages from the site's sitemap (WordPress, Wix, Squarespace and most custom sites have one). */
+async function sitemapProducts(origin, max = 300) {
+  const start = new Set([`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/wp-sitemap.xml`]);
+  try {
+    const robots = await (await fetchPublic(`${origin}/robots.txt`)).text();
+    for (const m of robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)) start.add(m[1]);
+  } catch { /* no robots.txt */ }
+  const queue = [...start]; const done = new Set(); const products = new Map(); let files = 0;
+  while (queue.length && files < 12 && products.size < max) {
+    const next = queue.shift();
+    if (done.has(next)) continue;
+    done.add(next);
+    let xml;
+    try {
+      if (new URL(next).origin !== origin) continue;
+      const res = await fetchPublic(next);
+      if (!/xml|text\/plain/.test(res.headers.get('content-type') || '')) continue;
+      xml = (await res.text()).slice(0, 8_000_000);
+    } catch { continue; }
+    files += 1;
+    if (/<sitemapindex/i.test(xml)) {
+      const kids = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]));
+      // Product sitemaps first; skip the ones that are plainly something else.
+      kids.sort((x, y) => /product/i.test(y) - /product/i.test(x));
+      queue.unshift(...kids.filter((k) => !/(post|blog|categor|tag|author|page-sitemap|pages-sitemap|event|forum)/i.test(k) || /product/i.test(k)).slice(0, 8));
+      continue;
+    }
+    const allProducts = /product/i.test(next);
+    for (const entry of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+      const loc = decode((entry[1].match(/<loc>\s*([^<\s]+)\s*<\/loc>/i) || [])[1] || '');
+      if (!loc || products.has(loc)) continue;
+      let u; try { u = new URL(loc); } catch { continue; }
+      if (u.origin !== origin || !(allProducts ? u.pathname.length > 1 : PRODUCT_PATH.test(u.pathname))) continue;
+      if (/\/(product-category|product-tag|collections?|category)\//i.test(u.pathname)) continue;
+      const named = decode((entry[1].match(/<image:title>\s*(?:<!\[CDATA\[)?([^<\]]+)/i) || [])[1] || '');
+      const title = named || decodeURIComponent(u.pathname.replace(/\/$/, '').split('/').pop() || '').replace(/[-_]+/g, ' ');
+      // Many sitemaps list each page's photos; when they do, the page needn't be opened at all.
+      const images = [...entry[1].matchAll(/<image:loc>\s*(?:<!\[CDATA\[)?([^<\]\s]+)/gi)].map((m) => candidate(m[1], loc)).filter(Boolean)
+        .map((c, i) => ({ product: title, handle: '', productUrl: loc, src: c.src, fallback: c.fallback, alt: '', position: i + 1 }));
+      products.set(loc, { title, url: loc, images, alsoPage: true, titleGuess: !named });
+      if (products.size >= max) break;
+    }
+  }
+  return [...products.values()];
+}
 
 /**
- * Go through a store's product photos, product by product, and read the nutrition and ingredient panels.
+ * What to go through for an address, on any platform. Each product has its photos, or is read from its page.
+ *   a Shopify store            every product, from the store's product list
+ *   a page that isn't the home page   just that page
+ *   a WooCommerce store        every product, from its public product list
+ *   any site with a sitemap    every product page the sitemap lists
+ *   anything else              the home page
+ */
+export async function listSite(rawUrl, { product = null } = {}) {
+  const { url } = await validateScanTarget(rawUrl);
+  try {
+    const list = await listStoreImages(url.href, { product });
+    const byProduct = new Map();
+    for (const img of list.images) { const g = byProduct.get(img.productUrl) ?? { title: img.product, url: img.productUrl, images: [] }; g.images.push(img); byProduct.set(img.productUrl, g); }
+    return { origin: url.origin, platform: 'shopify', products: [...byProduct.values()] };
+  } catch (err) { if (!err.notShopify) throw err; }
+  if (url.pathname.replace(/\/+$/, '') !== '') return { origin: url.origin, platform: 'page', products: [{ title: '', url: url.href, images: null }] };
+  const woo = await wooProducts(url.origin).catch(() => []);
+  if (woo.length) return { origin: url.origin, platform: 'woocommerce', products: woo };
+  const mapped = await sitemapProducts(url.origin).catch(() => []);
+  if (mapped.length) return { origin: url.origin, platform: 'sitemap', products: mapped };
+  return { origin: url.origin, platform: 'page', products: [{ title: '', url: url.href, images: null }], noProductsFound: true };
+}
+
+/**
+ * Go through a site's product photos, product by product, and read the nutrition and ingredient panels.
+ * Works on Shopify, WooCommerce, and any site with a sitemap (Wix, Squarespace, custom); otherwise on the one
+ * page given.
  *
  * Two things make this quick enough to cover a whole store:
- *  - The first look at a photo is cheap: a 900-pixel copy read once, straight from the file (about a second),
- *    only to see whether words like "Calories" or "Ingredients:" are there. Only a photo that passes gets the
- *    slow, careful read at full size.
+ *  - The first look at a photo is cheap: a 900-pixel copy read once (about a second), only to see whether
+ *    words like "Calories" or "Ingredients:" are there. Only a photo that passes gets the slow, careful read.
  *  - Photos are taken product by product, likeliest first: a name or description that says "nutrition",
  *    "ingredients" or "label", then from the last photo backwards (panels usually come after the lifestyle
  *    shots). A product is finished as soon as its nutrition facts and ingredients are both found, and the
- *    same photo attached to several products is read once.
+ *    same photo used on several products is read once.
  *
  * (A "does it look like a label" score from a thumbnail was tried and dropped: pack shots and food photos
  * scored as high as real panels.)
@@ -473,76 +603,81 @@ const HINT = /nutri|facts|ingredient|label|panel|\bnfp\b|supplement|allergen|bac
  */
 export async function scanStore(rawUrl, { product = null, maxImages = 600, looksPerProduct = 10, budgetMs = 25 * 60 * 1000, onProgress = () => {}, onPanel = async () => {} } = {}) {
   const started = Date.now();
-  let list;
-  try { list = await listStoreImages(rawUrl, { product }); } catch (err) {
-    if (!err.notShopify) throw err;
-    list = await listPageImages(rawUrl); // not a Shopify store: read the photos on the page that was given
-  }
-  const shopify = !list.page;
-  // The same photo is often attached to several products or variants: one copy is enough.
-  const seenSrc = new Set(); const groups = new Map();
-  for (const img of list.images) {
-    const key = img.src.split('?')[0];
-    if (seenSrc.has(key)) continue;
-    seenSrc.add(key);
-    const g = groups.get(img.productUrl) ?? []; g.push(img); groups.set(img.productUrl, g);
-  }
-  const perProduct = shopify ? looksPerProduct : Math.max(looksPerProduct, 30);
-  const sized = (img, w) => { if (!shopify) return img.src; const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
-  const get = async (img, w) => {
-    const r = await fetchPublic(sized(img, w));
+  const site = await listSite(rawUrl, { product });
+  const shopify = site.platform === 'shopify';
+  const perProduct = shopify ? looksPerProduct : site.platform === 'page' ? 40 : Math.max(looksPerProduct, 14);
+  const sized = (src, w) => { if (!shopify) return src; const u = new URL(src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
+  const fetchImage = async (src, w) => {
+    const r = await fetchPublic(sized(src, w));
     const type = (r.headers.get('content-type') || '').split(';')[0];
     if (!/^image\/(jpeg|png|webp|avif|bmp)$/.test(type)) throw new Error('not a photo');
     const buffer = Buffer.from(await r.arrayBuffer());
     if (buffer.length > 15 * 1024 * 1024) throw new Error('photo too large');
     return { buffer, type };
   };
+  // The full-size original where we worked one out, else the address as the page gave it.
+  const get = async (img, w) => { try { return await fetchImage(img.src, w); } catch (err) { if (!img.fallback) throw err; img.src = img.fallback; img.fallback = null; return fetchImage(img.src, w); } };
   const hinted = (img) => HINT.test(decodeURIComponent(img.src.split('?')[0].split('/').pop() || '')) || HINT.test(img.alt || '');
 
-  const panels = []; const errors = []; const without = [];
-  let looked = 0; let productsDone = 0; let stopped = '';
-  const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
-  const report = (name) => onProgress({ done: looked, total: Math.min(maxImages, total), found: panels.length, products: groups.size, productsDone, product: name || '' });
+  const panels = []; const errors = []; const without = []; const seenSrc = new Set();
+  let looked = 0; let total = 0; let productsDone = 0; let stopped = '';
+  const report = (name) => onProgress({ done: looked, total, found: panels.length, products: site.products.length, productsDone, product: name || '' });
 
-  for (const [, imgs] of groups) {
+  for (const p of site.products) {
     if (looked >= maxImages) { stopped = `the limit of ${maxImages} photos was reached`; break; }
     if (Date.now() - started > budgetMs) { stopped = `the time limit of ${Math.round(budgetMs / 60000)} minutes was reached`; break; }
-    const name = imgs[0].product;
-    const order = [...imgs].sort((x, y) => (hinted(y) - hinted(x)) || (y.position - x.position));
+    let name = p.title;
     let gotNutrition = false; let gotIngredients = false; let looks = 0;
-    for (const img of order) {
-      if (looks >= perProduct || looked >= maxImages || (gotNutrition && gotIngredients)) break;
-      looks += 1; looked += 1;
-      try {
-        const small = await get(img, 900);
-        if (!shopify && small.buffer.length < 6000) continue; // an icon, not a photo
-        const look = await quickLook(small.buffer, small.type);
-        const kind = looksLikePanel(look);
-        // The first look is lenient (small print is half-legible at this size); the careful read decides.
-        if (kind.hits >= 2 || kind.ingredients) {
-          const full = shopify ? await get(img, 2600) : small;
-          const read = await readImage(full.buffer, { mime: full.type });
-          const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
-          if (panel.found.nutrition || panel.found.ingredients) {
-            const found = { ...img, ocrConfidence: read.confidence, panel, readings: read.readings };
-            panels.push(found);
-            await onPanel(found);
-            gotNutrition = gotNutrition || panel.found.nutrition; gotIngredients = gotIngredients || panel.found.ingredients;
+    const tryPhotos = async (list) => {
+      // The same photo is often used on several products: one read is enough.
+      const fresh = list.filter((img) => { const key = img.src.split('?')[0]; if (seenSrc.has(key)) return false; seenSrc.add(key); return true; });
+      total += fresh.length;
+      const order = fresh.sort((x, y) => (hinted(y) - hinted(x)) || (y.position - x.position));
+      for (const img of order) {
+        if (looks >= perProduct || looked >= maxImages || (gotNutrition && gotIngredients)) break;
+        looks += 1; looked += 1;
+        try {
+          const small = await get(img, 900);
+          if (!shopify && small.buffer.length < 8000) continue; // an icon, not a photo
+          const kind = looksLikePanel(await quickLook(small.buffer, small.type, { resize: !shopify }));
+          // The first look is lenient (small print is half-legible at this size); the careful read decides.
+          if (kind.hits >= 2 || kind.ingredients) {
+            const full = shopify ? await get(img, 2600) : small;
+            const read = await readImage(full.buffer, { mime: full.type });
+            const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+            if (panel.found.nutrition || panel.found.ingredients) {
+              const found = { product: img.product || name, handle: img.handle || '', productUrl: img.productUrl || p.url, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings };
+              panels.push(found);
+              await onPanel(found);
+              gotNutrition = gotNutrition || panel.found.nutrition; gotIngredients = gotIngredients || panel.found.ingredients;
+            }
           }
+        } catch (err) {
+          log.debug('nutrition: image failed', { src: img.src, err: err.message });
+          errors.push({ src: img.src, error: err.message.split('\n')[0] });
         }
-      } catch (err) {
-        log.debug('nutrition: image failed', { src: img.src, err: err.message });
-        errors.push({ src: img.src, error: err.message.split('\n')[0] });
+        report(name);
       }
-      report(name);
+    };
+    try {
+      if (p.images && p.images.length) await tryPhotos(p.images);
+      // No photos listed, or none of them was a panel: read the product's own page (the panel may sit in the description).
+      if ((!p.images || p.alsoPage) && !(gotNutrition && gotIngredients) && !(gotNutrition && p.images?.length)) {
+        const page = await listPageImages(p.url);
+        if (page.title && (!name || p.titleGuess)) name = page.title; // the page's own title beats one guessed from its address
+        await tryPhotos(page.images.map((img) => ({ ...img, product: name || page.title })));
+      }
+    } catch (err) {
+      errors.push({ src: p.url, error: err.message.split('\n')[0] });
     }
-    if (!gotNutrition && !gotIngredients) without.push(name);
+    if (!gotNutrition && !gotIngredients) without.push(name || p.url);
     productsDone += 1;
     report(name);
   }
   return {
-    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: list.origin, products: groups.size, productsDone, productsWithout: without.slice(0, 300),
-    imagesChecked: looked, imagesTotal: total, stopped, panels, errors, durationMs: Date.now() - started, pageOnly: !!list.page,
+    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: site.origin, platform: site.platform, noProductsFound: !!site.noProductsFound,
+    products: site.products.length, productsDone, productsWithout: without.slice(0, 300),
+    imagesChecked: looked, imagesTotal: total, stopped, panels, errors, durationMs: Date.now() - started, pageOnly: site.platform === 'page',
     notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'],
   };
 }
@@ -612,4 +747,4 @@ ${result.errors.length ? `<section><h2>Photos that couldn't be read</h2><ul>${re
 </body></html>`;
 }
 
-export default { parsePanel, looksLikePanel, readImage, scanStore, scanFiles, listStoreImages, reviewHtml, closeOcr, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, NUTRIENT_LIST, NUTRITION_VERSION };
+export default { parsePanel, looksLikePanel, readImage, scanStore, scanFiles, listStoreImages, listSite, listPageImages, reviewHtml, closeOcr, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, NUTRIENT_LIST, NUTRITION_VERSION };
