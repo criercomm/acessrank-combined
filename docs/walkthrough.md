@@ -7,7 +7,7 @@
 1. **Home page.** Waits for pop-ups that open on their own (newsletter, offers), tests each one, then tabs through the whole page.
 2. **Moving content.** Finds anything still moving with "reduce motion" on, and checks for a pause button a sighted keyboard user can see.
 3. **Phone menu.** At phone size, opens the menu with the keyboard, tabs through it, presses Escape.
-4. **Product page.** Picks an in-stock product from `/products.json` (Shopify) or the first product link. Opens the photo gallery, opens "Write a review" if there is one and cancels it, and presses the quantity button.
+4. **Product page.** Picks an in-stock product from `/products.json` on Shopify. On other platforms it takes candidates from the WooCommerce product list, the sitemap and product-like links on the home page (`listSite` in `nutrition.js`), and uses the first of up to four whose page has a pressable add-to-cart button. Opens the photo gallery, opens "Write a review" if there is one and cancels it, and presses the quantity button.
 5. **Product page details.** Hovers over tooltips and then tries to reach them with the keyboard, presses a review star filter (and switches it off again), picks the subscription option if there is one, and presses an arrow key in each dropdown such as "Sort by".
 6. **Cart drawer.** Presses Add to cart, then inside the drawer changes the quantity, presses Add on a suggested item, removes the item and checks the empty drawer.
 7. **Cart page.** Changes the quantity and removes the item on `/cart`, then checks the empty cart page.
@@ -83,3 +83,15 @@ npm run walk -- https://example-store.com --json
 Tests: `node --test tests/integration/walkthrough.test.js` runs it against both practice stores (`tests/fixtures/walk-store`). The broken store must trip every check, and the fixed store must come back clean.
 
 A walk takes about 30 seconds on the practice store; real stores are slower. It shares the scanner's concurrency limit (`SCAN_CONCURRENCY`) and has its own 120-second budget.
+
+## Stores that aren't on Shopify (v0.3.0)
+
+The walk-through detects the platform (Shopify, WooCommerce, Wix, Squarespace, BigCommerce, Webflow, WordPress or unknown) and reports it.
+
+- **Add to cart** is found by known selectors per platform, then by a button whose words are "Add to cart / bag / basket / trolley" outside recommendation rows.
+- **"The store accepted it"** means a non-GET request that looks like a cart call answered 2xx/3xx, a form post that reloaded the page, or a drawer that opened. A reload is not reported as lost focus.
+- **Cart page**: the store's own cart link, else `/cart`. An item counts as present when there is a visible Remove/Delete control.
+- **Clean-up**: `/cart/clear.js` on Shopify only. Elsewhere the browser session is discarded.
+- **Skipped, with a note**: no product page with a pressable add button (options that must be chosen first, unusual wording, or not a store).
+
+Tested on the practice store served both ways (`startWalkStore({ platform: 'other' })`). Not yet run against live WooCommerce, Wix or Squarespace stores.

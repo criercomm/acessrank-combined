@@ -14,12 +14,12 @@
         <div class="field">
           <label for="walk-url">Store address</label>
           <input type="url" id="walk-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="walk-url-hint">
-          <p class="field-hint" id="walk-url-hint">The home page. Password-protected stores and stores behind a bot check can't be walked.</p>
+          <p class="field-hint" id="walk-url-hint">The home page. Any store platform works: Shopify, WordPress (WooCommerce), Wix, Squarespace or a custom site. Password-protected stores and stores behind a bot check can't be walked.</p>
         </div>
         <div class="field">
           <label for="walk-product">Product to shop (optional)</label>
-          <input type="text" id="walk-product" name="product" placeholder="/products/some-product" aria-describedby="walk-product-hint">
-          <p class="field-hint" id="walk-product-hint">Leave empty to let it pick an in-stock product. Use this when everything is sold out except a test product.</p>
+          <input type="text" id="walk-product" name="product" placeholder="/products/some-product, or the product page's full address" aria-describedby="walk-product-hint">
+          <p class="field-hint" id="walk-product-hint">Leave empty to let it pick a product. Give one when everything is sold out except a test product, or when it can't find a product page on its own.</p>
         </div>
       </div>
       <div class="row-actions">
@@ -60,6 +60,15 @@
         <h2 id="walk-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
 
+      <h3>Stores that aren't on Shopify</h3>
+      <p>The walk-through no longer needs Shopify. It finds a product page and the Add to cart button on WordPress (WooCommerce), Wix, Squarespace and custom sites, then runs the same cart drawer and cart page steps. The results name the platform it detected.</p>
+      <ul class="walk-about-list">
+        <li><strong>How it finds a product:</strong> the store's product list on Shopify and WooCommerce, otherwise the sitemap and the product links on the home page. It tries up to four product pages and uses the first with an Add to cart button it can press.</li>
+        <li><strong>When it can't:</strong> if a product needs a size or flavour chosen first, or the button is worded unusually, the cart steps are skipped and the results say so. Paste a product page's address into "Product to shop" and run it again.</li>
+        <li><strong>The cart afterwards:</strong> on Shopify it empties the cart. On other platforms it shops in a private session and throws it away, so no shopper's cart is touched, but the store may record one abandoned cart.</li>
+        <li><strong>Not yet proven on live stores.</strong> This has passed on our practice store only. Treat the first runs on a real WordPress or Wix store as a trial and tell JP what was skipped.</li>
+      </ul>
+
       <h3>New checks</h3>
       <p>It now looks for most of what our human tester found on a client store that a script can catch. Each one is explained under "What each finding means" below.</p>
       <ul class="walk-about-list">
@@ -82,7 +91,8 @@
         <li><strong>Don't run one store many times in a day.</strong> After about 20 runs, one store's bot protection blocked us for the evening. A few runs a day per store is fine. If a step says the store is behind a bot check, leave it until tomorrow.</li>
         <li><strong>Skipped means not tested, not passed.</strong> The photo gallery and quantity steps are often skipped because themes build them differently.</li>
         <li><strong>The cart drawer step can crash on some stores from here.</strong> The server's browser crashes on one client store's product page after add to cart; the step says so when it happens. It works when run from a laptop with Google Chrome, so ask JP if you need that step.</li>
-        <li><strong>Still not covered:</strong> checkout, text inside images such as nutrition panels, and anything that needs judgement.</li>
+        <li><strong>Nutrition panels have their own tab.</strong> The walk-through doesn't read text inside images. Use <a href="/portal/nutrition">Nutrition</a> for nutrition facts and ingredient lists shown only as photos.</li>
+        <li><strong>Still not covered:</strong> checkout, and anything that needs judgement.</li>
       </ul>
     </section>
 
@@ -90,7 +100,7 @@
       <div class="portal-section-head">
         <h2 id="walk-about-heading" tabindex="-1">How the walk-through works</h2>
       </div>
-      <p>The free check on our site loads a page once and runs the axe rules on what it sees. Most of the problems a human tester finds on a Shopify store only show up after someone does something: opens the menu, adds to cart, closes a pop-up. The walk-through does those things with a keyboard, the way a tester does, and checks the page in each state it opens. Read this before sending any of its findings to a client.</p>
+      <p>The free check on our site loads a page once and runs the axe rules on what it sees. Most of the problems a human tester finds on an online store only show up after someone does something: opens the menu, adds to cart, closes a pop-up. The walk-through does those things with a keyboard, the way a tester does, and checks the page in each state it opens. Read this before sending any of its findings to a client.</p>
 
       <h3>What it does, step by step</h3>
       <ol class="walk-about-steps">
@@ -171,7 +181,8 @@
         <li><strong>Pop-ups on a delay or exit intent may be missed</strong> if they don't appear in the first seconds, and a store can show different pop-ups to different visitors or countries.</li>
         <li><strong>Video and audio aren't reviewed</strong> for captions, transcripts or audio description.</li>
         <li><strong>Review, chat and other app widgets in their own frame</strong> are only partly checked.</li>
-        <li><strong>It needs a Shopify store</strong> for the product and cart steps. On other platforms only the home page, pop-ups and menu are walked.</li>
+        <li><strong>It knows Shopify best.</strong> On Shopify it reads the store's product list and cart directly. On WordPress, Wix, Squarespace and custom sites it finds a product from the sitemap or the home page's links and looks for a button that says "Add to cart" (or bag, or basket). If the store words it differently, or a product needs a size or flavour chosen first, the cart steps are skipped and the results say so. So far this has only been tested on our own practice store, not on live stores on those platforms.</li>
+        <li><strong>Off Shopify it can't empty the cart for you.</strong> It adds one item in a private browser session and throws that session away, so nothing stays in a real shopper's cart, but the store may count an abandoned cart.</li>
         <li><strong>It can't get in</strong> to password-protected stores or stores behind a bot check, and some stores crash the automated browser after add to cart (we've seen this on one client store). When that happens the cart drawer step says so.</li>
         <li><strong>It can be wrong.</strong> Custom-built menus and drawers vary a lot. A finding is a strong lead, not proof.</li>
         <li><strong>It isn't a compliance certificate</strong> and doesn't replace a human tester. Use it to find the likely problems quickly, then confirm them.</li>

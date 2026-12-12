@@ -354,14 +354,32 @@ ${items.length ? '' : `<${good ? 'h1' : 'h2'}>Your cart is empty</${good ? 'h1' 
   });
 }
 
-export async function startWalkStore({ mode = 'broken' } = {}) {
+/**
+ * platform 'shopify' (default) answers at Shopify's addresses. platform 'other' is the same store the way a
+ * WordPress, Wix or custom site would serve it: no Shopify product list or cart addresses, product pages under
+ * /shop/, a sitemap, the cart at /basket/ behind its own API, and an add-to-cart button known only by its words.
+ */
+const OTHER = [
+  ['/products/provence-tin', '/shop/provence-tin/'], ["'/cart/add.js'", "'/api/basket/add-item'"], ["'/cart.js'", "'/api/basket'"], ["'/cart/change.js'", "'/api/basket/change'"],
+  ['action="/cart/add"', 'action="/api/basket/add-item"'], ['href="/cart"', 'href="/basket/"'], ['name="add" class="add-btn"', 'class="add-btn"'],
+];
+const FROM_OTHER = { '/shop/provence-tin/': '/products/provence-tin', '/basket/': '/cart', '/api/basket': '/cart.js', '/api/basket/add-item': '/cart/add.js', '/api/basket/change': '/cart/change.js' };
+
+export async function startWalkStore({ mode = 'broken', platform = 'shopify' } = {}) {
   const good = mode === 'good';
+  const other = platform === 'other';
   const items = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (other) {
+      if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<urlset><url><loc>http://${req.headers.host}/shop/provence-tin/</loc></url><url><loc>http://${req.headers.host}/about/</loc></url></urlset>`); }
+      // Shopify's own addresses don't exist here; this store's addresses map onto the same handlers.
+      if (FROM_OTHER[url.pathname]) url.pathname = FROM_OTHER[url.pathname];
+      else if (/^\/(products|cart)(\/|\.|$)/.test(url.pathname)) { res.writeHead(404, { 'Content-Type': 'text/html' }); return res.end('<h1>Not found</h1>'); }
+    }
     const body = await new Promise((r) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => r(b)); });
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-    const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(h); };
+    const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(other ? OTHER.reduce((t, [a, b]) => t.replaceAll(a, b), h) : h); };
     const cartJson = () => ({ item_count: items.reduce((n, i) => n + i.quantity, 0), items });
     if (url.pathname === '/') return html(home(good));
     if (url.pathname.startsWith('/img/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }

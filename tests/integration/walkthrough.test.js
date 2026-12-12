@@ -12,13 +12,18 @@ import { startWalkStore } from '../fixtures/walk-store/server.mjs';
 const { runWalkthrough, closeWalkBrowser } = await import('../../server/lib/walkthrough.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 
-let broken; let good; let brokenStore; let goodStore;
+let broken; let good; let brokenStore; let goodStore; let otherBroken; let otherGood; let otherBrokenStore; let otherGoodStore;
 
 before(async () => {
   brokenStore = await startWalkStore({ mode: 'broken' });
   goodStore = await startWalkStore({ mode: 'good' });
   broken = await runWalkthrough(brokenStore.url);
   good = await runWalkthrough(goodStore.url);
+  // The same store served the way a WordPress, Wix or custom site would serve it.
+  otherBrokenStore = await startWalkStore({ mode: 'broken', platform: 'other' });
+  otherGoodStore = await startWalkStore({ mode: 'good', platform: 'other' });
+  otherBroken = await runWalkthrough(otherBrokenStore.url);
+  otherGood = await runWalkthrough(otherGoodStore.url);
 });
 
 after(async () => {
@@ -26,6 +31,8 @@ after(async () => {
   await closeBrowser();
   await brokenStore?.close();
   await goodStore?.close();
+  await otherBrokenStore?.close();
+  await otherGoodStore?.close();
 });
 
 const has = (r, pattern, re) => r.findings.some((f) => f.pattern === pattern && re.test(`${f.step} ${f.detail}`));
@@ -94,4 +101,20 @@ test('it leaves the cart empty and never goes to checkout', () => {
   assert.deepEqual(brokenStore.cartItems(), []);
   assert.deepEqual(goodStore.cartItems(), []);
   assert.match(broken.notes.join(' '), /did not go to checkout/);
+});
+
+test('a store that is not on Shopify is shopped the same way', () => {
+  for (const r of [otherBroken, otherGood]) {
+    assert.deepEqual(r.steps.filter((s) => s.status === 'skipped').map((s) => `${s.label}: ${s.note}`), []);
+    assert.notEqual(r.site.platform, 'Shopify');
+  }
+  // The product came from the sitemap, the cart from the store's own addresses.
+  assert.ok(has(otherBroken, 'P01', /cart drawer opens, keyboard focus stays behind/));
+  assert.ok(has(otherBroken, 'P02', /Cart drawer: remove item/));
+  assert.ok(has(otherBroken, 'P02', /Cart page: remove item/));
+  assert.ok(has(otherBroken, 'P04', /Cart page: change quantity/));
+  assert.ok(has(otherBroken, 'P17', /Add Sold Out Tin.*nothing on screen/));
+  assert.ok(has(otherBroken, 'P15', /Cart page \(empty\).*no main heading/));
+  assert.deepEqual(otherGood.findings.map((f) => `${f.pattern} ${f.step}: ${f.detail}`), []);
+  assert.match(otherBroken.notes.join(' '), /thrown away/);
 });

@@ -5,6 +5,7 @@ import { log } from './logger.js';
 import { validateScanTarget, isAllowedHopSync, ipBlockReason, BlockedTargetError } from './ssrf.js';
 import { getBrowser } from './browser.js';
 import { ScanError, botWallReason } from './scanner.js';
+import { listSite } from './nutrition.js';
 
 const require = createRequire(import.meta.url);
 
@@ -31,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.2.6';
+export const WALK_VERSION = '0.3.0';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -380,7 +381,7 @@ function installHelpers() {
     }
 
     // P08: a cart icon that shows a count but doesn't say it.
-    for (const el of root.querySelectorAll('a[href$="/cart"],a[href*="/cart?"],#cart-icon-bubble,button[aria-controls*="cart" i]')) {
+    for (const el of root.querySelectorAll('a[href$="/cart"],a[href$="/cart/"],a[href*="/cart?"],a[href*="basket"],#cart-icon-bubble,button[aria-controls*="cart" i]')) {
       if (!visible(el)) continue;
       const shown = norm(el.innerText); const num = (shown.match(/\d+/) || [])[0];
       if (!num || /[a-z]{3}/i.test(shown)) continue;
@@ -407,7 +408,23 @@ function installHelpers() {
     }
   }
 
+  /** The product page's own add-to-cart button, on any platform: known markup first, then a button that says so. */
+  function findAddToCart() {
+    const usable = (x) => visible(x) && !x.disabled && x.getAttribute('aria-disabled') !== 'true';
+    const known = [...document.querySelectorAll([
+      'form[action*="/cart/add"] button[type="submit"]', 'form[action*="/cart/add"] input[type="submit"]', 'button[name="add"]', // Shopify
+      'button.single_add_to_cart_button', 'button[name="add-to-cart"]',                                                        // WooCommerce
+      '[data-hook="add-to-cart"]', '.sqs-add-to-cart-button', '#form-action-addToCart', '[data-button-type="add-to-cart"]',     // Wix, Squarespace, BigCommerce
+    ].join(','))].find(usable);
+    if (known) return known;
+    const scope = document.querySelector('main') || document.body;
+    return [...scope.querySelectorAll('button, input[type="submit"], [role="button"], a[class*="button" i], a[class*="btn" i]')]
+      .find((x) => usable(x) && /^add to (cart|bag|basket|trolley)\b/i.test((x.innerText || x.value || x.getAttribute('aria-label') || '').trim())
+        && !x.closest('[class*="rebuy" i],[class*="recommend" i],[class*="upsell" i],[class*="related" i],[class*="card" i],[class*="quick" i],li')) || null;
+  }
+
   W.__ar = {
+    findAddToCart,
     describe, name, visible, seen, cssPath,
     active() {
       const a = document.activeElement; const d = describe(a); d.seen = d.body ? false : seen(a);
@@ -619,6 +636,9 @@ async function acquire() {
 function release() { active -= 1; const next = waiting.shift(); if (next) next(); }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A request that puts something in a cart, whatever the platform calls it. Only POSTs are judged against this. */
+const CART_CALL = /\/cart\b|add[-_]to[-_]cart|basket|\/bag\b|shopping-cart|\/carts?\/|cart[-_]?items?/i;
+const isCartCall = (req) => req.method() !== 'GET' && (CART_CALL.test(req.url()) || CART_CALL.test(req.postData() || '') || (req.isNavigationRequest() && req.resourceType() === 'document'));
 const HEADER = 'header, #shopify-section-header, [class*="site-header" i], [role="banner"]';
 /** How to call a control in a sentence when it has no name. */
 const called = (d) => (d.name ? `"${d.name.slice(0, 80)}"` : 'a control with no name');
@@ -861,7 +881,7 @@ class Walk {
     const step = 'Cart drawer: suggested item';
     const name = await page.evaluate((s) => { window.__arTextBefore = document.body.innerText; return window.__ar.name(document.querySelector(s)); }, sel).catch(() => '');
     await page.evaluate(() => window.__ar.liveReset()).catch(() => {});
-    const resp = page.waitForResponse((r) => /\/cart\/add/.test(r.url()), { timeout: 5000 }).catch(() => null);
+    const resp = page.waitForResponse((r) => isCartCall(r.request()), { timeout: 5000 }).catch(() => null);
     await page.focus(sel).catch(() => {});
     await this.press(page, 'Enter', 200);
     const r = await resp;
@@ -1024,10 +1044,14 @@ class Walk {
 
   /** Press a control and check focus and announcements afterwards (P02, P04). */
   async pressAndCheck(page, { selector, step, what, expectAnnounce = true, settle = 2000 }) {
-    await page.evaluate(() => window.__ar.liveReset());
+    await page.evaluate(() => { window.__ar.liveReset(); window.__arSamePage = true; });
     await page.focus(selector);
     await this.press(page, 'Enter', settle);
-    const after = await page.evaluate(() => ({ active: window.__ar.active(), live: window.__ar.liveRead() }));
+    await page.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+    const after = await page.evaluate(() => ({ active: window.__ar.active(), live: window.__ar.liveRead(), same: window.__arSamePage === true })).catch(() => null);
+    // The store reloaded the whole page to make the change (no script): starting again at the top is how a
+    // reload works, and the new page's own content says what happened. Nothing to judge here.
+    if (!after || !after.same) return { reloaded: true };
     if (after.active.body) {
       this.add('P02', step, `After ${what}, keyboard focus drops to the top of the page, so the shopper loses their place.`, null);
     }
@@ -1091,7 +1115,13 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         'Seal Subscriptions': /sealsubscriptions/i, 'Recharge': /rechargecdn|rechargepayments/i, 'Skio': /skio/i, 'Rebuy': /rebuyengine/i, 'Gorgias': /gorgias/i,
         'accessiBe': /acsbapp|accessibe/i, 'UserWay': /userway/i, 'AudioEye': /audioeye/i, 'EqualWeb': /equalweb/i };
       return {
-        platform: S ? 'Shopify' : 'unknown',
+        platform: S ? 'Shopify'
+          : document.querySelector('body.woocommerce, body.woocommerce-page, link[href*="/plugins/woocommerce/"], script[src*="/plugins/woocommerce/"]') ? 'WooCommerce (WordPress)'
+          : /wixstatic\.com|parastorage\.com/.test(srcs) || document.querySelector('meta[name="generator"][content*="Wix" i]') ? 'Wix'
+          : window.Static && window.Static.SQUARESPACE_CONTEXT ? 'Squarespace'
+          : /bigcommerce/.test(srcs) ? 'BigCommerce'
+          : document.documentElement.hasAttribute('data-wf-site') ? 'Webflow'
+          : /\/wp-content\/|\/wp-includes\//.test(srcs) ? 'WordPress' : 'unknown',
         theme: S && S.theme ? (S.theme.schema_name || S.theme.name || '') : '',
         themeVersion: S && S.theme ? (S.theme.schema_version || '') : '',
         apps: Object.keys(APPS).filter((k) => APPS[k].test(srcs)),
@@ -1202,8 +1232,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
 
     /* --- product page --------------------------------------------------- */
     let productUrl = null; let variantId = null; let soldOut = false;
-    await walk.step('Find an in-stock product', async () => {
-      const found = await home.evaluate(async (wanted) => {
+    await walk.step('Find a product to shop', async () => {
+      const shopifyFound = await home.evaluate(async (wanted) => {
         if (wanted) {
           const path = new URL(wanted, location.origin);
           if (path.origin !== location.origin) return null;
@@ -1211,7 +1241,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
             const r = await fetch(path.pathname.replace(/\/$/, '') + '.js', { credentials: 'omit' });
             if (r.ok) { const p = await r.json(); const v = (p.variants || []).find((x) => x.available); return { url: path.pathname, variant: v ? v.id : null, soldOut: !v }; }
           } catch { /* not Shopify: just visit it */ }
-          return { url: path.pathname, variant: null };
+          return { url: path.pathname + path.search, variant: null };
         }
         try {
           const r = await fetch('/products.json?limit=60', { credentials: 'omit' });
@@ -1223,10 +1253,32 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
             if (products.length) return { url: '/products/' + products[0].handle, variant: null, soldOut: true };
           }
         } catch { /* not a Shopify store */ }
-        const a = [...document.querySelectorAll('a[href*="/product"]')].find((x) => x.href.startsWith(location.origin));
-        return a ? { url: new URL(a.href).pathname, variant: null } : null;
+        return null;
       }, product);
-      if (!found) return { skipped: true, note: 'No product page found.' };
+      let found = shopifyFound;
+      if (!found) {
+        // Not a Shopify store: the store's own product list (WooCommerce), its sitemap, or product links on the home page.
+        const candidates = [];
+        const listed = await listSite(url.origin).catch(() => null);
+        if (listed && listed.platform !== 'page') for (const p of listed.products.slice(0, 6)) candidates.push(p.url);
+        const links = await home.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href)
+          .filter((h) => h.startsWith(location.origin) && /\/(products?|product-page|shop|store|item|p)\/[^/?#]+\/?$/i.test(new URL(h).pathname))).catch(() => []);
+        for (const l of links) if (!candidates.includes(l) && candidates.length < 10) candidates.push(l);
+        // Take the first one that can actually be bought (a button to press); else the first, for the product page checks.
+        const probe = candidates.length ? await walk.newPage(desk) : null;
+        for (const c of candidates.slice(0, 4)) {
+          if (walk.left() < 60000) break;
+          try {
+            await walk.goto(probe, c);
+            await wait(800);
+            if (await probe.evaluate(() => !!window.__ar.findAddToCart())) { found = { url: c, variant: null }; break; }
+          } catch { /* try the next one */ }
+        }
+        if (probe) await probe.close().catch(() => {});
+        if (!found && candidates.length) found = { url: candidates[0], variant: null, soldOut: true, noButton: true };
+      }
+      if (!found) return { skipped: true, note: "No product page found. If this site isn't a store, that's expected: the product and cart steps are skipped." };
+      if (found.noButton) { productUrl = new URL(found.url, origin).href; soldOut = true; return { note: "Found product pages, but none of the first few had an add-to-cart button that could be pressed (sold out, or options have to be chosen first), so the cart steps will be skipped." }; }
       productUrl = new URL(found.url, origin).href; variantId = found.variant; soldOut = !!found.soldOut;
       return { note: soldOut ? 'Every product is sold out, so the cart steps will be skipped.' : '' };
     });
@@ -1319,16 +1371,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         const prod = await walk.newPage(desk); // a fresh tab: heavy product pages can crash a reused one
         await walk.goto(prod, productUrl); await wait(1000);
         await walk.handleSurprises(prod, 'Product page');
-        const add = await prod.evaluate(() => {
-          const b = [...document.querySelectorAll('form[action*="/cart/add"] button[type="submit"], form[action*="/cart/add"] input[type="submit"], button[name="add"]')]
-            .find((x) => window.__ar.visible(x) && !x.disabled)
-            // Other themes: a button that says so, in the product area and not in a row of suggestions.
-            || [...(document.querySelector('main') || document).querySelectorAll('button, input[type="submit"]')]
-              .find((x) => window.__ar.visible(x) && !x.disabled && /^add to (cart|bag|basket)\b/i.test((x.innerText || x.value || '').trim())
-                && !x.closest('[class*="rebuy" i],[class*="recommend" i],[class*="upsell" i],[class*="related" i],[class*="card" i],[class*="quick" i],li'));
-          return b ? window.__ar.mark(b, 'add-to-cart') : null;
-        });
-        if (!add) return { skipped: true, note: 'No add-to-cart button that could be pressed.' };
+        const add = await prod.evaluate(() => { const b = window.__ar.findAddToCart(); return b ? window.__ar.mark(b, 'add-to-cart') : null; });
+        if (!add) return { skipped: true, note: 'No add-to-cart button that could be pressed (sold out, or options have to be chosen first).' };
         // Record what reaching the store looked like, so a failed add can say why.
         const cartCalls = [];
         const lastLoads = []; const pageErrors = []; let crashed = false;
@@ -1336,9 +1380,9 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         prod.on('pageerror', (e) => { if (pageErrors.length < 3) pageErrors.push(String(e.message).slice(0, 100)); });
         prod.on('console', (m) => { if (m.type() === 'error' && pageErrors.length < 3) pageErrors.push(m.text().slice(0, 100)); });
         prod.on('crash', () => { crashed = true; });
-        prod.on('requestfailed', (r) => { if (/\/cart\/add/.test(r.url())) cartCalls.push(`request failed (${r.failure()?.errorText || 'unknown'})`); });
+        prod.on('requestfailed', (r) => { if (isCartCall(r)) cartCalls.push(`request failed (${r.failure()?.errorText || 'unknown'})`); });
         prod.on('response', async (r) => {
-          if (!/\/cart\/add/.test(r.url())) return;
+          if (!isCartCall(r.request())) return;
           let body = '';
           if (r.status() >= 400) body = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
           cartCalls.push(`${r.request().method()} ${new URL(r.url()).pathname} answered ${r.status()}${body ? `: ${body}` : ''}`);
@@ -1387,10 +1431,11 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         let container = await walk.openAndTest(prod, {
           name: 'the cart drawer', opener: add, step: 'Cart drawer', axeState: 'Cart drawer (open)', during, waitMs: 8000, find: findDrawer,
         });
-        // The add counts if Shopify said OK; reading the cart back is only a fallback.
-        const accepted = cartCalls.some((c) => / answered 2\d\d/.test(c));
+        // The add counts if the store said OK to the request; on Shopify, reading the cart back is a fallback;
+        // anywhere, a cart that opened is proof enough.
+        const accepted = cartCalls.some((c) => / answered [23]\d\d/.test(c)) || !!container;
         let count = 0;
-        if (!accepted) {
+        if (!accepted && site.platform === 'Shopify') {
           for (let i = 0; i < 6 && !count; i++) {
             count = await prod.evaluate(async () => { try { return (await (await fetch('/cart.js', { cache: 'no-store' })).json()).item_count; } catch { return 0; } }).catch(() => 0);
             if (!count) await wait(500);
@@ -1406,10 +1451,10 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         if (!container) {
           // The item went in but no drawer showed: open the cart from the header with the keyboard, as a shopper would.
           const icon = await prod.evaluate(() => {
-            const i = document.querySelector('#cart-icon-bubble, a[href$="/cart"][aria-haspopup], header a[href$="/cart"]');
+            const i = document.querySelector('#cart-icon-bubble, a[href$="/cart"][aria-haspopup], header a[href$="/cart"], header a[href*="/cart"], header a[href*="basket"], header [class*="cart" i] button, header button[aria-label*="cart" i], header button[aria-label*="basket" i]');
             return i && window.__ar.visible(i) ? window.__ar.mark(i, 'cart-icon') : null;
           }).catch(() => null);
-          if (icon && /\/products\//.test(prod.url())) {
+          if (icon && !/\/(cart|basket|bag)\/?$/.test(new URL(prod.url()).pathname)) {
             container = await walk.openAndTest(prod, {
               name: 'the cart drawer', opener: icon, step: 'Cart drawer', axeState: 'Cart drawer (open)', during, waitMs: 5000, find: findDrawer,
             });
@@ -1435,36 +1480,59 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       /* --- cart page ------------------------------------------------------ */
       await walk.step('Cart page: change and remove', async () => {
         const cartPage = await walk.newPage(desk);
-        await cartPage.goto(new URL('/', origin).href, { waitUntil: 'domcontentloaded' });
-        const put = await cartPage.evaluate(async (id) => {
-          const count = async () => (await (await fetch('/cart.js', { cache: 'no-store' })).json()).item_count;
-          const tried = [];
-          try {
-            if (await count() > 0) return { ok: true };
-            if (!id) return { ok: false, why: 'no product variant to add' };
-            // The way a script adds, then the way the theme's own form does; some stores accept only one.
-            const ways = [
-              () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ items: [{ id, quantity: 1 }] }) }),
-              () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, body: `id=${id}&quantity=1` }),
-            ];
-            for (const way of ways) {
-              const r = await way();
-              tried.push(`the store answered ${r.status}${r.ok ? '' : `: ${(await r.text()).replace(/\s+/g, ' ').slice(0, 100)}`}`);
-              for (let k = 0; k < 4; k++) { if (await count() > 0) return { ok: true }; await new Promise((res) => setTimeout(res, 400)); }
-            }
-            return { ok: false, why: tried.join('; then ') };
-          } catch (e) { return { ok: false, why: `${tried.join('; ')} ${String(e.message).slice(0, 80)}`.trim() }; }
-        }, variantId);
-        if (put.ok) await walk.goto(cartPage, new URL('/cart', origin).href);
-        else if (variantId) {
-          // The store wouldn't talk to a script (some answer with a web page instead of data). Add the way a plain link does.
-          await walk.goto(cartPage, new URL(`/cart/add?id=${variantId}&quantity=1`, origin).href);
-          if (!/\/cart\/?$/.test(new URL(cartPage.url()).pathname)) await walk.goto(cartPage, new URL('/cart', origin).href);
+        let put = { ok: false, why: '' };
+        if (site.platform === 'Shopify') {
+          await cartPage.goto(new URL('/', origin).href, { waitUntil: 'domcontentloaded' });
+          put = await cartPage.evaluate(async (id) => {
+            const count = async () => (await (await fetch('/cart.js', { cache: 'no-store' })).json()).item_count;
+            const tried = [];
+            try {
+              if (await count() > 0) return { ok: true };
+              if (!id) return { ok: false, why: 'no product variant to add' };
+              // The way a script adds, then the way the theme's own form does; some stores accept only one.
+              const ways = [
+                () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ items: [{ id, quantity: 1 }] }) }),
+                () => fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, body: `id=${id}&quantity=1` }),
+              ];
+              for (const way of ways) {
+                const r = await way();
+                tried.push(`the store answered ${r.status}${r.ok ? '' : `: ${(await r.text()).replace(/\s+/g, ' ').slice(0, 100)}`}`);
+                for (let k = 0; k < 4; k++) { if (await count() > 0) return { ok: true }; await new Promise((res) => setTimeout(res, 400)); }
+              }
+              return { ok: false, why: tried.join('; then ') };
+            } catch (e) { return { ok: false, why: `${tried.join('; ')} ${String(e.message).slice(0, 80)}`.trim() }; }
+          }, variantId);
+          if (put.ok) await walk.goto(cartPage, new URL('/cart', origin).href);
+          else if (variantId) {
+            // The store wouldn't talk to a script (some answer with a web page instead of data). Add the way a plain link does.
+            await walk.goto(cartPage, new URL(`/cart/add?id=${variantId}&quantity=1`, origin).href);
+            if (!/\/cart\/?$/.test(new URL(cartPage.url()).pathname)) await walk.goto(cartPage, new URL('/cart', origin).href);
+          }
+        } else {
+          // Any other platform: put the item in the way a shopper does (the product page's own button), then open the cart page.
+          await walk.goto(cartPage, productUrl); await wait(800);
+          const button = await cartPage.evaluate(() => { const x = window.__ar.findAddToCart(); return x ? window.__ar.mark(x, 'add-again') : null; }).catch(() => null);
+          if (!button) put.why = 'no add-to-cart button on the product page';
+          else {
+            const answered = cartPage.waitForResponse((r) => isCartCall(r.request()), { timeout: 9000 }).then((r) => r.status()).catch(() => null);
+            await cartPage.click(button).catch(() => {});
+            const status = await answered;
+            await cartPage.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+            await wait(700);
+            put = status !== null && status < 400 ? { ok: true } : { ok: false, why: status === null ? 'pressing add to cart sent nothing to the store that we recognised' : `the store answered ${status}` };
+          }
+          // The cart page's address: the store's own cart link if there is one, else the usual /cart.
+          const link = await cartPage.evaluate(() => {
+            const a = [...document.querySelectorAll('a[href]')].find((x) => x.href.startsWith(location.origin) && /\/(cart|basket|bag|cart-page|shopping-cart)\/?$/i.test(new URL(x.href).pathname));
+            return a ? a.href : null;
+          }).catch(() => null);
+          if (!/\/(cart|basket|bag|cart-page|shopping-cart)\/?$/i.test(new URL(cartPage.url()).pathname)) await walk.goto(cartPage, link || new URL('/cart', origin).href);
         }
         await wait(800);
         const state = await cartPage.evaluate(() => {
           const main = document.querySelector('main') || document.body;
-          const item = !!main.querySelector('[name="updates[]"], input[name^="updates"], a[href*="/cart/change"], cart-remove-button, [class*="cart-item" i], [class*="cart__item" i], [class*="line-item" i], [data-line]');
+          const item = !!main.querySelector('[name="updates[]"], input[name^="updates"], a[href*="/cart/change"], cart-remove-button, [class*="cart-item" i], [class*="cart__item" i], [class*="cart_item" i], [class*="line-item" i], [data-line], [data-hook*="cart-item" i]')
+            || [...main.querySelectorAll('button,a,[role="button"]')].some((x) => window.__ar.visible(x) && /\b(remove|delete)\b/i.test(window.__ar.name(x)));
           return { item, title: document.title.slice(0, 80), challenge: /captcha|challenge|verif|are you (a )?human|robot/i.test(document.title + ' ' + (document.body.innerText || '').slice(0, 400)) };
         }).catch(() => ({ item: false, title: '' }));
         if (!state.item) {
@@ -1493,7 +1561,9 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
 
     /* --- leave the cart as we found it -------------------------------------- */
     if (addedToCart) {
-      await home.evaluate(async () => { try { await fetch('/cart/clear.js', { method: 'POST' }); } catch { /* not Shopify */ } }).catch(() => {});
+      // Shopify has an address that empties the cart. Elsewhere the cart belongs to this test browser's session,
+      // which is thrown away when the walk ends, so nothing is left in anyone's cart.
+      if (site.platform === 'Shopify') await home.evaluate(async () => { try { await fetch('/cart/clear.js', { method: 'POST' }); } catch { /* ignore */ } }).catch(() => {});
     }
 
     const counts = { high: 0, medium: 0, low: 0 };
@@ -1512,7 +1582,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       axeStates: walk.axeStates,
       notes: [
         'This is an automated keyboard walk-through, not human testing. It cannot judge alt text, reading order or how a real screen reader behaves, and it is not a conformance (VPAT) test.',
-        addedToCart ? 'It added one item to the cart, changed and removed it, and emptied the cart. It did not go to checkout.' : 'It did not add anything to the cart and did not go to checkout.',
+        addedToCart ? `It added one item to the cart, changed and removed it${site.platform === 'Shopify' ? ', and emptied the cart' : ". The cart belonged to the test browser's own visit, which has been thrown away"}. It did not go to checkout.` : 'It did not add anything to the cart and did not go to checkout.',
       ],
     };
   } finally {
