@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.2.0';
+export const NUTRITION_VERSION = '0.3.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -387,9 +387,12 @@ async function fetchPublic(url, { timeoutMs = 20000 } = {}) {
 /** Every product photo in a Shopify store, from its public product list. */
 export async function listStoreImages(rawUrl, { product = null, maxProducts = 250 } = {}) {
   const { url } = await validateScanTarget(rawUrl);
-  const res = await fetchPublic(new URL(`/products.json?limit=${Math.min(250, maxProducts)}`, url.origin).href);
+  let res;
+  try { res = await fetchPublic(new URL(`/products.json?limit=${Math.min(250, maxProducts)}`, url.origin).href); } catch (err) {
+    throw Object.assign(new Error(`This site has no Shopify product list (${err.message}).`), { notShopify: true });
+  }
   const type = res.headers.get('content-type') || '';
-  if (!/json/.test(type)) throw new Error("The store didn't return its product list (it may not be a Shopify store, or it's showing a bot check).");
+  if (!/json/.test(type)) throw Object.assign(new Error("The site didn't return a Shopify product list (it isn't a Shopify store, or it's showing a bot check)."), { notShopify: true });
   const { products = [] } = await res.json();
   const out = [];
   for (const p of products) {
@@ -402,24 +405,77 @@ export async function listStoreImages(rawUrl, { product = null, maxProducts = 25
 }
 
 /**
+ * Any web page, on any platform: the photos on that one page. Used when a site isn't a Shopify store, so there
+ * is no product list to go through; the person gives the address of a product page instead.
+ */
+export async function listPageImages(rawUrl) {
+  const { url } = await validateScanTarget(rawUrl);
+  const res = await fetchPublic(url.href);
+  if (!/html/.test(res.headers.get('content-type') || '')) throw new Error('That address is not a web page.');
+  const html = (await res.text()).slice(0, 3_000_000);
+  const base = (html.match(/<base[^>]+href=["']([^"']+)["']/i) || [])[1] || url.href;
+  const title = ((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || html.match(/<title[^>]*>([^<]{1,200})<\/title>/i) || [])[1] || url.pathname)
+    .replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const seen = new Set(); const out = [];
+  const add = (raw) => {
+    if (!raw || /^data:/i.test(raw)) return;
+    let u; try { u = new URL(raw.replace(/&amp;/g, '&').trim(), base); } catch { return; }
+    if (!/^https?:$/.test(u.protocol) || /\.(svg|gif|ico)$/i.test(u.pathname) || /(logo|icon|sprite|avatar|favicon|placeholder|badge|payment)/i.test(u.pathname)) return;
+    const key = u.origin + u.pathname.replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, ''); // WordPress size variants are one photo
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ product: title, handle: '', productUrl: url.href, src: u.href, alt: '', position: out.length + 1 });
+  };
+  // Links straight to image files come first: on most product pages those are the full-size photos.
+  for (const m of html.matchAll(/<a\b[^>]+href=["']([^"']+\.(?:jpe?g|png|webp|avif)(?:\?[^"']*)?)["']/gi)) add(m[1]);
+  for (const tag of html.matchAll(/<(?:img|source)\b[^>]*>/gi)) {
+    const t = tag[0];
+    const set = (t.match(/\b(?:data-)?srcset=["']([^"']+)["']/i) || [])[1];
+    if (set) {
+      // The largest candidate in the set.
+      const best = set.split(',').map((c) => c.trim().split(/\s+/)).map(([u2, d]) => ({ u: u2, w: parseFloat(d) || 0 })).sort((a, b) => b.w - a.w)[0];
+      if (best) add(best.u);
+    }
+    add((t.match(/\bdata-(?:src|large_image|zoom-image|full)=["']([^"']+)["']/i) || [])[1]);
+    add((t.match(/\bsrc=["']([^"']+)["']/i) || [])[1]);
+  }
+  return { origin: url.origin, products: 1, images: out, page: true };
+}
+
+/**
  * Go through a store's product photos: a quick look at each to find the panels, then a careful read of those.
  * onProgress({ done, total, found }) is called as it goes.
  */
 export async function scanStore(rawUrl, { product = null, maxImages = 80, onProgress = () => {}, onPanel = async () => {} } = {}) {
   const started = Date.now();
-  const list = await listStoreImages(rawUrl, { product });
+  let list;
+  try { list = await listStoreImages(rawUrl, { product }); } catch (err) {
+    if (!err.notShopify) throw err;
+    list = await listPageImages(rawUrl); // not a Shopify store: read the photos on the page that was given
+  }
   const images = list.images.slice(0, maxImages);
   const panels = []; const errors = [];
   for (const [i, img] of images.entries()) {
     try {
       // Shopify's image server hands back a JPEG at the size asked for (never larger than the original).
-      const sized = (w) => { const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
-      const small = Buffer.from(await (await fetchPublic(sized(1400))).arrayBuffer());
-      const look = await readImage(small, { mime: 'image/jpeg', quick: true });
+      // Anywhere else the photo is fetched once, as it is, and used for both the quick look and the careful read.
+      const shopify = !list.page;
+      const sized = (w) => { if (!shopify) return img.src; const u = new URL(img.src); u.searchParams.set('width', String(w)); u.searchParams.set('format', 'pjpg'); return u.href; };
+      const get = async (w) => {
+        const r = await fetchPublic(sized(w));
+        const type = (r.headers.get('content-type') || '').split(';')[0];
+        if (!/^image\/(jpeg|png|webp|avif|bmp)$/.test(type)) throw new Error('not a photo');
+        const buffer = Buffer.from(await r.arrayBuffer());
+        if (buffer.length > 15 * 1024 * 1024) throw new Error('photo too large');
+        return { buffer, type };
+      };
+      const small = await get(1400);
+      if (!shopify && small.buffer.length < 6000) { onProgress({ done: i + 1, total: images.length, found: panels.length }); continue; } // an icon, not a photo
+      const look = await readImage(small.buffer, { mime: small.type, quick: true });
       const kind = looksLikePanel(look.readings.join('\n'));
       if (kind.nutrition || kind.ingredients) {
-        const full = Buffer.from(await (await fetchPublic(sized(2600))).arrayBuffer());
-        const read = await readImage(full, { mime: 'image/jpeg' });
+        const full = shopify ? await get(2600) : small;
+        const read = await readImage(full.buffer, { mime: full.type });
         const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
         const found = { ...img, ocrConfidence: read.confidence, panel, readings: read.readings };
         panels.push(found);
@@ -433,7 +489,7 @@ export async function scanStore(rawUrl, { product = null, maxImages = 80, onProg
   }
   return {
     ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store: list.origin, products: list.products,
-    imagesChecked: images.length, imagesTotal: list.images.length, panels, errors, durationMs: Date.now() - started,
+    imagesChecked: images.length, imagesTotal: list.images.length, panels, errors, durationMs: Date.now() - started, pageOnly: !!list.page,
     notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'],
   };
 }

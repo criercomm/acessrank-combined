@@ -105,3 +105,26 @@ test('a store: only the photos that are panels are read in full', async () => {
     assert.equal(r.panels[0].panel.calories, 200);
   } finally { await new Promise((r) => server.close(r)); }
 });
+
+test('a site that is not a Shopify store: the photos on the page given are read', async () => {
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/product/almond-granola/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(`<!doctype html><html><head><title>Almond Granola &amp; Honey</title></head><body><img src="/img/logo.svg"><img src="/img/not-a-label.jpg">
+        <a href="/img/label-vertical.jpg"><img src="/img/label-vertical-300x300.jpg" srcset="/img/label-vertical-300x300.jpg 300w, /img/label-vertical.jpg 1600w"></a></body></html>`);
+    }
+    const m = u.pathname.match(/^\/img\/([\w.-]+)$/);
+    if (m && fs.existsSync(f(m[1]))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(f(m[1]))); }
+    res.writeHead(404); res.end('not found'); // no /products.json here
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const r = await scanStore(`http://127.0.0.1:${server.address().port}/product/almond-granola/`);
+    assert.equal(r.pageOnly, true);
+    assert.equal(r.imagesChecked, 2); // the label once (its size variants are one photo) and the plain photo; the logo is skipped
+    assert.equal(r.panels.length, 1);
+    assert.equal(r.panels[0].product, 'Almond Granola & Honey');
+    assert.equal(r.panels[0].panel.calories, 230);
+  } finally { await new Promise((r) => server.close(r)); }
+});

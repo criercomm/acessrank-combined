@@ -116,7 +116,7 @@
         }
         poll = null; startBtn.disabled = false;
         if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
-        setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found in ' + plural(s.total, 'photo') + '. ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.', 'success');
+        setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found in ' + plural(s.total, 'photo') + '. ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.pageOnly ? ' This isn’t a Shopify store, so only the photos on that one page were read. Enter each product page in turn.' : ''), 'success');
         load().catch(fail);
       }).catch(function (error) { poll = null; startBtn.disabled = false; fail(error); });
     };

@@ -30,7 +30,7 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, error: s.error || null });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, error: s.error || null });
 function pruneScans() {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   for (const [id, s] of scans) if (s.status !== 'running' && Date.parse(s.startedAt) < cutoff) scans.delete(id);
@@ -96,10 +96,12 @@ nutrition.post('/scans', wrap(async (req, res) => {
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.imagesTotal = r.imagesTotal; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.imagesTotal = r.imagesTotal; scan.pageOnly = r.pageOnly; })
     .catch((err) => {
       scan.status = 'failed';
-      scan.error = String(err.message || err).split('\n')[0].slice(0, 200);
+      const raw = String(err.message || err).split('\n')[0];
+      scan.error = /^HTTP 40[34]/.test(raw) ? "that address couldn't be opened (the site answered “not found” or refused us). Check the address, or give the address of one product page"
+        : /^HTTP 429|^HTTP 5/.test(raw) ? 'the site is refusing automated visits right now. Try again later' : raw.replace(/\.$/, '').slice(0, 200);
       log.error('nutrition scan failed', { url, err: err.message });
     })
     .finally(() => { scan.finishedAt = new Date().toISOString(); });
