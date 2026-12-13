@@ -33,9 +33,10 @@ let server; let base; let shop; let shopUrl; const asked = [];
 let mode = 'ok';
 const claude = async (url, options) => {
   const body = JSON.parse(options.body);
-  asked.push({ url, key: options.headers['x-api-key'], tool: body.tools[0].name, model: body.model, images: body.messages[0].content.filter((b) => b.type === 'image').length });
+  asked.push({ url, key: options.headers['x-api-key'], tool: body.tools?.[0]?.name ?? '', model: body.model, images: Array.isArray(body.messages[0].content) ? body.messages[0].content.filter((b) => b.type === 'image').length : 0 });
   const reply = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json });
   if (mode === 'refused') return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+  if (!body.tools) return reply(200, { content: [{ type: 'text', text: 'ok' }] });
   if (body.tools[0].name === 'report_photos') {
     // Three photos, in the store's order: a plain photo, a label, and a label the stand-in "misses".
     return reply(200, { content: [{ type: 'tool_use', name: 'report_photos', input: { photos: [{ photo: 1, nutrition_facts: false, ingredients: false }, { photo: 2, nutrition_facts: true, ingredients: true }, { photo: 3, nutrition_facts: false, ingredients: false }] } }] });
@@ -176,4 +177,17 @@ test('if Claude refuses the key, the work carries on with the free reader and sa
   const list = (await team.get('/api/portal/nutrition')).body.panels;
   assert.equal(list.length, 1);
   assert.ok(list[0].hasNutrition, 'the free reader still read the label');
+});
+
+test('"Check Claude" says what each model answered, and why when it fails', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real'; mode = 'refused';
+  const team = await signIn();
+  const anon = browser();
+  assert.equal((await anon.post('/api/portal/nutrition/ai-check')).status, 401);
+  const bad = (await team.post('/api/portal/nutrition/ai-check')).body.check;
+  assert.equal(bad.models.length, 2);
+  assert.ok(bad.models.every((m) => !m.ok && m.status === 401 && /authentication_error: invalid x-api-key/.test(m.error)));
+  assert.ok(!JSON.stringify(bad).includes('test-key'));
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.deepEqual((await team.post('/api/portal/nutrition/ai-check')).body.check, { enabled: false, off: false, models: [] });
 });

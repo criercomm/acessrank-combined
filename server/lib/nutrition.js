@@ -1254,10 +1254,10 @@ export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600,
  */
 export async function readPhotos(chosen, { shopify = false, store = '', onProgress = () => {}, onPanel = async () => {} } = {}) {
   const started = Date.now();
-  const panels = []; const errors = []; const unread = []; let looked = 0; let aiError = '';
+  const panels = []; const errors = []; const unread = []; let looked = 0; let aiError = ''; let aiEmpty = 0;
   const names = new Set(chosen.map((c) => c.productUrl));
   for (const img of chosen) {
-    onProgress({ done: looked, total: chosen.length, found: panels.length, products: names.size, productsDone: 0, product: img.product });
+    onProgress({ done: looked, total: chosen.length, found: panels.length, products: names.size, productsDone: 0, product: img.product, aiError, aiEmpty });
     try {
       let full;
       try { full = await fetchPhoto(img.src, 2600); } catch (err) { if (!img.fallback) throw err; full = await fetchPhoto(img.fallback, 2600); }
@@ -1270,6 +1270,8 @@ export async function readPhotos(chosen, { shopify = false, store = '', onProgre
       const ai = await second;
       let content = null;
       if (ai && (ai.nutrients.length || ai.ingredients)) ({ content, panel } = mergeAi(panel, ai));
+      else if (ai) { aiEmpty += 1; panel.flags.push('Claude returned nothing for this photo, so these values are from the free reader alone. Check every one.'); }
+      else if (aiError) panel.flags.push('Claude could not be used for this photo, so these values are from the free reader alone. Check every one.');
       if (panel.found.nutrition || panel.found.ingredients) {
         const found = { product: img.product, handle: img.handle || '', productUrl: img.productUrl, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings, content: content ?? toContent(panel), ai: ai ? { ...ai } : null };
         panels.push(found);
@@ -1285,7 +1287,7 @@ export async function readPhotos(chosen, { shopify = false, store = '', onProgre
   onProgress({ done: looked, total: chosen.length, found: panels.length, products: names.size, productsDone: names.size, product: '' });
   return {
     ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store, platform: shopify ? 'shopify' : 'chosen', noProductsFound: false,
-    products: names.size, productsDone: names.size, productsWithout: [], unread, aiError,
+    products: names.size, productsDone: names.size, productsWithout: [], unread, aiError, aiEmpty,
     imagesChecked: looked, imagesTotal: chosen.length, stopped: '', panels, errors, durationMs: Date.now() - started, pageOnly: false, chosen: true,
     notes: ['Read by OCR and, where set up, by Claude. Every value must be checked against the photo by a person before it is used on a store.'],
   };

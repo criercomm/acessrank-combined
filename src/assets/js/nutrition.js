@@ -264,7 +264,7 @@
         var s = data.scan;
         misses = 0;
         if (s.status === 'running' && s.chosen) {
-          setStatus('Reading the chosen photos: ' + s.done + ' of ' + s.total + ' done' + (s.productName ? ' (now ' + s.productName + ')' : '') + '. About half a minute each.', 'busy');
+          setStatus('Reading the chosen photos: ' + s.done + ' of ' + s.total + ' done' + (s.productName ? ' (now ' + s.productName + ')' : '') + '. About half a minute each.' + (s.aiError ? ' ' + s.aiError + ' The free reader is carrying on alone.' : ''), s.aiError ? 'error' : 'busy');
           poll = setTimeout(tick, 3000);
           return;
         }
@@ -277,7 +277,7 @@
         if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
         if (s.chosen) {
           setStatus('Finished: ' + plural(s.total, 'photo') + ' read, ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' left alone because ' + (s.kept === 1 ? 'it was' : 'they were') + ' already edited or reviewed' : '') + '.'
-            + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : ''), s.unread.length || s.aiError ? 'error' : 'success');
+            + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : '') + (s.aiEmpty ? ' Claude returned nothing for ' + plural(s.aiEmpty, 'photo') + '; those are from the free reader only.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
           load().catch(fail);
           return;
         }
@@ -387,6 +387,17 @@
       if (field) field.focus();
     });
   });
+  root.querySelector('[data-nut-ai-check]').addEventListener('click', function () {
+    setStatus('Asking Claude…', 'busy');
+    api('POST', BASE + '/ai-check', {}).then(function (data) {
+      var c = data.check;
+      if (!c.models.length) { setStatus('Claude is not set up on this server (no API key).', 'error'); return; }
+      var bad = c.models.filter(function (m) { return !m.ok; });
+      setStatus(c.models.map(function (m) {
+        return 'For ' + m.use + ' (' + m.model + '): ' + (m.ok ? 'answered in ' + (m.ms / 1000).toFixed(1) + ' seconds' : 'failed' + (m.status ? ' with ' + m.status : '') + ', ' + m.error) + '.';
+      }).join(' ') + (c.off ? ' Claude is switched off by a setting.' : ''), bad.length || c.off ? 'error' : 'success');
+    }).catch(fail);
+  });
   root.querySelector('[data-nut-pick-close]').addEventListener('click', function () { pick.hidden = true; findBtn.focus(); });
   pickRead.addEventListener('click', function () {
     var ticked = Array.prototype.map.call(pickList.querySelectorAll('input[type=checkbox]:checked'), function (b) { return Number(b.value); });
@@ -481,7 +492,7 @@
     var c = panel.content; var k = panel.checks;
     var fromPhoto = panel.source === 'photo'; var whole = panel.source === 'assembled';
     reviewTitle.textContent = panel.product + (!fromPhoto ? ', ' + panel.label : panel.position > 1 ? ', photo ' + panel.position : '');
-    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? 'reading confidence ' + panel.ocrConfidence + '%' : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
+    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? (panel.readers === 2 ? 'read by Claude and the free reader' : 'read by the free reader only, confidence ' + panel.ocrConfidence + '%') : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
 
     clear(photoBox);
     photoBox.classList.toggle('nut-photo--many', whole);
@@ -522,7 +533,7 @@
     if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
 
     clear(fields);
-    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read/.test(f); }));
+    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read|free reader alone/.test(f); }));
     if (flags.length) {
       fields.appendChild(h('h3', { text: 'Check first' }));
       fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));
@@ -585,7 +596,7 @@
             if (o.contains && !fields.querySelector('#nut-contains').value) fields.querySelector('#nut-contains').value = o.contains;
             setStatus('Ingredients replaced with the reading from ' + o.label + '. Compare with the photo, then save.', 'success');
           });
-          return h('div', { class: 'nut-other' }, [h('p', {}, [h('strong', { text: o.label + ': ' }), document.createTextNode(o.ingredients + (o.same ? ' (the same as above)' : ''))]), h('p', { class: 'field-hint', text: (o.differs || []).length ? 'Nutrition values differ on ' + o.differs.join(', ') + ', so this may be a different recipe.' : 'Nutrition values match.' }), o.same ? null : use]);
+          return h('div', { class: 'nut-other' }, [h('p', {}, [h('strong', { text: o.label + ': ' }), document.createTextNode(o.ingredients + (o.same ? ' (the same as above)' : ''))]), h('p', { class: 'field-hint', text: (o.differs || []).length ? 'Nutrition values differ on ' + (o.differs.length > 4 ? o.differs.length + ' lines' : o.differs.join(', ')) + ', so this may be a different recipe or an older label.' : 'Nutrition values match.' }), o.same ? null : use]);
         }))));
     }
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-contains', text: '“Contains:” allergen line' }), h('input', { type: 'text', id: 'nut-contains', 'data-f': 'contains', value: c.contains, disabled: locked, 'aria-describedby': 'nut-contains-hint' }), h('p', { class: 'field-hint', id: 'nut-contains-hint', text: 'Only what the label says. Leave empty if the label has no such line.' + (k.allergensSeen.length ? ' The ingredients mention: ' + k.allergensSeen.join(', ') + '.' : '') })]));

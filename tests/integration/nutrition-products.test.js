@@ -214,6 +214,8 @@ test("a pack photo with no ingredients is offered the ingredients of the product
   await repo.saveRead(at('Cumin Crackers', 'cumin', 3, { ...facts, calories: 170, nutrients: [{ ...facts.nutrients[0], amount: 14, dailyValue: 18 }, { ...facts.nutrients[1], amount: 5, dailyValue: 2 }, facts.nutrients[2]], ingredients: 'Seeds, cumin' }));
   await repo.saveRead(at('Rosemary Crackers', 'rosemary', 3, { ...facts, servingSize: 'whatever', calories: 150, ingredients: 'Seeds, rosemary' }));
   const others = (await call('GET', `${N}/panels/${pack}`)).body.panel.others;
-  assert.deepEqual(others.map((o) => [o.label.split(',')[0], o.differs]), [['Rosemary Crackers', []], ['Sea Salt Crackers', ['Total Carbohydrate']]], 'closest first; a label with three different values is left out');
+  assert.deepEqual(others.map((o) => [o.label.split(',')[0], o.differs]), [['Rosemary Crackers', []], ['Sea Salt Crackers', ['Total Carbohydrate']], ['Cumin Crackers', ['Calories', 'Total Fat', 'Total Carbohydrate']]], 'a photo with no ingredients is shown every candidate, closest first');
+  const withOwn = await repo.saveRead(at('Board Pack', 'board-pack', 11, { ...facts, calories: 150, ingredients: 'Seeds' }));
+  assert.deepEqual((await call('GET', `${N}/panels/${withOwn}`)).body.panel.others.map((o) => o.label.split(',')[0]), ['Rosemary Crackers', 'Sea Salt Crackers'], 'a photo with its own list is offered close matches only');
   assert.equal(others[1].ingredients, 'Seeds, sea salt');
 });

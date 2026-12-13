@@ -6,7 +6,7 @@ import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/por
 import { nutritionRepo } from '../lib/nutrition-store.js';
 import { scanStore, findLabelPhotos, readPhotos, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
-import { aiEnabled } from '../lib/nutrition-ai.js';
+import { aiEnabled, checkAi } from '../lib/nutrition-ai.js';
 
 /**
  * Team API for nutrition panels (server/lib/nutrition.js), mounted at /api/portal/nutrition.
@@ -33,7 +33,7 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '' });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0 });
 /** Photo lists waiting for a person to choose from (see POST /finds). Kept in memory like scans. */
 const finds = new Map();
 const findSummary = (f, { full = false } = {}) => ({
@@ -78,7 +78,7 @@ function view(row, { full = false } = {}) {
     hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
     sentAt: row.sent_at ?? null, sentBy: row.sent_by ?? '', sentHow: row.sent_how ?? '',
   };
-  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url, block: row.read?.panel?.block ?? null });
+  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url, block: row.read?.panel?.block ?? null, readers: row.read?.panel?.readers ?? 1 });
   return out;
 }
 
@@ -121,7 +121,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
     ? readPhotos(chosen, { shopify: chosenFrom.result.platform === 'shopify', store: chosenFrom.result.origin, ...handlers })
     : scanStore(url, { product, maxImages, ...handlers }));
   run({
-    onProgress: ({ done, total, found, products, productsDone, product: name }) => Object.assign(scan, { done, total, found, products, productsDone, productName: name }),
+    onProgress: ({ done, total, found, products, productsDone, product: name, aiError, aiEmpty }) => Object.assign(scan, { done, total, found, products, productsDone, productName: name, ...(aiError ? { aiError } : {}), ...(aiEmpty ? { aiEmpty } : {}) }),
     onPanel: async (p) => {
       const id = await repo.saveRead({
         store: new URL(p.productUrl).origin, product: p.product, handle: p.handle, productUrl: p.productUrl, imageUrl: p.src, position: p.position,
@@ -130,7 +130,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; scan.unread = (r.unread || []).slice(0, 40); scan.aiError = r.aiError || ''; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; scan.unread = (r.unread || []).slice(0, 40); scan.aiError = r.aiError || ''; scan.aiEmpty = r.aiEmpty || 0; })
     .catch((err) => {
       scan.status = 'failed';
       const raw = String(err.message || err).split('\n')[0];
@@ -185,6 +185,11 @@ nutrition.get('/finds/:id/photos/:n', wrap(async (req, res) => {
   try { got = await fetchPhoto(photo.src, 360); } catch (err) { if (!photo.fallback) throw new PortalError('That photo could not be loaded.', { code: 'not_found', status: 404 }); got = await fetchPhoto(photo.fallback, 360).catch(() => null); }
   if (!got) throw new PortalError('That photo could not be loaded.', { code: 'not_found', status: 404 });
   res.set('Content-Type', got.type).set('Cache-Control', 'private, max-age=3600').set('X-Content-Type-Options', 'nosniff').send(got.buffer);
+}));
+
+/** Is Claude answering? One small call to each model; says what went wrong if not. */
+nutrition.post('/ai-check', wrap(async (req, res) => {
+  res.json({ ok: true, check: await checkAi() });
 }));
 
 nutrition.get('/scans/:id', wrap(async (req, res) => {
@@ -272,9 +277,10 @@ async function fullView(repo, row) {
       v.others = (await repo.list({ store: row.store }))
         .filter((r) => r.id !== row.id && r.status !== 'rejected' && r.source !== 'assembled' && r.content.ingredients && r.content.nutrients.length >= 3)
         .map((r) => ({ r, differs: factDiffs(row.content, r.content).filter((d) => d !== 'Serving size') }))
-        .filter((x) => x.differs.length <= 2)
+        // A photo with no ingredient list of its own is shown every candidate, closest first: the person decides.
+        .filter((x) => x.differs.length <= 2 || !row.content.ingredients)
         .sort((x, y) => x.differs.length - y.differs.length)
-        .slice(0, 5).map(({ r, differs }) => ({ id: r.id, label: `${r.product}, ${sourceLabel(r)}`, ingredients: r.content.ingredients, contains: r.content.contains, differs, same: norm(r.content.ingredients) === norm(row.content.ingredients) }));
+        .slice(0, row.content.ingredients ? 5 : 8).map(({ r, differs }) => ({ id: r.id, label: `${r.product}, ${sourceLabel(r)}`, ingredients: r.content.ingredients, contains: r.content.contains, differs, same: norm(r.content.ingredients) === norm(row.content.ingredients) }));
     }
     return v;
   }
