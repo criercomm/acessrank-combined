@@ -576,7 +576,7 @@
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-ingredients', text: 'Ingredient list, exactly as on the label' }), h('textarea', { id: 'nut-ingredients', 'data-f': 'ingredients', rows: '4', value: c.ingredients, disabled: locked })]));
     if ((panel.others || []).length) {
       // The same label photographed elsewhere: its reading is a second opinion, never applied without a click.
-      fields.appendChild(h('div', { class: 'nut-others' }, [h('p', { class: 'field-hint', text: 'This label was also read on ' + (panel.others.length === 1 ? 'another photo' : panel.others.length + ' other photos') + ' with the same nutrition values. Where the ingredients differ, compare both with the photo:' })]
+      fields.appendChild(h('div', { class: 'nut-others' }, [h('p', { class: 'field-hint', text: (c.ingredients ? 'Other photos in this store carry the same or nearly the same nutrition values.' : 'This photo has no ingredient list, but other photos in this store carry the same or nearly the same nutrition values.') + ' Check the product name and what differs before you use one, then compare it with the label:' })]
         .concat(panel.others.map(function (o) {
           var use = h('button', { type: 'button', class: 'btn-small', text: 'Use this reading', 'aria-label': 'Use the ingredients read on ' + o.label });
           use.disabled = locked;
@@ -585,7 +585,7 @@
             if (o.contains && !fields.querySelector('#nut-contains').value) fields.querySelector('#nut-contains').value = o.contains;
             setStatus('Ingredients replaced with the reading from ' + o.label + '. Compare with the photo, then save.', 'success');
           });
-          return h('div', { class: 'nut-other' }, [h('p', {}, [h('strong', { text: o.label + ': ' }), document.createTextNode(o.ingredients + (o.same ? ' (the same as above)' : ''))]), o.same ? null : use]);
+          return h('div', { class: 'nut-other' }, [h('p', {}, [h('strong', { text: o.label + ': ' }), document.createTextNode(o.ingredients + (o.same ? ' (the same as above)' : ''))]), h('p', { class: 'field-hint', text: (o.differs || []).length ? 'Nutrition values differ on ' + o.differs.join(', ') + ', so this may be a different recipe.' : 'Nutrition values match.' }), o.same ? null : use]);
         }))));
     }
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-contains', text: '“Contains:” allergen line' }), h('input', { type: 'text', id: 'nut-contains', 'data-f': 'contains', value: c.contains, disabled: locked, 'aria-describedby': 'nut-contains-hint' }), h('p', { class: 'field-hint', id: 'nut-contains-hint', text: 'Only what the label says. Leave empty if the label has no such line.' + (k.allergensSeen.length ? ' The ingredients mention: ' + k.allergensSeen.join(', ') + '.' : '') })]));

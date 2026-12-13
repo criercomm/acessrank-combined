@@ -266,9 +266,15 @@ async function fullView(repo, row) {
     // The same label photographed elsewhere (same nutrition values, any product): its ingredients are a second opinion.
     if (row.content.nutrients.length >= 3) {
       const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      // Serving size wording is left out of the comparison: a pack often prints "7 crackers (28g)" where the
+      // product's own label prints "1 oz (28g)". Up to two differing values still counts as a likely match,
+      // shown with what differs, because one misread number shouldn't hide the photo that has the ingredients.
       v.others = (await repo.list({ store: row.store }))
-        .filter((r) => r.id !== row.id && r.status !== 'rejected' && r.source !== 'assembled' && r.content.ingredients && r.content.nutrients.length >= 3 && !factDiffs(row.content, r.content).length)
-        .slice(0, 5).map((r) => ({ id: r.id, label: `${r.product}, ${sourceLabel(r)}`, ingredients: r.content.ingredients, contains: r.content.contains, same: norm(r.content.ingredients) === norm(row.content.ingredients) }));
+        .filter((r) => r.id !== row.id && r.status !== 'rejected' && r.source !== 'assembled' && r.content.ingredients && r.content.nutrients.length >= 3)
+        .map((r) => ({ r, differs: factDiffs(row.content, r.content).filter((d) => d !== 'Serving size') }))
+        .filter((x) => x.differs.length <= 2)
+        .sort((x, y) => x.differs.length - y.differs.length)
+        .slice(0, 5).map(({ r, differs }) => ({ id: r.id, label: `${r.product}, ${sourceLabel(r)}`, ingredients: r.content.ingredients, contains: r.content.contains, differs, same: norm(r.content.ingredients) === norm(row.content.ingredients) }));
     }
     return v;
   }

@@ -203,3 +203,17 @@ test('a product is reviewed as one from two photos, and its photos are set aside
   assert.equal((await call('DELETE', `${N}/panels/${review.id}`)).status, 200);
   assert.deepEqual(await statuses(), [['photo 3', 'pending'], ['photo 5', 'pending'], ['photo 6', 'pending']]);
 });
+
+test("a pack photo with no ingredients is offered the ingredients of the product whose label it repeats", async () => {
+  const repo = nutritionRepo(store);
+  const T = 'https://borrow.example';
+  const at = (product, handle, n, content) => ({ ...read(product, handle, n, content), store: T, productUrl: `${T}/products/${handle}`, imageUrl: `${T}/img/${handle}-${n}.jpg` });
+  // The pack prints the serving its own way, and one number was read differently.
+  const pack = await repo.saveRead(at('Board Pack', 'board-pack', 10, { ...facts, servingSize: '7 crackers (28g)', calories: 150 }));
+  await repo.saveRead(at('Sea Salt Crackers', 'sea-salt', 3, { ...facts, servingSize: '1 oz (28g)', calories: 150, nutrients: [facts.nutrients[0], { ...facts.nutrients[1], amount: 9 }, facts.nutrients[2]], ingredients: 'Seeds, sea salt', contains: 'Sesame' }));
+  await repo.saveRead(at('Cumin Crackers', 'cumin', 3, { ...facts, calories: 170, nutrients: [{ ...facts.nutrients[0], amount: 14, dailyValue: 18 }, { ...facts.nutrients[1], amount: 5, dailyValue: 2 }, facts.nutrients[2]], ingredients: 'Seeds, cumin' }));
+  await repo.saveRead(at('Rosemary Crackers', 'rosemary', 3, { ...facts, servingSize: 'whatever', calories: 150, ingredients: 'Seeds, rosemary' }));
+  const others = (await call('GET', `${N}/panels/${pack}`)).body.panel.others;
+  assert.deepEqual(others.map((o) => [o.label.split(',')[0], o.differs]), [['Rosemary Crackers', []], ['Sea Salt Crackers', ['Total Carbohydrate']]], 'closest first; a label with three different values is left out');
+  assert.equal(others[1].ingredients, 'Seeds, sea salt');
+});

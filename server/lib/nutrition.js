@@ -301,7 +301,10 @@ export function parsePanel(readings) {
     out.servingSize = (raw.match(/^[^)]*\)/) || [raw])[0].trim();
     if (/\(\d+9\)$/.test(out.servingSize)) out.flags.push(`Serving size was read as "${out.servingSize}". The last 9 is probably a "g" (grams).`);
   }
-  m = first(/((?:about\s*)?\d+(?:\.\d)?)\s*servings?\s*per\s*container/i) || first(/servings?\s*per\s*container\s*[:.]?\s*((?:about\s*)?\d+(?:\.\d)?)/i);
+  // "About 6 servings per pouch", "Servings per container: about 5", "Servings: 4". Labels name the pack many ways.
+  const PACK = '(?:container|pouch|package|packet|pack|pkg|bag|box|bottle|can|jar|tin|carton|tub|bar|tray|sachet|stick)';
+  const COUNT = '((?:about|approx(?:imately|\\.)?|usually|varied)?\\s*\\d+(?:\\.\\d)?)';
+  m = first(new RegExp(`${COUNT}\\s*servings?\\s*per\\s*${PACK}`, 'i')) || first(new RegExp(`servings?\\s*per\\s*${PACK}\\s*[:.]?\\s*${COUNT}`, 'i')) || first(/^[ \t]*servings\s*[:.]\s*((?:about\s*)?\d+(?:\.\d)?)\s*$/im);
   if (m) out.servingsPerContainer = m[1].trim();
   // Calories: every number near the word is a candidate (on table-style labels the big number sits on its own
   // line); the one that agrees with the fat, carbohydrate and protein is chosen once those are read, below.
@@ -668,6 +671,7 @@ export function checkContent(content) {
   }
   if (rows.length && content.calories === null) flags.push('Calories are missing.');
   if (rows.length && !content.servingSize) flags.push('Serving size is missing.');
+  if (rows.length && !content.servingsPerContainer) flags.push('Servings per container is missing. Most labels print it just above the serving size (“About 6 servings per pouch”). Add it from the photo, or leave it empty if the label has none.');
   const open = (content.servingSize || '').split('(').length - (content.servingSize || '').split(')').length;
   if (open !== 0) flags.push(`Serving size "${content.servingSize}" has a bracket that never ${open > 0 ? 'closes' : 'opens'}, so part of it was cut off. Complete it from the photo.`);
   // A part can't be bigger than the whole it belongs to (labels round, so allow 1).
