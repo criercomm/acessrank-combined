@@ -33,8 +33,9 @@ let server; let base; let shop; let shopUrl; const asked = [];
 let mode = 'ok';
 const claude = async (url, options) => {
   const body = JSON.parse(options.body);
-  asked.push({ url, key: options.headers['x-api-key'], tool: body.tools?.[0]?.name ?? '', model: body.model, images: Array.isArray(body.messages[0].content) ? body.messages[0].content.filter((b) => b.type === 'image').length : 0 });
+  asked.push({ url, key: options.headers['x-api-key'] ?? options.headers.authorization, tool: body.tools?.[0]?.name ?? '', model: body.model, images: Array.isArray(body.messages[0].content) ? body.messages[0].content.filter((b) => b.type === 'image').length : 0 });
   const reply = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json });
+  if (mode === 'bearer-only' && !options.headers.authorization) return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
   if (mode === 'refused') return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
   if (!body.tools) return reply(200, { content: [{ type: 'text', text: 'ok' }] });
   if (body.tools[0].name === 'report_photos') {
@@ -188,6 +189,16 @@ test('"Check Claude" says what each model answered, and why when it fails', asyn
   assert.equal(bad.models.length, 2);
   assert.ok(bad.models.every((m) => !m.ok && m.status === 401 && /authentication_error: invalid x-api-key/.test(m.error)));
   assert.ok(!JSON.stringify(bad).includes('test-key'));
+  assert.deepEqual(bad.key, { kind: 'not a Claude key (it does not start with sk-ant-)', length: 17, tidied: false, spaces: false });
+  // A key pasted with quotes and a trailing space is tidied, and a key the service only takes as a Bearer token still works.
+  process.env.ANTHROPIC_API_KEY = " 'sk-ant-usr-abc123' "; mode = 'bearer-only'; _setAiFetchForTests(claude); asked.length = 0;
+  const good = (await team.post('/api/portal/nutrition/ai-check')).body.check;
+  assert.ok(good.models.every((m) => m.ok), JSON.stringify(good.models));
+  assert.equal(good.sentAs, 'Authorization: Bearer');
+  assert.deepEqual(good.key, { kind: 'sk-ant-usr', length: 17, tidied: true, spaces: false });
+  assert.deepEqual(asked.map((a) => a.key), ['sk-ant-usr-abc123', 'Bearer sk-ant-usr-abc123', 'Bearer sk-ant-usr-abc123']);
+  assert.ok(!JSON.stringify(good).includes('abc123'));
+  mode = 'ok'; _setAiFetchForTests(claude);
   delete process.env.ANTHROPIC_API_KEY;
   assert.deepEqual((await team.post('/api/portal/nutrition/ai-check')).body.check, { enabled: false, off: false, models: [] });
 });

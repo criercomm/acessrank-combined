@@ -395,7 +395,8 @@
       var bad = c.models.filter(function (m) { return !m.ok; });
       setStatus(c.models.map(function (m) {
         return 'For ' + m.use + ' (' + m.model + '): ' + (m.ok ? 'answered in ' + (m.ms / 1000).toFixed(1) + ' seconds' : 'failed' + (m.status ? ' with ' + m.status : '') + ', ' + m.error) + '.';
-      }).join(' ') + (c.off ? ' Claude is switched off by a setting.' : ''), bad.length || c.off ? 'error' : 'success');
+      }).join(' ') + (c.off ? ' Claude is switched off by a setting.' : '')
+        + (bad.length && c.key ? ' The key stored on the server: kind ' + c.key.kind + ', ' + c.key.length + ' characters' + (c.key.tidied ? ', with stray spaces or quotes around it (ignored)' : '') + (c.key.spaces ? ', with a space or line break inside it' : '') + '; sent as ' + c.sentAs + '.' : ''), bad.length || c.off ? 'error' : 'success');
     }).catch(fail);
   });
   root.querySelector('[data-nut-pick-close]').addEventListener('click', function () { pick.hidden = true; findBtn.focus(); });

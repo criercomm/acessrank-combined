@@ -13,9 +13,22 @@ const API = 'https://api.anthropic.com/v1/messages';
 const defaultFetch = (...args) => fetch(...args);
 let doFetch = defaultFetch;
 /** Tests answer in Claude's place, so nothing leaves the machine. */
-export function _setAiFetchForTests(fn) { doFetch = fn || defaultFetch; }
+export function _setAiFetchForTests(fn) { doFetch = fn || defaultFetch; authStyle = 'key'; }
 
-export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY && process.env.NUTRITION_AI !== 'off';
+/** The key as stored, minus the stray spaces or quotes a paste into a terminal can leave around it. */
+const apiKey = () => String(process.env.ANTHROPIC_API_KEY || '').trim().replace(/^['"“”‘’]+|['"“”‘’]+$/g, '').trim();
+export const aiEnabled = () => !!apiKey() && process.env.NUTRITION_AI !== 'off';
+/**
+ * How the key is sent. Console keys normally go in x-api-key; if the service refuses that with 401, the same
+ * key is tried once as "Authorization: Bearer" and whichever works is kept for the rest of the run.
+ */
+let authStyle = 'key';
+const authHeaders = (style = authStyle) => ({ 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...(style === 'bearer' ? { authorization: `Bearer ${apiKey()}` } : { 'x-api-key': apiKey() }) });
+/** What the stored key looks like, without showing it: its kind (the part before the secret), its length, and whether it needed tidying. */
+function keyShape() {
+  const raw = String(process.env.ANTHROPIC_API_KEY || ''); const k = apiKey();
+  return { kind: (k.match(/^sk-ant-[a-z]+\d*/) || [k ? 'not a Claude key (it does not start with sk-ant-)' : 'empty'])[0], length: k.length, tidied: raw !== k, spaces: /\s/.test(k) };
+}
 const findModel = () => process.env.NUTRITION_AI_FIND_MODEL || 'claude-haiku-5-5';
 const readModel = () => process.env.NUTRITION_AI_READ_MODEL || 'claude-sonnet-5-5';
 export const aiModels = () => ({ find: findModel(), read: readModel() });
@@ -35,7 +48,11 @@ async function ask({ model, system, content, tool, maxTokens = 1500, timeoutMs =
     if (attempt) await sleep(1500 * attempt * attempt);
     let res;
     try {
-      res = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(timeoutMs), headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body });
+      res = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(timeoutMs), headers: authHeaders(), body });
+      if (res.status === 401 && authStyle === 'key') {
+        const again = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(timeoutMs), headers: authHeaders('bearer'), body });
+        if (again.status !== 401) { authStyle = 'bearer'; res = again; }
+      }
     } catch (err) { last = /timeout|aborted/i.test(String(err.name + err.message)) ? 'it took too long to answer' : 'it could not be reached'; continue; }
     if (res.status === 429 || res.status >= 500) { last = res.status === 429 ? 'it is busy (rate limit)' : `it answered with an error (${res.status})`; continue; }
     const data = await res.json().catch(() => ({}));
@@ -146,12 +163,17 @@ export async function readLabel(image, nutrients) {
  * no credit, rate limit, no route out). Returns what happened and how long it took; never the key.
  */
 export async function checkAi() {
-  if (!process.env.ANTHROPIC_API_KEY) return { enabled: false, off: false, models: [] };
+  if (!apiKey()) return { enabled: false, off: false, models: [] };
   const models = [];
   for (const [use, model] of [['finding labels', findModel()], ['reading labels', readModel()]]) {
     const started = Date.now(); const out = { use, model, ok: false, status: 0, ms: 0, error: '' };
     try {
-      const res = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(30000), headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply with the word ok.' }] }) });
+      const body = JSON.stringify({ model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply with the word ok.' }] });
+      let res = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(30000), headers: authHeaders(), body });
+      if (res.status === 401 && authStyle === 'key') {
+        const again = await doFetch(API, { method: 'POST', signal: AbortSignal.timeout(30000), headers: authHeaders('bearer'), body });
+        if (again.status !== 401) { authStyle = 'bearer'; res = again; }
+      }
       out.status = res.status; out.ok = res.ok;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) out.error = `${String(data?.error?.type || 'error')}: ${String(data?.error?.message || '').slice(0, 240)}`;
@@ -160,5 +182,5 @@ export async function checkAi() {
     out.ms = Date.now() - started;
     models.push(out);
   }
-  return { enabled: aiEnabled(), off: process.env.NUTRITION_AI === 'off', models };
+  return { enabled: aiEnabled(), off: process.env.NUTRITION_AI === 'off', models, key: keyShape(), sentAs: authStyle === 'bearer' ? 'Authorization: Bearer' : 'x-api-key' };
 }
