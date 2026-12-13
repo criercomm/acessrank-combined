@@ -1,0 +1,179 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The quick way in: list a store's photos, let Claude mark the ones that look like labels, let a person
+ * confirm, and read only those, with Claude and the free reader side by side. Claude is played by a
+ * stand-in here, so nothing leaves the machine and no key is needed.
+ */
+
+process.env.NODE_ENV = 'test';
+process.env.SCAN_ALLOW_PRIVATE = '1';
+process.env.IP_HASH_SALT = 'test-salt-that-is-long-enough-to-be-valid-32';
+process.env.PORTAL_ADMIN_EMAIL = 'Team@Accessrank.test';
+process.env.PORTAL_ADMIN_PASSWORD = 'admin-password-for-tests';
+process.env.LIMIT_API_BURST_PER_MIN = '5000';
+process.env.LIMIT_PORTAL_LOGIN_BURST_PER_MIN = '5000';
+delete process.env.ANTHROPIC_API_KEY;
+
+const app = (await import('../../server/app.js')).default;
+const { MemoryStore, _setStoreForTests } = await import('../../server/lib/store.js');
+const { SESSION_COOKIE } = await import('../../server/lib/portal.js');
+const { closeOcr, mergeAi, parsePanel } = await import('../../server/lib/nutrition.js');
+const { _setAiFetchForTests, aiEnabled } = await import('../../server/lib/nutrition-ai.js');
+const { closeBrowser } = await import('../../server/lib/browser.js');
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'nutrition');
+
+let server; let base; let shop; let shopUrl; const asked = [];
+/** What the stand-in answers. mode: 'ok' | 'refused'. */
+let mode = 'ok';
+const claude = async (url, options) => {
+  const body = JSON.parse(options.body);
+  asked.push({ url, key: options.headers['x-api-key'], tool: body.tools[0].name, model: body.model, images: body.messages[0].content.filter((b) => b.type === 'image').length });
+  const reply = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json });
+  if (mode === 'refused') return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+  if (body.tools[0].name === 'report_photos') {
+    // Three photos, in the store's order: a plain photo, a label, and a label the stand-in "misses".
+    return reply(200, { content: [{ type: 'tool_use', name: 'report_photos', input: { photos: [{ photo: 1, nutrition_facts: false, ingredients: false }, { photo: 2, nutrition_facts: true, ingredients: true }, { photo: 3, nutrition_facts: false, ingredients: false }] } }] });
+  }
+  return reply(200, { content: [{ type: 'tool_use', name: 'record_label', input: {
+    has_nutrition_facts: true, has_ingredients: true, serving_size: '1 can (120g)', servings_per_container: '1', calories: 210,
+    nutrients: [{ nutrient: 'totalFat', amount: 12, unit: 'g', daily_value: 15 }, { nutrient: 'sodium', amount: 460, unit: 'mg', daily_value: 20 }, { nutrient: 'totalCarbohydrate', amount: 6, unit: 'g', daily_value: 2 }, { nutrient: 'protein', amount: 19, unit: 'g', daily_value: null }, { nutrient: 'not-a-nutrient', amount: 1, unit: 'g' }],
+    ingredients: 'Ingredients: Wild tuna, olive oil, potatoes*, sea salt. *Organic', contains: 'Fish (Tuna)', may_contain: 'sesame', hard_to_read: ['Sodium amount'],
+  } }] });
+};
+
+before(async () => {
+  _setStoreForTests(await MemoryStore.create());
+  _setAiFetchForTests(claude);
+  server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  shop = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const src = (n) => `http://127.0.0.1:${shop.address().port}/img/${n}`;
+    if (u.pathname === '/products.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ products: [
+        { title: 'Provence Nicoise', handle: 'provence-nicoise', images: [{ src: src('not-a-label.jpg') }, { src: src('label-tabular.jpg') }] },
+        { title: 'Variety Pack', handle: 'variety-pack', images: [{ src: src('label-tabular.jpg') }, { src: src('label-columns.jpg') }] },
+      ] }));
+    }
+    const m = u.pathname.match(/^\/img\/([\w.-]+)$/);
+    if (m && fs.existsSync(path.join(dir, m[1]))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(path.join(dir, m[1]))); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => shop.listen(0, '127.0.0.1', r));
+  shopUrl = `http://127.0.0.1:${shop.address().port}`;
+});
+
+after(async () => {
+  _setAiFetchForTests(null);
+  delete process.env.ANTHROPIC_API_KEY;
+  await closeOcr(); await closeBrowser();
+  await new Promise((r) => shop.close(r));
+  await new Promise((r) => server.close(r));
+});
+
+function browser() {
+  let cookie = '';
+  const call = async (method, pathname, json) => {
+    const res = await fetch(base + pathname, { method, redirect: 'manual', headers: { 'X-Forwarded-For': '203.0.113.52', ...(cookie ? { Cookie: cookie } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : undefined });
+    for (const set of res.headers.getSetCookie()) { const [pair] = set.split(';'); if (pair.startsWith(`${SESSION_COOKIE}=`)) cookie = pair.endsWith('=') ? '' : pair; }
+    const type = res.headers.get('content-type') || '';
+    return { status: res.status, headers: res.headers, body: type.includes('json') ? await res.json() : type.startsWith('image/') ? Buffer.from(await res.arrayBuffer()) : await res.text() };
+  };
+  return { get: (p) => call('GET', p), post: (p, j) => call('POST', p, j ?? {}) };
+}
+const signIn = async () => { const team = browser(); assert.equal((await team.post('/api/portal/login', { email: 'team@accessrank.test', password: 'admin-password-for-tests' })).status, 200); return team; };
+const finish = async (team, kind, id) => { for (let i = 0; i < 600; i++) { const r = await team.get(`/api/portal/nutrition/${kind}s/${id}`); assert.equal(r.status, 200); if (r.body[kind].status !== 'running') return r.body[kind]; await new Promise((r2) => setTimeout(r2, 250)); } throw new Error('never finished'); };
+
+test('two readings are put together: Claude first, the free reader as a second opinion', () => {
+  const free = parsePanel(['Nutrition Facts\nServing size 1 oz (28g)\nCalories 160\nTotal Fat 13g 17%\nSodium 140mg 6%\nTotal Carbohydrate 7g 3%\nDietary Fiber 2g 7%\nProtein 7g\nINGREDIENTS: Sunflower Seeds, Pumpkin Seeds, Maple Syrup, Ohve Oil.']);
+  const ai = { servingSize: '1 oz (28g)', servingsPerContainer: 'About 6', calories: 160, nutrients: [{ key: 'totalFat', amount: 13, unit: 'g', lessThan: false, dailyValue: 17 }, { key: 'sodium', amount: 110, unit: 'mg', lessThan: false, dailyValue: 5 }, { key: 'totalCarbohydrate', amount: 7, unit: 'g', lessThan: false, dailyValue: 3 }, { key: 'protein', amount: 7, unit: 'g', lessThan: false, dailyValue: null }], ingredients: 'Sunflower Seeds, Pumpkin Seeds, Maple Syrup, Olive Oil.', contains: '', mayContain: 'sesame', hardToRead: [] };
+  const { content, panel } = mergeAi(free, ai);
+  assert.equal(content.servingsPerContainer, 'About 6');
+  assert.equal(content.nutrients.find((r) => r.key === 'sodium').amount, 110, "Claude's value is the one shown");
+  assert.ok(content.nutrients.find((r) => r.key === 'dietaryFiber'), 'a line only the free reader found is kept');
+  assert.match(content.ingredients, /Olive Oil\. May contain sesame$/);
+  const flags = panel.flags.join('\n');
+  assert.match(flags, /two readings disagree on Sodium \(110mg, 5% and 140mg, 6%\)/);
+  assert.match(flags, /only one of the two readings: Dietary Fiber/);
+  assert.match(flags, /ingredients differ on: "olive"/);
+  assert.match(flags, /May contain sesame/);
+  assert.doesNotMatch(flags, /Total Fat|Calories \(/, 'values both readers agree on are not flagged');
+});
+
+test('without a key: photos are listed and marked from their file names only', async () => {
+  assert.equal(aiEnabled(), false);
+  const team = await signIn();
+  assert.equal((await team.get('/api/portal/nutrition')).body.ai, false);
+  const anon = browser();
+  assert.equal((await anon.post('/api/portal/nutrition/finds', { url: shopUrl })).status, 401);
+  const started = await team.post('/api/portal/nutrition/finds', { url: shopUrl });
+  assert.equal(started.status, 202);
+  const find = await finish(team, 'find', started.body.find.id);
+  assert.equal(find.status, 'done'); assert.equal(find.ai, false);
+  assert.equal(find.photos.length, 3, 'a photo used on two products is listed once');
+  assert.deepEqual(find.products.map((p) => p.photos), [[0, 1], [2]]);
+  assert.ok(find.photos.every((ph) => ph.picked && !ph.looked), 'every file name here says "label"');
+  assert.equal(asked.length, 0, 'nothing was sent anywhere');
+  assert.ok(!JSON.stringify(find).includes('/img/'), "the store's photo addresses stay on the server");
+});
+
+test('with a key: Claude marks the labels, a person corrects the choice, and only those photos are read', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real'; mode = 'ok'; asked.length = 0;
+  const team = await signIn();
+  assert.equal((await team.get('/api/portal/nutrition')).body.ai, true);
+  const find = await finish(team, 'find', (await team.post('/api/portal/nutrition/finds', { url: shopUrl })).body.find.id);
+  assert.equal(find.ai, true);
+  assert.deepEqual(find.photos.map((ph) => ph.picked), [false, true, false]);
+  assert.deepEqual(asked.map((a) => [a.url, a.key, a.tool, a.images]), [['https://api.anthropic.com/v1/messages', 'test-key-not-real', 'report_photos', 3]]);
+  assert.ok(!JSON.stringify(find).includes('test-key'), 'the key never comes back');
+
+  const thumb = await team.get(`/api/portal/nutrition/finds/${find.id}/photos/1`);
+  assert.equal(thumb.status, 200); assert.match(thumb.headers.get('content-type'), /^image\//);
+  assert.equal((await team.get(`/api/portal/nutrition/finds/${find.id}/photos/9`)).status, 404);
+
+  assert.equal((await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [] })).status, 400);
+  assert.equal((await team.post('/api/portal/nutrition/scans', { find: 'nope', photos: [1] })).status, 404);
+  // The person keeps photo 1 and adds photo 2, which the stand-in missed.
+  const started = await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [1, 2, 2, 77] });
+  assert.equal(started.status, 202);
+  const scan = await finish(team, 'scan', started.body.scan.id);
+  assert.equal(scan.status, 'done'); assert.equal(scan.chosen, true);
+  assert.equal(scan.total, 2); assert.equal(scan.saved, 2); assert.equal(scan.aiError, '');
+  assert.equal(asked.filter((a) => a.tool === 'record_label').length, 2);
+
+  const list = (await team.get('/api/portal/nutrition')).body.panels;
+  assert.deepEqual(list.map((p) => p.product).sort(), ['Provence Nicoise', 'Variety Pack']);
+  const panel = (await team.get(`/api/portal/nutrition/panels/${list.find((p) => p.product === 'Provence Nicoise').id}`)).body.panel;
+  assert.equal(panel.status, 'pending', 'still waits for a person');
+  assert.equal(panel.content.calories, 210);
+  assert.equal(panel.content.servingSize, '1 can (120g)');
+  assert.equal(panel.content.nutrients.find((r) => r.key === 'sodium').amount, 460);
+  assert.match(panel.content.ingredients, /^Wild tuna, olive oil, potatoes\*, sea salt\. \*Organic\. May contain sesame$/);
+  assert.equal(panel.content.contains, 'Fish (Tuna)');
+  assert.match(panel.readFlags.join('\n'), /hard to read in the photo: Sodium amount/);
+  assert.ok(panel.readings.length > 0, "the free reader's text is kept as the second witness");
+});
+
+test('if Claude refuses the key, the work carries on with the free reader and says so', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real'; mode = 'refused'; asked.length = 0;
+  _setStoreForTests(await MemoryStore.create());
+  const team = await signIn();
+  const find = await finish(team, 'find', (await team.post('/api/portal/nutrition/finds', { url: shopUrl })).body.find.id);
+  assert.equal(find.status, 'done'); assert.equal(find.ai, false);
+  assert.match(find.aiError, /the API key was refused/);
+  assert.ok(!find.aiError.includes('test-key'));
+  const scan = await finish(team, 'scan', (await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [1] })).body.scan.id);
+  assert.equal(scan.status, 'done'); assert.equal(scan.saved, 1);
+  assert.match(scan.aiError, /the API key was refused/);
+  const list = (await team.get('/api/portal/nutrition')).body.panels;
+  assert.equal(list.length, 1);
+  assert.ok(list[0].hasNutrition, 'the free reader still read the label');
+});

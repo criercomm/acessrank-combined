@@ -263,6 +263,11 @@
       api('GET', BASE + '/scans/' + scan.id).then(function (data) {
         var s = data.scan;
         misses = 0;
+        if (s.status === 'running' && s.chosen) {
+          setStatus('Reading the chosen photos: ' + s.done + ' of ' + s.total + ' done' + (s.productName ? ' (now ' + s.productName + ')' : '') + '. About half a minute each.', 'busy');
+          poll = setTimeout(tick, 3000);
+          return;
+        }
         if (s.status === 'running') {
           setStatus('Reading ' + host(s.url) + ': ' + (s.products ? 'product ' + Math.min(s.productsDone + 1, s.products) + ' of ' + s.products + (s.productName ? ' (' + s.productName + ')' : '') + ', ' + plural(s.done, 'photo') + ' looked at, ' : 'getting the product list, ') + plural(s.found, 'panel') + ' found so far.', 'busy');
           poll = setTimeout(tick, 3000);
@@ -270,6 +275,12 @@
         }
         poll = null; startBtn.disabled = false;
         if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
+        if (s.chosen) {
+          setStatus('Finished: ' + plural(s.total, 'photo') + ' read, ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' left alone because ' + (s.kept === 1 ? 'it was' : 'they were') + ' already edited or reviewed' : '') + '.'
+            + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : ''), s.unread.length || s.aiError ? 'error' : 'success');
+          load().catch(fail);
+          return;
+        }
         var none = s.productsWithout.length ? ' No panel was found for ' + plural(s.productsWithout.length, 'product') + ': ' + s.productsWithout.slice(0, 12).join(', ') + (s.productsWithout.length > 12 ? ' and more' : '') + '.' : '';
         var early = s.stopped ? ' It stopped early because ' + s.stopped + ', after ' + s.productsDone + ' of ' + plural(s.products, 'product') + '. Run it again to carry on: panels already found are kept.' : '';
         setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found across ' + plural(s.productsDone, 'product') + ' (' + plural(s.total, 'photo') + ' looked at of ' + s.photos + '). ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.noProductsFound ? ' We couldn’t find a product list or a sitemap on this site, so only the home page was read. Enter its product pages one at a time.' : s.pageOnly ? ' Only that one page was read. Enter the site’s home page to go through every product.' : s.platform === 'woocommerce' ? ' (A WooCommerce store: read from its product list.)' : s.platform === 'sitemap' ? ' (Product pages found through the site’s sitemap.)' : '') + none + early, 'success');
@@ -284,6 +295,110 @@
     };
     tick();
   }
+  /* ------------------------------------------------- choosing the photos --- */
+  var findBtn = root.querySelector('[data-nut-find]');
+  var pick = root.querySelector('[data-nut-pick]');
+  var pickList = root.querySelector('[data-nut-pick-list]');
+  var pickSummary = root.querySelector('[data-nut-pick-summary]');
+  var pickCount = root.querySelector('[data-nut-pick-count]');
+  var pickRead = root.querySelector('[data-nut-pick-read]');
+  var found = null; var findPoll = null;
+  function countTicked() {
+    var n = pickList.querySelectorAll('input[type=checkbox]:checked').length;
+    pickCount.textContent = n ? plural(n, 'photo') + ' ticked' : 'Nothing ticked yet';
+    pickRead.disabled = !n;
+  }
+  function photoItem(ph, productTitle) {
+    var what = ph.facts && ph.ingredients ? 'nutrition facts and ingredients' : ph.facts ? 'nutrition facts' : ph.ingredients ? 'ingredients' : '';
+    var box = h('input', { type: 'checkbox', value: String(ph.n), checked: ph.picked, 'aria-label': productTitle + ', photo ' + ph.position + (what ? ' (looks like ' + what + ')' : '') });
+    box.addEventListener('change', countTicked);
+    var img = h('img', { src: BASE + '/finds/' + found.id + '/photos/' + ph.n, alt: '', loading: 'lazy', width: '150', height: '150' });
+    return h('li', { class: 'nut-pick-photo' + (ph.picked ? ' nut-pick-photo--marked' : '') }, [h('label', {}, [img, h('span', { class: 'nut-pick-cap' }, [box, h('span', { text: 'Photo ' + ph.position + (what ? ': ' + what : '') })])])]);
+  }
+  function showFound(find) {
+    found = find;
+    clear(pickList);
+    var byN = {}; find.photos.forEach(function (ph) { byN[ph.n] = ph; });
+    var marked = find.photos.filter(function (ph) { return ph.picked; }).length;
+    var withNone = [];
+    find.products.forEach(function (p) {
+      var photos = p.photos.map(function (n) { return byN[n]; });
+      var mine = photos.filter(function (ph) { return ph.picked; });
+      var rest = photos.filter(function (ph) { return !ph.picked; });
+      if (!mine.length) withNone.push(p.title);
+      var block = h('div', { class: 'nut-pick-product' }, [h('h3', { class: 'nut-sub', text: p.title })]);
+      if (mine.length) block.appendChild(h('ul', { class: 'nut-list nut-pick-row' }, mine.map(function (ph) { return photoItem(ph, p.title); })));
+      else block.appendChild(h('p', { class: 'field-hint', text: 'No label photo was spotted for this product.' }));
+      if (rest.length) {
+        // The other photos load only when asked for, so a big store doesn't fetch hundreds of pictures at once.
+        var more = h('details', { class: 'nut-pick-more' }, [h('summary', { text: 'Show the other ' + plural(rest.length, 'photo') })]);
+        more.addEventListener('toggle', function () {
+          if (!more.open || more.querySelector('ul')) return;
+          more.appendChild(h('ul', { class: 'nut-list nut-pick-row' }, rest.map(function (ph) { return photoItem(ph, p.title); })));
+        });
+        block.appendChild(more);
+      }
+      pickList.appendChild(block);
+    });
+    var how = find.ai ? 'Claude looked at ' + plural(find.photos.length, 'photo') + ' across ' + plural(find.products.length, 'product') + ' on ' + host(find.store) + ' and marked ' + (marked === 1 ? '1 as a label.' : marked + ' as labels.')
+      : plural(find.photos.length, 'photo') + ' listed across ' + plural(find.products.length, 'product') + ' on ' + host(find.store) + '. ' + (marked ? marked + ' marked from ' + (marked === 1 ? 'its' : 'their') + ' file name.' : 'None could be marked from the file names.') + ' Claude is not set up on this server, so open each product and tick its label photos.';
+    if (find.aiError) how += ' ' + find.aiError + ' The photos it did not get to are marked from their file names only.';
+    if (find.capped) how += ' The store has more photos than one list holds; give one product at a time for the rest.';
+    if (withNone.length && find.ai) how += ' No label was spotted for ' + plural(withNone.length, 'product') + '.';
+    pickSummary.textContent = how + ' Untick anything that is not a label, tick any that were missed, then read them. A product can have two: one for the nutrition facts and one for the ingredients.';
+    pick.hidden = false;
+    countTicked();
+    root.querySelector('#nut-pick-heading').focus();
+  }
+  function watchFind(find) {
+    findBtn.disabled = true;
+    var misses = 0;
+    var tick = function () {
+      api('GET', BASE + '/finds/' + find.id).then(function (data) {
+        misses = 0;
+        var f = data.find;
+        if (f.status === 'running') {
+          setStatus(f.stage === 'looking' ? 'Looking for labels: ' + f.done + ' of ' + plural(f.total, 'photo') + ' looked at…' : 'Listing the photos on ' + host(f.url) + (f.total ? ': ' + f.total + ' so far' : '') + '…', 'busy');
+          findPoll = setTimeout(tick, 2000);
+          return;
+        }
+        findPoll = null; findBtn.disabled = false;
+        if (f.status === 'failed') { setStatus('The photos on ' + host(f.url) + ' could not be listed: ' + (f.error || 'unknown error') + '.', 'error'); return; }
+        if (!f.photos.length) { setStatus('No product photos were found on ' + host(f.url) + '. Check the address, or give the address of one product page.', 'error'); return; }
+        setStatus('The photos are listed below. Choose the labels, then read them.', 'success');
+        showFound(f);
+      }).catch(function (error) {
+        misses += 1;
+        if (misses < 40) { findPoll = setTimeout(tick, 3000); return; }
+        findPoll = null; findBtn.disabled = false; fail(error);
+      });
+    };
+    tick();
+  }
+  findBtn.addEventListener('click', function () {
+    if (!form.elements.url.value.trim()) { setStatus("Enter the store's address.", 'error'); form.elements.url.focus(); return; }
+    setStatus('Starting…', 'busy');
+    pick.hidden = true;
+    api('POST', BASE + '/finds', { url: form.elements.url.value, product: form.elements.product.value }).then(function (data) {
+      watchFind(data.find);
+    }).catch(function (error) {
+      fail(error);
+      var field = error.field && form.elements[error.field];
+      if (field) field.focus();
+    });
+  });
+  root.querySelector('[data-nut-pick-close]').addEventListener('click', function () { pick.hidden = true; findBtn.focus(); });
+  pickRead.addEventListener('click', function () {
+    var ticked = Array.prototype.map.call(pickList.querySelectorAll('input[type=checkbox]:checked'), function (b) { return Number(b.value); });
+    if (!ticked.length || !found) return;
+    setStatus('Starting…', 'busy');
+    api('POST', BASE + '/scans', { find: found.id, photos: ticked }).then(function (data) {
+      pick.hidden = true;
+      watch(data.scan);
+      status.scrollIntoView({ block: 'center' });
+    }).catch(fail);
+  });
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     setStatus('Starting…', 'busy');
@@ -407,7 +522,7 @@
     if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
 
     clear(fields);
-    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain/.test(f); }));
+    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read/.test(f); }));
     if (flags.length) {
       fields.appendChild(h('h3', { text: 'Check first' }));
       fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));

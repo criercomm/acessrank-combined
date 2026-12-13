@@ -103,3 +103,36 @@ The whole-photo reading goes line by line across a label, so text printed beside
 `applyBlock` folds the result into the parsed panel. It is used unless it caught less of the list than the whole-photo reading. "May contain ..." is appended to the ingredients and flagged, because it is not a "Contains:" line. The block's position is kept (`read.panel.block`) so the review screen can show the cut-out. Nothing here is a source of truth: a person still compares every word with the photo before approval.
 
 On the review screen, a panel whose nutrition values equal another panel's in the same store (`factDiffs`) shows that panel's ingredients as a second opinion.
+
+## Choosing the photos, and Claude as a second reader
+
+Reading every photo in a store to find the few that are labels is slow (about 25 seconds a photo on the
+live server, an hour and a half for 66 products). The quick way has three steps.
+
+1. **List and mark** (`POST /api/portal/nutrition/finds`). `findLabelPhotos` lists the store's product
+   photos (Shopify, WooCommerce, sitemap or one page, same as the scan) and marks the likely labels. With
+   Claude set up, 512-pixel copies are shown to it eight at a time (`classifyPhotos`). Without it, a photo is
+   marked only if its file name or description says so.
+2. **A person confirms** on the Nutrition tab. Marked photos are shown per product; the rest load only when
+   "Show the other photos" is opened. Thumbnails come through `GET /finds/:id/photos/:n`, so the page never
+   loads from the store directly and only photos on the list can be fetched.
+3. **Read the ticked photos** (`POST /scans` with `{ find, photos }`). `readPhotos` reads each one with the
+   free reader and, at the same time, with Claude (`readLabel`). `mergeAi` puts the two together: Claude's
+   values where it gave one, the free reader's in the gaps, and a "Check first" line wherever the free reader
+   had a self-consistent value that differs. Claude is told to leave a value empty and name it when it can't
+   read it; those are listed too.
+
+Nothing about review changes. A panel read this way is still "To review", and a person compares it with the
+photo before approving.
+
+Setup: `fly secrets set ANTHROPIC_API_KEY=...` (never in the repo). `NUTRITION_AI=off` turns Claude off
+without removing the key. `NUTRITION_AI_FIND_MODEL` and `NUTRITION_AI_READ_MODEL` change the models (defaults
+`claude-haiku-5-5` and `claude-sonnet-5-5`). If Claude refuses the key, is out of credit or can't be reached,
+the page says so and the work carries on with the free reader. The key is sent only to api.anthropic.com and
+is never logged or returned. Product photos are public, but they are sent to Anthropic when this is on.
+
+Lists and scans are held in the server's memory, so the app must run as one machine that never sleeps
+(`fly scale count 1`). A deploy or restart during a read loses it; start it again.
+
+Tests: `tests/integration/nutrition-choose.test.js` plays Claude with a stand-in. It has not been run
+against the real API from the test environment, which cannot reach it.

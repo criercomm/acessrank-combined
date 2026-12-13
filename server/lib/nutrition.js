@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { log } from './logger.js';
 import { validateScanTarget, isAllowedHopSync, assertResolvesPublicly } from './ssrf.js';
 import { getBrowser } from './browser.js';
+import { aiEnabled, classifyPhotos, readLabel, AI_IMAGE_TYPES, AI_IMAGE_MAX_BYTES } from './nutrition-ai.js';
 
 const require = createRequire(import.meta.url);
 
@@ -22,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.6.0';
+export const NUTRITION_VERSION = '0.7.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -392,6 +393,56 @@ export function parsePanel(readings) {
   out.found = { nutrition: out.nutrients.length >= 3, ingredients: !!out.ingredients };
   out.counts = { ok: out.nutrients.filter((r) => r.check === 'ok').length, doubt: out.nutrients.filter((r) => r.check === 'doubt').length, unverified: out.nutrients.filter((r) => r.check === 'unverified').length };
   return out;
+}
+
+/**
+ * Two readers, one result. `panel` is what the free reader made of the photo; `ai` is Claude's transcription
+ * (see nutrition-ai.js). Claude's values are used where it gave one, the free reader's fill the gaps, and
+ * every place where the free reader had a self-consistent value that differs becomes a line under "Check
+ * first". Neither reader is trusted: this only decides what the reviewer starts from.
+ */
+export function mergeAi(panel, ai) {
+  const flags = [];
+  const content = { servingSize: ai.servingSize || panel.servingSize || '', servingsPerContainer: ai.servingsPerContainer || panel.servingsPerContainer || '', calories: ai.calories ?? panel.calories ?? null, nutrients: [], ingredients: '', contains: ai.contains || panel.contains || '' };
+  const differ = []; const onlyFree = [];
+  if (ai.calories !== null && panel.calories !== null && panel.calories !== undefined && ai.calories !== panel.calories && panel.caloriesFromMacros !== undefined && Math.abs(panel.caloriesFromMacros - panel.calories) <= Math.max(25, panel.calories * 0.2)) differ.push(`Calories (${ai.calories} and ${panel.calories})`);
+  const show = (r) => `${r.amount === null ? '' : `${r.lessThan ? 'less than ' : ''}${r.amount}${r.unit}`}${r.dailyValue === null || r.dailyValue === undefined ? '' : `${r.amount === null ? '' : ', '}${r.dailyValue}%`}`;
+  for (const n of NUTRIENTS) {
+    const a = ai.nutrients.find((r) => r.key === n.key); const f = panel.nutrients.find((r) => r.key === n.key);
+    if (a) {
+      content.nutrients.push({ key: a.key, amount: a.amount, unit: a.unit, lessThan: !!a.lessThan, dailyValue: a.dailyValue });
+      // The free reader misreads often, so only a value of its own that holds together counts as a second opinion.
+      const sound = f && f.amount !== null && (f.check === 'ok' || !n.dv);
+      if (sound && (f.amount !== a.amount || f.unit !== a.unit || (f.check === 'ok' && a.dailyValue !== null && f.dailyValue !== a.dailyValue))) differ.push(`${n.label} (${show(a)} and ${show(f)})`);
+    } else if (f) {
+      content.nutrients.push({ key: f.key, amount: f.amount, unit: f.unit, lessThan: !!f.lessThan, dailyValue: f.dailyValue });
+      onlyFree.push(n.label);
+    }
+  }
+  if (differ.length) flags.push(`The two readings disagree on ${differ.join('; ')}. The first of each pair is shown. Check ${differ.length === 1 ? 'it' : 'them'} against the photo.`);
+  if (onlyFree.length) flags.push(`Found by only one of the two readings: ${onlyFree.join(', ')}. Check ${onlyFree.length === 1 ? 'it is' : 'they are'} on the label.`);
+  const words = (t) => String(t || '').toLowerCase().replace(/may contain.*$/, '').match(/[a-zà-ſ0-9]+/g) || [];
+  if (ai.ingredients) {
+    content.ingredients = ai.ingredients;
+    if (panel.ingredients) {
+      const other = new Set(words(panel.ingredients));
+      const odd = [...new Set(words(ai.ingredients).filter((w) => w.length > 2 && !other.has(w)))];
+      // Many differences mean the free reader lost the block altogether, which says nothing about Claude's reading.
+      if (odd.length && odd.length <= Math.max(3, words(ai.ingredients).length * 0.3)) flags.push(`The two readings of the ingredients differ on: ${odd.slice(0, 8).map((w) => `"${w}"`).join(', ')}${odd.length > 8 ? ' and more' : ''}. Check ${odd.length === 1 ? 'that word' : 'those words'} against the photo.`);
+    }
+    if (ai.mayContain && !content.ingredients.toLowerCase().includes(`may contain ${ai.mayContain.toLowerCase()}`)) {
+      content.ingredients = `${content.ingredients.replace(/[.\s]+$/, '')}. May contain ${ai.mayContain}`;
+      flags.push(`The label also says "May contain ${ai.mayContain}". It was added after the ingredients because it is not a "Contains:" line. Check where the client wants it.`);
+    }
+  } else if (panel.ingredients) {
+    content.ingredients = panel.ingredients;
+    flags.push('Found by only one of the two readings: the ingredient list. Check it word by word.');
+    flags.push(...panel.flags.filter((f) => /readings disagreed|Tidied from the readings|asterisks|also says "May contain|odd characters/.test(f)));
+  }
+  if (ai.hardToRead.length) flags.push(`Marked as hard to read in the photo: ${ai.hardToRead.join('; ')}. Look at ${ai.hardToRead.length === 1 ? 'it' : 'these'} first.`);
+  flags.push(...panel.flags.filter((f) => /too small or soft/.test(f)));
+  const merged = { ...panel, flags, readers: 2, found: { nutrition: content.nutrients.length >= 3, ingredients: !!content.ingredients } };
+  return { content, panel: merged };
 }
 
 /* ================================================= content a person edits === */
@@ -1115,6 +1166,124 @@ export async function scanStore(rawUrl, { product = null, maxImages = 600, looks
     products: site.products.length, productsDone, productsWithout: without.slice(0, 300),
     imagesChecked: looked, imagesTotal: total, stopped, panels, errors, durationMs: Date.now() - started, pageOnly: site.platform === 'page',
     notes: ['Read by OCR. Every value must be checked against the photo by a person before it is used on a store.'],
+  };
+}
+
+/* ===================================================== choosing the photos === */
+
+/** A copy Claude can take: JPEG, PNG or WebP under the size limit; anything else is redrawn as a PNG. */
+async function forAi(image, width) {
+  if (AI_IMAGE_TYPES.test(image.type) && image.type !== 'image/gif' && image.buffer.length <= AI_IMAGE_MAX_BYTES && !width) return image;
+  if (AI_IMAGE_TYPES.test(image.type) && image.type !== 'image/gif' && width && image.buffer.length <= 300 * 1024) return image;
+  const prep = await prepare(image.buffer, image.type, { width: width || 2400, shrink: true });
+  return { buffer: prep.images[0], type: 'image/png' };
+}
+
+/**
+ * List a store's product photos and mark the ones that look like labels, for a person to confirm.
+ * With Claude set up, small copies of the photos are shown to it a few at a time. Without it, only a photo
+ * whose file name or description says so ("nutrition", "ingredients", "label") is marked.
+ *
+ * Returns { origin, platform, ai, aiError, products: [{ title, url, photos: [n] }], photos: [{ n, src, ... , facts, ingredients, picked }] }.
+ */
+export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600, onProgress = () => {} } = {}) {
+  const site = await listSite(rawUrl, { product });
+  const shopify = site.platform === 'shopify';
+  const photos = []; const products = []; const seen = new Set(); let capped = false;
+  const hinted = (img) => HINT.test(decodeURIComponent(img.src.split('?')[0].split('/').pop() || '')) || HINT.test(img.alt || '');
+  for (const p of site.products) {
+    let images = p.images; let title = p.title;
+    if (!images || !images.length) {
+      const page = await listPageImages(p.url).catch(() => null);
+      images = page ? page.images : [];
+      if (page && page.title && (!title || p.titleGuess)) title = page.title;
+    }
+    const group = { title: title || p.url, url: p.url, photos: [] };
+    for (const img of images) {
+      const key = img.src.split('?')[0];
+      if (seen.has(key)) continue;
+      if (photos.length >= maxPhotos) { capped = true; break; }
+      seen.add(key);
+      const photo = { n: photos.length, src: img.src, fallback: img.fallback || null, alt: img.alt || '', position: img.position, product: img.product || title || '', handle: img.handle || '', productUrl: img.productUrl || p.url, hinted: hinted(img), facts: false, ingredients: false, looked: false, picked: false };
+      photos.push(photo); group.photos.push(photo.n);
+    }
+    if (group.photos.length) products.push(group);
+    onProgress({ done: 0, total: photos.length, stage: 'listing' });
+    if (capped) break;
+  }
+  let ai = aiEnabled(); let aiError = '';
+  if (ai) {
+    const small = async (photo) => {
+      const u = new URL(photo.src);
+      if (shopify) { u.searchParams.set('width', '512'); u.searchParams.set('format', 'pjpg'); }
+      let got;
+      try { got = await fetchPhoto(u.href, 512); } catch (err) { if (!photo.fallback) throw err; got = await fetchPhoto(photo.fallback, 512); }
+      if (got.buffer.length < 3000) throw new Error('an icon');
+      return forAi({ buffer: got.buffer, type: got.type }, 512);
+    };
+    const batches = []; for (let i = 0; i < photos.length; i += 8) batches.push(photos.slice(i, i + 8));
+    let done = 0; let next = 0;
+    const worker = async () => {
+      while (next < batches.length && !aiError) {
+        const batch = batches[next++];
+        const loaded = (await Promise.all(batch.map((ph) => small(ph).then((image) => ({ ph, image }), () => null)))).filter(Boolean);
+        if (loaded.length) {
+          try {
+            const answers = await classifyPhotos(loaded.map((x) => x.image));
+            loaded.forEach((x, i) => { x.ph.facts = answers[i].facts; x.ph.ingredients = answers[i].ingredients; x.ph.looked = answers[i].answered; });
+          } catch (err) { aiError = err.message; log.warn('nutrition: claude could not sort photos', { err: err.message }); }
+        }
+        done += batch.length;
+        onProgress({ done, total: photos.length, stage: 'looking' });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (aiError && !photos.some((ph) => ph.looked)) ai = false;
+  }
+  for (const ph of photos) ph.picked = ph.looked ? (ph.facts || ph.ingredients) : ph.hinted;
+  return { origin: site.origin, platform: site.platform, ai, aiError, capped, products, photos };
+}
+
+/**
+ * Read the photos a person chose. Each is read by the free reader and, when Claude is set up, by Claude at
+ * the same time; mergeAi puts the two together. Same result shape as scanStore.
+ */
+export async function readPhotos(chosen, { shopify = false, store = '', onProgress = () => {}, onPanel = async () => {} } = {}) {
+  const started = Date.now();
+  const panels = []; const errors = []; const unread = []; let looked = 0; let aiError = '';
+  const names = new Set(chosen.map((c) => c.productUrl));
+  for (const img of chosen) {
+    onProgress({ done: looked, total: chosen.length, found: panels.length, products: names.size, productsDone: 0, product: img.product });
+    try {
+      let full;
+      try { full = await fetchPhoto(img.src, 2600); } catch (err) { if (!img.fallback) throw err; full = await fetchPhoto(img.fallback, 2600); }
+      const mime = full.type;
+      const second = aiEnabled() && !aiError
+        ? forAi({ buffer: full.buffer, type: mime }).then((image) => readLabel(image, NUTRIENT_LIST)).catch((err) => { aiError = err.message; log.warn('nutrition: claude could not read a photo', { err: err.message }); return null; })
+        : Promise.resolve(null);
+      const read = await readImage(full.buffer, { mime });
+      let panel = parseRead(read); panel.flags.unshift(...tooSmall(read));
+      const ai = await second;
+      let content = null;
+      if (ai && (ai.nutrients.length || ai.ingredients)) ({ content, panel } = mergeAi(panel, ai));
+      if (panel.found.nutrition || panel.found.ingredients) {
+        const found = { product: img.product, handle: img.handle || '', productUrl: img.productUrl, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings, content: content ?? toContent(panel), ai: ai ? { ...ai } : null };
+        panels.push(found);
+        await onPanel(found);
+      } else unread.push(`${img.product || 'photo'}, photo ${img.position}`);
+    } catch (err) {
+      log.debug('nutrition: chosen photo failed', { src: img.src, err: err.message });
+      errors.push({ src: img.src, error: err.message.split('\n')[0] });
+      unread.push(`${img.product || 'photo'}, photo ${img.position}`);
+    }
+    looked += 1;
+  }
+  onProgress({ done: looked, total: chosen.length, found: panels.length, products: names.size, productsDone: names.size, product: '' });
+  return {
+    ok: true, kind: 'nutrition-panels', version: NUTRITION_VERSION, store, platform: shopify ? 'shopify' : 'chosen', noProductsFound: false,
+    products: names.size, productsDone: names.size, productsWithout: [], unread, aiError,
+    imagesChecked: looked, imagesTotal: chosen.length, stopped: '', panels, errors, durationMs: Date.now() - started, pageOnly: false, chosen: true,
+    notes: ['Read by OCR and, where set up, by Claude. Every value must be checked against the photo by a person before it is used on a store.'],
   };
 }
 

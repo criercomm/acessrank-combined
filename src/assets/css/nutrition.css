@@ -84,3 +84,17 @@
 .nut-others { margin: 6px 0 14px; font-size: 14px; }
 .nut-other { padding: 8px 0; border-top: 1px solid var(--hairline); }
 .nut-other p { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+/* Choosing the label photos: each product's photos in a row, no boxes. */
+.nut-pick-product { padding: 4px 0 14px; border-top: 1px solid var(--hairline); }
+.nut-pick-product .nut-sub { margin: 14px 0 8px; }
+.nut-pick-row { display: flex; flex-wrap: wrap; gap: 14px 16px; }
+.nut-pick-photo { width: 150px; }
+.nut-pick-photo label { display: block; cursor: pointer; }
+.nut-pick-photo img { display: block; width: 150px; height: 150px; object-fit: contain; background: #fff; border-radius: 6px; }
+.nut-pick-cap { display: flex; align-items: flex-start; gap: 7px; margin-top: 6px; font-size: 13.5px; line-height: 1.35; color: var(--text); }
+.nut-pick-cap input { width: 18px; height: 18px; flex: none; margin: 1px 0 0; }
+.nut-pick-more { margin-top: 8px; }
+.nut-pick-more summary { cursor: pointer; font-size: 14px; color: var(--text-soft); }
+.nut-pick-more ul { margin-top: 10px; }
+.nut-pick-actions { align-items: center; gap: 14px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--hairline); }

@@ -19,15 +19,30 @@
         <div class="field">
           <label for="nut-product">One product only (optional, Shopify)</label>
           <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
-          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product. A large store can take several minutes.</p>
+          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product.</p>
         </div>
       </div>
       <div class="row-actions">
-        <button class="btn-small btn-small--brand" type="submit" data-nut-start>Find panels</button>
+        <button class="btn-small btn-small--brand" type="button" data-nut-find>Find the label photos</button>
+        <button class="btn-small" type="submit" data-nut-start>Read every photo instead</button>
       </div>
+      <p class="field-hint" data-nut-how>“Find the label photos” lists the store's photos and marks the ones that look like labels. You confirm them, and only those are read. “Read every photo instead” is the old, slow way: it reads each photo to see whether it is a label.</p>
     </form>
 
     <p class="form-status portal-status" data-portal-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section nut-pick" aria-labelledby="nut-pick-heading" data-nut-pick hidden>
+      <div class="portal-section-head">
+        <h2 id="nut-pick-heading" tabindex="-1">Choose the label photos</h2>
+        <button class="btn-small" type="button" data-nut-pick-close>Close</button>
+      </div>
+      <p class="portal-meta" data-nut-pick-summary></p>
+      <div data-nut-pick-list></div>
+      <div class="row-actions nut-pick-actions">
+        <button class="btn btn-primary" type="button" data-nut-pick-read>Read the ticked photos</button>
+        <span class="portal-meta" data-nut-pick-count role="status" aria-live="polite"></span>
+      </div>
+    </section>
 
     <section class="portal-section" aria-labelledby="nut-list-heading">
       <div class="portal-section-head">
@@ -100,6 +115,18 @@
       <div class="portal-section-head">
         <h2 id="nut-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
+
+      <h3>Choose the label photos, then read only those</h3>
+      <p>The quick way to start a store. It replaces waiting for every photo to be read.</p>
+      <ul class="walk-about-list">
+        <li><strong>Find the label photos:</strong> enter the store and select “Find the label photos”. The store's photos are listed by product, with the ones that look like labels already ticked.</li>
+        <li><strong>You confirm:</strong> untick anything that isn't a label and open “Show the other photos” to tick one that was missed. A product can have two, one for the nutrition facts and one for the ingredients.</li>
+        <li><strong>Only the ticked photos are read,</strong> about half a minute each, instead of every photo in the store.</li>
+        <li><strong>Two readers:</strong> each photo is read by Claude and by the free reader. Claude's values are what you start from. Where the free reader had a sound value that differs, it is listed under “Check first”, along with anything Claude marked as hard to read.</li>
+        <li><strong>Your check is unchanged.</strong> Neither reader is a source of truth. Compare every number, the ingredients and the allergen line with the photo before you approve.</li>
+        <li><strong>If Claude can't be reached,</strong> the page says so and carries on with the free reader and file names.</li>
+        <li><strong>Not yet proven on a live store.</strong> This has passed with a stand-in for Claude only. Tell JP what the first real run gets wrong.</li>
+      </ul>
 
       <h3>Any kind of site</h3>
       <p>The scan no longer needs Shopify. Enter a store's home page and it finds the products itself.</p>

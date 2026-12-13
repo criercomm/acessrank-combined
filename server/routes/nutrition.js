@@ -4,8 +4,9 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, findLabelPhotos, readPhotos, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
+import { aiEnabled } from '../lib/nutrition-ai.js';
 
 /**
  * Team API for nutrition panels (server/lib/nutrition.js), mounted at /api/portal/nutrition.
@@ -32,7 +33,24 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '' });
+/** Photo lists waiting for a person to choose from (see POST /finds). Kept in memory like scans. */
+const finds = new Map();
+const findSummary = (f, { full = false } = {}) => ({
+  id: f.id, url: f.url, product: f.product, status: f.status, startedAt: f.startedAt, finishedAt: f.finishedAt || null, done: f.done, total: f.total, stage: f.stage, error: f.error || null,
+  ...(full && f.result ? {
+    store: f.result.origin, platform: f.result.platform, ai: f.result.ai, aiError: f.result.aiError, capped: f.result.capped,
+    products: f.result.products.map((p) => ({ title: p.title, url: p.url, photos: p.photos })),
+    photos: f.result.photos.map((ph) => ({ n: ph.n, position: ph.position, alt: ph.alt, facts: ph.facts, ingredients: ph.ingredients, looked: ph.looked, picked: ph.picked })),
+  } : {}),
+});
+function pruneFinds() {
+  const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+  for (const [id, f] of finds) if (f.status !== 'running' && Date.parse(f.startedAt) < cutoff) finds.delete(id);
+  // Thumbnails are held per list; keep the newest few lists only.
+  const done = [...finds.values()].filter((f) => f.status !== 'running');
+  for (const f of done.slice(0, Math.max(0, done.length - 4))) finds.delete(f.id);
+}
 function pruneScans() {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   for (const [id, s] of scans) if (s.status !== 'running' && Date.parse(s.startedAt) < cutoff) scans.delete(id);
@@ -73,13 +91,23 @@ nutrition.get('/', wrap(async (req, res) => {
   const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : null;
   const store = typeof req.query.store === 'string' && req.query.store ? req.query.store.slice(0, 300) : null;
   const [stores, rows] = await Promise.all([repo.stores(), repo.list({ store, status })]);
-  res.json({ ok: true, version: NUTRITION_VERSION, nutrients: NUTRIENT_LIST, stores, panels: rows.map((r) => view(r)), scans: [...scans.values()].reverse().slice(0, 10).map(scanSummary) });
+  res.json({ ok: true, version: NUTRITION_VERSION, ai: aiEnabled(), nutrients: NUTRIENT_LIST, stores, panels: rows.map((r) => view(r)), scans: [...scans.values()].reverse().slice(0, 10).map(scanSummary) });
 }));
 
 nutrition.post('/scans', wrap(async (req, res) => {
   pruneScans();
-  const url = cleanUrl(req.body?.url);
-  const product = cleanProduct(req.body?.product);
+  // Either a whole-store scan, or the photos a person ticked on a list made by POST /finds.
+  let chosen = null; let chosenFrom = null;
+  if (req.body?.find !== undefined) {
+    chosenFrom = finds.get(String(req.body.find));
+    if (!chosenFrom || !chosenFrom.result) throw new PortalError('That list of photos is no longer here. Find the label photos again.', { code: 'not_found', status: 404 });
+    const want = [...new Set((Array.isArray(req.body.photos) ? req.body.photos : []).map(Number))].filter((n) => Number.isInteger(n) && chosenFrom.result.photos[n]);
+    if (!want.length) throw new PortalError('Tick at least one photo to read.', { code: 'invalid', status: 400 });
+    if (want.length > 200) throw new PortalError('That is more than 200 photos. Untick some, or read them in two goes.', { code: 'invalid', status: 400 });
+    chosen = want.map((n) => chosenFrom.result.photos[n]);
+  }
+  const url = chosenFrom ? chosenFrom.url : cleanUrl(req.body?.url);
+  const product = chosenFrom ? '' : cleanProduct(req.body?.product);
   const maxImages = Math.min(1500, Math.max(1, Number(req.body?.max) || 600));
   if ([...scans.values()].some((s) => s.status === 'running')) {
     throw new PortalError('A scan is already running. Wait for it to finish, then start the next.', { code: 'busy', status: 429 });
@@ -88,18 +116,21 @@ nutrition.post('/scans', wrap(async (req, res) => {
   scans.set(scan.id, scan);
   log.info('nutrition scan started', { url, by: scan.startedBy });
   const repo = nutritionRepo(await getStore());
-  scanStore(url, {
-    product, maxImages,
+  if (chosen) scan.chosen = true;
+  const run = (handlers) => (chosen
+    ? readPhotos(chosen, { shopify: chosenFrom.result.platform === 'shopify', store: chosenFrom.result.origin, ...handlers })
+    : scanStore(url, { product, maxImages, ...handlers }));
+  run({
     onProgress: ({ done, total, found, products, productsDone, product: name }) => Object.assign(scan, { done, total, found, products, productsDone, productName: name }),
     onPanel: async (p) => {
       const id = await repo.saveRead({
         store: new URL(p.productUrl).origin, product: p.product, handle: p.handle, productUrl: p.productUrl, imageUrl: p.src, position: p.position,
-        ocrConfidence: p.ocrConfidence, read: { panel: p.panel, readings: p.readings.map((t) => String(t).slice(0, 6000)) }, content: toContent(p.panel),
+        ocrConfidence: p.ocrConfidence, read: { panel: p.panel, readings: p.readings.map((t) => String(t).slice(0, 6000)), ...(p.ai ? { ai: p.ai } : {}) }, content: p.content ?? toContent(p.panel),
       });
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; scan.unread = (r.unread || []).slice(0, 40); scan.aiError = r.aiError || ''; })
     .catch((err) => {
       scan.status = 'failed';
       const raw = String(err.message || err).split('\n')[0];
@@ -109,6 +140,51 @@ nutrition.post('/scans', wrap(async (req, res) => {
     })
     .finally(() => { scan.finishedAt = new Date().toISOString(); });
   res.status(202).json({ ok: true, scan: scanSummary(scan) });
+}));
+
+/**
+ * Step one of the quick way in: list a store's product photos and mark the ones that look like labels
+ * (Claude looks at small copies when it is set up; otherwise file names decide). A person then ticks the
+ * right ones and POST /scans reads only those.
+ */
+nutrition.post('/finds', wrap(async (req, res) => {
+  pruneFinds();
+  const url = cleanUrl(req.body?.url);
+  const product = cleanProduct(req.body?.product);
+  if ([...finds.values()].some((f) => f.status === 'running')) {
+    throw new PortalError('Photos are already being listed. Wait for that to finish, then start the next.', { code: 'busy', status: 429 });
+  }
+  const find = { id: crypto.randomUUID(), url, product, status: 'running', startedAt: new Date().toISOString(), startedBy: who(req), done: 0, total: 0, stage: 'listing', error: null, result: null };
+  finds.set(find.id, find);
+  log.info('nutrition photo list started', { url, by: find.startedBy });
+  findLabelPhotos(url, { product, onProgress: ({ done, total, stage }) => Object.assign(find, { done, total, stage }) })
+    .then((r) => { find.result = r; find.status = 'done'; find.total = r.photos.length; })
+    .catch((err) => {
+      find.status = 'failed';
+      const raw = String(err.message || err).split('\n')[0];
+      find.error = /^HTTP 40[34]/.test(raw) ? "that address couldn't be opened (the site answered “not found” or refused us). Check the address, or give the address of one product page"
+        : /^HTTP 429|^HTTP 5/.test(raw) ? 'the site is refusing automated visits right now. Try again later' : raw.replace(/\.$/, '').slice(0, 200);
+      log.error('nutrition photo list failed', { url, err: err.message });
+    })
+    .finally(() => { find.finishedAt = new Date().toISOString(); });
+  res.status(202).json({ ok: true, find: findSummary(find) });
+}));
+
+nutrition.get('/finds/:id', wrap(async (req, res) => {
+  const find = finds.get(String(req.params.id));
+  if (!find) throw new PortalError('That list of photos is no longer here.', { code: 'not_found', status: 404 });
+  res.json({ ok: true, find: findSummary(find, { full: find.status === 'done' }) });
+}));
+
+/** A small copy of one listed photo, for the page to show (the portal only shows images from its own address). */
+nutrition.get('/finds/:id/photos/:n', wrap(async (req, res) => {
+  const find = finds.get(String(req.params.id));
+  const photo = find?.result?.photos[Number(req.params.n)];
+  if (!photo) throw new PortalError('That photo is no longer here.', { code: 'not_found', status: 404 });
+  let got;
+  try { got = await fetchPhoto(photo.src, 360); } catch (err) { if (!photo.fallback) throw new PortalError('That photo could not be loaded.', { code: 'not_found', status: 404 }); got = await fetchPhoto(photo.fallback, 360).catch(() => null); }
+  if (!got) throw new PortalError('That photo could not be loaded.', { code: 'not_found', status: 404 });
+  res.set('Content-Type', got.type).set('Cache-Control', 'private, max-age=3600').set('X-Content-Type-Options', 'nosniff').send(got.buffer);
 }));
 
 nutrition.get('/scans/:id', wrap(async (req, res) => {
