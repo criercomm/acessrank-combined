@@ -67,7 +67,8 @@
     var steps = root.querySelector('[data-walk-steps]');
     clear(findings); clear(steps);
     if (!r) { counts.textContent = run.error || ''; root.querySelector('[data-walk-none]').hidden = true; root.querySelector('[data-walk-notes]').textContent = ''; return; }
-    counts.textContent = plural(r.findings.length, 'finding') + ': ' + (r.counts.high || 0) + ' high, ' + (r.counts.medium || 0) + ' medium, ' + (r.counts.low || 0) + ' low';
+    counts.textContent = plural(r.findings.length, 'finding') + ': ' + (r.counts.high || 0) + ' high, ' + (r.counts.medium || 0) + ' medium, ' + (r.counts.low || 0) + ' low'
+      + (r.owners && (r.owners.app || r.owners.platform) ? '. ' + r.owners.theme + ' in the theme' + (r.owners.app ? ', ' + r.owners.app + ' in apps' : '') + (r.owners.platform ? ', ' + r.owners.platform + ' in the platform’s own parts' : '') : '');
     root.querySelector('[data-walk-none]').hidden = r.findings.length > 0;
     r.findings.slice().sort(function (a, b) { return ORDER[a.severity] - ORDER[b.severity]; }).forEach(function (f) {
       var where = f.element && f.element.selector ? f.element.selector + (f.count > 1 ? ' and ' + (f.count - 1) + ' more like it' : '') : '';
@@ -78,6 +79,8 @@
         ]),
         h('p', { class: 'walk-finding-meta', text: [f.pattern, f.wcag ? 'WCAG ' + f.wcag : '', f.bestPractice ? 'best practice' : '', f.step].filter(Boolean).join(' · ') }),
         h('p', { class: 'walk-finding-detail', text: f.detail }),
+        f.owner && f.owner.kind === 'app' ? h('p', { class: 'walk-finding-owner', text: 'Belongs to ' + f.owner.name + ', not the theme. Look for a setting in the app first; otherwise it goes to the app’s maker, and into the client’s list of known limits until they fix it.' }) : null,
+        f.owner && f.owner.kind === 'platform' ? h('p', { class: 'walk-finding-owner', text: 'Belongs to ' + f.owner.name + ' itself. We can’t change it: record it in the client’s list of known limits.' }) : null,
         where ? h('p', { class: 'walk-finding-where' }, [h('code', { text: where })]) : null,
       ]));
     });
@@ -124,7 +127,7 @@
         misses = 0;
         var run = d.run;
         if (run.status === 'running') {
-          setStatus('Walking ' + host(run.url) + '… ' + Math.round((Date.now() - started) / 1000) + ' seconds so far. It usually takes one to two minutes.', 'busy');
+          setStatus('Walking ' + host(run.url) + '… ' + Math.round((Date.now() - started) / 1000) + ' seconds so far. It usually takes about two minutes.', 'busy');
           return;
         }
         clearInterval(poll); poll = null; current = null;
@@ -155,7 +158,7 @@
     setStatus('Starting the walk-through…', 'busy');
     api('POST', '/api/portal/walk', { url: url, product: form.elements.product.value.trim() }).then(function (d) {
       current = d.run.id;
-      setStatus('Walking ' + host(d.run.url) + '… It usually takes one to two minutes. You can leave this page open and keep working.', 'busy');
+      setStatus('Walking ' + host(d.run.url) + '… It usually takes about two minutes. You can leave this page open and keep working.', 'busy');
       loadRuns();
       watch(d.run.id, Date.now());
     }, function (err) {

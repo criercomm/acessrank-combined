@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.0';
+export const WALK_VERSION = '0.4.1';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -711,6 +711,32 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const CART_CALL = /\/cart\b|add[-_]to[-_]cart|basket|\/bag\b|shopping-cart|\/carts?\/|cart[-_]?items?/i;
 const isCartCall = (req) => req.method() !== 'GET' && (CART_CALL.test(req.url()) || CART_CALL.test(req.postData() || '') || (req.isNavigationRequest() && req.resourceType() === 'document'));
 const HEADER = 'header, #shopify-section-header, [class*="site-header" i], [role="banner"]';
+/**
+ * Whose code a finding sits in, judged from the element's address and markup. It decides what happens next:
+ * the theme is ours to fix, an app's own widget is fixed in the app's settings or reported to its maker, and
+ * the platform's parts (Shopify's captcha badge, Shop Pay) can only be recorded as a known limit.
+ */
+const OWNERS = [
+  ['platform', 'Shopify', /shop-hcaptcha|shopify-payment-button|shop-pay|shopify-pay|shop-login|ShopifyChat|shopify-chat|shopify-pc__|preview-bar|shopify-accelerated|web-pixel/i],
+  ['app', 'Judge.me reviews', /\bjdgm[-_]|judgeme/i],
+  ['app', 'Seal Subscriptions', /sealsubs|\bsls-/i],
+  ['app', 'Recharge subscriptions', /\brc[-_](widget|container|template)|recharge/i],
+  ['app', 'Klaviyo', /klaviyo|\bkl-private|needsclick/i],
+  ['app', 'Yotpo reviews', /yotpo/i], ['app', 'Loox reviews', /\bloox/i], ['app', 'Stamped reviews', /stamped(-|io)/i], ['app', 'Okendo reviews', /okendo|\boke-/i],
+  ['app', 'Rebuy', /\brebuy/i], ['app', 'Privy', /\bprivy/i], ['app', 'Justuno', /justuno/i], ['app', 'Attentive', /attentive/i], ['app', 'Postscript', /postscript|\bps-(popup|widget)/i],
+  ['app', 'Gorgias chat', /gorgias/i], ['app', 'Tidio chat', /tidio/i], ['app', 'Zendesk', /zendesk|\bzE[-_]|web-widget/i], ['app', 'Intercom', /intercom/i],
+  ['app', 'Afterpay', /afterpay/i], ['app', 'Klarna', /klarna/i], ['app', 'Affirm', /\baffirm/i],
+  ['app', 'an accessibility overlay', /accessibe|acsb-|userway|\buwy\b|equalweb|audioeye/i],
+];
+export function ownerOf(element) {
+  if (!element || element.body) return { kind: 'theme', name: '' };
+  const where = `${element.selector || ''} ${(element.html || '').slice(0, 300)}`;
+  for (const [kind, name, re] of OWNERS) if (re.test(where)) return { kind, name };
+  return { kind: 'theme', name: '' };
+}
+/** A carousel's duplicate slides: the same control again, not another problem. */
+const CLONE = /slick-cloned|swiper-slide-duplicate|flickity.*is-clone|owl-item\.cloned|\.cloned?\b|splide__slide--clone/i;
+
 /** How to call a control in a sentence when it has no name. */
 const called = (d) => (d.name ? `"${d.name.slice(0, 80)}"` : 'a control with no name');
 
@@ -732,9 +758,9 @@ class Walk {
     this.seenFindings.add(key);
     // The same problem on many elements (12 "Sold out" buttons) is one finding with a count.
     const same = this.findings.find((f) => f.pattern === pattern && f.step === step && f.detail === detail);
-    if (same) { same.count += 1; if (element && same.alsoOn.length < 10) same.alsoOn.push(element.selector); return; }
+    if (same) { if (element && CLONE.test(element.selector || '')) return; same.count += 1; if (element && same.alsoOn.length < 10) same.alsoOn.push(element.selector); return; }
     const p = PATTERNS[pattern];
-    this.findings.push({ pattern, wcag: extra.wcag ?? p.wcag, severity: extra.severity ?? p.severity, bestPractice: extra.bestPractice ?? !!p.bestPractice, title: extra.title ?? p.title, step, detail, element, count: 1, alsoOn: [] });
+    this.findings.push({ pattern, wcag: extra.wcag ?? p.wcag, severity: extra.severity ?? p.severity, bestPractice: extra.bestPractice ?? !!p.bestPractice, title: extra.title ?? p.title, step, detail, element, owner: ownerOf(element), count: 1, alsoOn: [] });
   }
 
   async step(label, fn) {
@@ -1163,7 +1189,7 @@ class Walk {
  * @param {{ level?: 'free', budgetMs?: number, product?: string }} options  product: a product page on the same
  *   store to shop (for example "/products/accessibility-test-product"), instead of picking one
  */
-export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_000, product = null } = {}) {
+export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_000, product = null } = {}) {
   if (level !== 'free') throw new ScanError('bad_level', 'Only the free walk-through is available.');
   const started = Date.now();
   const walk = new Walk(started + budgetMs);
@@ -1451,63 +1477,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       });
     }
 
-    /* --- product list: quick view ---------------------------------------- */
-    // Many stores let a shopper open a product from a list without leaving the page. It is a second product
-    // page in a pop-up, usually built by a different app or section, and it gets its own keyboard test.
-    await walk.step('Product list: open a product in quick view', async () => {
-      const findOpener = () => {
-        const cardOf = (el) => el.closest('li,article,[class*="card" i],[class*="product-item" i],[class*="grid__item" i],[class*="product" i]');
-        const all = [...document.querySelectorAll('main button, main a, main [role="button"], [class*="collection" i] button, [class*="collection" i] a')].filter((el) => window.__ar.visible(el) && !el.disabled && !el.closest('header,footer,nav'));
-        const pops = (el) => el.tagName !== 'A' || el.matches('[aria-haspopup],[role="button"]') || /^(#|javascript:)/i.test(el.getAttribute('href') || '') || /#!?\/products?\//i.test(el.getAttribute('href') || '');
-        const named = all.find((el) => pops(el) && /quick[\s-]?(view|shop|add|buy|look)|choose options|select options/i.test(window.__ar.name(el) + ' ' + el.className + ' ' + (el.getAttribute('data-action') || '')));
-        // A product card whose link opens an overlay on the same page (a "#!/products/..." address).
-        const hashed = all.find((el) => el.tagName === 'A' && /#!?\/products?\//i.test(el.getAttribute('href') || '') && cardOf(el));
-        const pick = named || hashed;
-        return pick ? window.__ar.mark(pick, 'quick-opener') : null;
-      };
-      // Where product lists usually are: this page, then the store's own list pages.
-      const places = [url.href];
-      const linked = await home.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href)
-        .filter((h) => h.startsWith(location.origin) && /\/(collections\/[^/?#]+|shop|store|products|product-category\/[^/?#]+|pages\/shop)\/?$/i.test(new URL(h).pathname))).catch(() => []);
-      for (const l of linked) if (!places.includes(l) && places.length < 3) places.push(l);
-      if (site.platform === 'Shopify' && places.length < 4) places.push(`${origin}/collections/all`);
-      const list = await walk.newPage(desk);
-      try {
-        let opener = null; let where = '';
-        for (const place of places) {
-          if (walk.left() < 45000) break;
-          try { await walk.goto(list, place); } catch { continue; }
-          await wait(place === url.href ? 1500 : 800);
-          await walk.handleSurprises(list, 'Product list');
-          opener = await list.evaluate(findOpener).catch(() => null);
-          if (opener) { where = new URL(place).pathname; break; }
-        }
-        if (!opener) return { note: `No quick view found on ${places.length === 1 ? 'the home page' : `the home page or ${places.length - 1} product list${places.length === 2 ? '' : 's'}`}. If products only open on their own pages, there is nothing to test here.` };
-        const openerName = await list.evaluate((sel) => window.__ar.name(document.querySelector(sel)), opener).catch(() => '');
-        const startPath = new URL(list.url()).pathname;
-        await list.evaluate(() => window.__ar.liveReset());
-        const during = async (container) => {
-          const live = await list.evaluate(() => window.__ar.liveRead()).catch(() => null);
-          if (live && live.writes > 6) walk.add('P04', 'Quick view', `When the quick view opens, a status message is written ${live.writes} times ("${(live.texts[0] || '').slice(0, 60)}"), so a screen reader repeats itself.`, null, { severity: 'medium' });
-          await walk.order(list, 'Quick view', container, 'in the quick view');
-          await walk.options(list, 'Quick view', container);
-          return null;
-        };
-        const container = await walk.openAndTest(list, {
-          name: 'the quick view', opener, step: 'Quick view', axeState: 'Quick view (open)', during, waitMs: 6000,
-          find: () => {
-            const boxes = [...document.querySelectorAll('quick-add-modal, quick-view, [class*="quick" i][class*="modal" i], [class*="quick" i][class*="view" i], [id*="quick" i][class*="modal" i], [class*="quickview" i], [id*="quickview" i], [class*="quick-add" i]')]
-              .filter((el) => window.__ar.visible(el) && el.getAttribute('aria-hidden') !== 'true' && el.getBoundingClientRect().height > 120 && !el.matches('button,a'));
-            const outer = boxes.find((el) => !boxes.some((o) => o !== el && o.contains(el)));
-            return outer ? window.__ar.mark(outer, 'quick-box') : null;
-          },
-        });
-        if (new URL(list.url()).pathname !== startPath) return { note: `"${openerName.slice(0, 40)}" on ${where} goes to the product's own page, so there is no quick view to test.` };
-        if (!container) return { partial: true, note: `Pressed "${openerName.slice(0, 40)}" on ${where}, but nothing opened that we could test.` };
-        return { note: `Opened with "${openerName.slice(0, 40)}" on ${where}.` };
-      } finally { await list.close().catch(() => {}); }
-    });
-
+    let addedToCart = false;
     /* --- cart drawer ------------------------------------------------------ */
     const findDrawer = () => {
       // Dawn's <cart-drawer> is the box; it counts as open once it has its "active" class or shows its panel.
@@ -1543,7 +1513,71 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       } finally { await page.close().catch(() => {}); }
     });
 
-    let addedToCart = false;
+    /* --- product list: quick view ---------------------------------------- */
+    // Many stores let a shopper open a product from a list without leaving the page. It is a second product
+    // page in a pop-up, usually built by a different app or section, and it gets its own keyboard test.
+    await walk.step('Product list: open a product in quick view', async () => {
+      const findOpener = () => {
+        const cardOf = (el) => el.closest('li,article,[class*="card" i],[class*="product-item" i],[class*="grid__item" i],[class*="product" i]');
+        const all = [...document.querySelectorAll('main button, main a, main [role="button"], [class*="collection" i] button, [class*="collection" i] a')].filter((el) => window.__ar.visible(el) && !el.disabled && !el.closest('header,footer,nav'));
+        const pops = (el) => el.tagName !== 'A' || el.matches('[aria-haspopup],[role="button"]') || /^(#|javascript:)/i.test(el.getAttribute('href') || '') || /#!?\/products?\//i.test(el.getAttribute('href') || '');
+        const text = (el) => window.__ar.name(el) + ' ' + el.className + ' ' + (el.getAttribute('data-action') || '');
+        // "Quick add" and "Quick buy" usually put the item straight in the cart. They count only when the button
+        // says it opens a pop-up; pressing one that doesn't would shop, not look.
+        const opensPopup = (el) => el.matches('[aria-haspopup="dialog"],[aria-haspopup="true"]') || !!el.closest('modal-opener,[data-modal-opener]');
+        const named = all.find((el) => pops(el) && /quick[\s-]?(view|shop|look)|choose options|select options/i.test(text(el)))
+          || all.find((el) => pops(el) && opensPopup(el) && /quick[\s-]?(add|buy)/i.test(text(el)));
+        // A product card whose link opens an overlay on the same page (a "#!/products/..." address).
+        const hashed = all.find((el) => el.tagName === 'A' && /#!?\/products?\//i.test(el.getAttribute('href') || '') && cardOf(el));
+        const pick = named || hashed;
+        return pick ? window.__ar.mark(pick, 'quick-opener') : null;
+      };
+      // Where product lists usually are: this page, then the store's own list pages.
+      const places = [url.href];
+      const linked = await home.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href)
+        .filter((h) => h.startsWith(location.origin) && /\/(collections\/[^/?#]+|shop|store|products|product-category\/[^/?#]+|pages\/shop)\/?$/i.test(new URL(h).pathname))).catch(() => []);
+      for (const l of linked) if (!places.includes(l) && places.length < 3) places.push(l);
+      if (site.platform === 'Shopify' && places.length < 4) places.push(`${origin}/collections/all`);
+      const list = await walk.newPage(desk);
+      try {
+        let opener = null; let where = '';
+        for (const place of places) {
+          if (walk.left() < 45000) break;
+          try { await walk.goto(list, place); } catch { continue; }
+          await wait(place === url.href ? 1500 : 800);
+          await walk.handleSurprises(list, 'Product list');
+          opener = await list.evaluate(findOpener).catch(() => null);
+          if (opener) { where = new URL(place).pathname; break; }
+        }
+        if (!opener) return { note: `No quick view found on ${places.length === 1 ? 'the home page' : `the home page or ${places.length - 1} product list${places.length === 2 ? '' : 's'}`}. If products only open on their own pages, there is nothing to test here.` };
+        const openerName = await list.evaluate((sel) => window.__ar.name(document.querySelector(sel)), opener).catch(() => '');
+        const startPath = new URL(list.url()).pathname;
+        let added = false;
+        list.on('request', (r) => { if (isCartCall(r)) added = true; });
+        await list.evaluate(() => window.__ar.liveReset());
+        const during = async (container) => {
+          const live = await list.evaluate(() => window.__ar.liveRead()).catch(() => null);
+          if (live && live.writes > 6) walk.add('P04', 'Quick view', `When the quick view opens, a status message is written ${live.writes} times ("${(live.texts[0] || '').slice(0, 60)}"), so a screen reader repeats itself.`, null, { severity: 'medium' });
+          await walk.order(list, 'Quick view', container, 'in the quick view');
+          await walk.options(list, 'Quick view', container);
+          return null;
+        };
+        const container = await walk.openAndTest(list, {
+          name: 'the quick view', opener, step: 'Quick view', axeState: 'Quick view (open)', during, waitMs: 6000,
+          find: () => {
+            const boxes = [...document.querySelectorAll('quick-add-modal, quick-view, [class*="quick" i][class*="modal" i], [class*="quick" i][class*="view" i], [id*="quick" i][class*="modal" i], [class*="quickview" i], [id*="quickview" i], [class*="quick-add" i]')]
+              .filter((el) => window.__ar.visible(el) && el.getAttribute('aria-hidden') !== 'true' && el.getBoundingClientRect().height > 120 && !el.matches('button,a'));
+            const outer = boxes.find((el) => !boxes.some((o) => o !== el && o.contains(el)));
+            return outer ? window.__ar.mark(outer, 'quick-box') : null;
+          },
+        });
+        if (added) { addedToCart = true; if (!container) return { note: `"${openerName.slice(0, 40)}" on ${where} puts the item straight in the cart, so it is not a quick view. The cart is emptied at the end.` }; }
+        if (new URL(list.url()).pathname !== startPath) return { note: `"${openerName.slice(0, 40)}" on ${where} goes to the product's own page, so there is no quick view to test.` };
+        if (!container) return { partial: true, note: `Pressed "${openerName.slice(0, 40)}" on ${where}, but nothing opened that we could test.` };
+        return { note: `Opened with "${openerName.slice(0, 40)}" on ${where}.` };
+      } finally { await list.close().catch(() => {}); }
+    });
+
     if (prod && !soldOut) {
       await walk.step('Add to cart and use the cart drawer', async () => {
         for (let attempt = 1; attempt <= 2; attempt++) {
@@ -1758,6 +1792,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       steps: walk.steps,
       findings: walk.findings,
       counts,
+      owners: { theme: walk.findings.filter((f) => f.owner.kind === 'theme').length, app: walk.findings.filter((f) => f.owner.kind === 'app').length, platform: walk.findings.filter((f) => f.owner.kind === 'platform').length },
       axeStates: walk.axeStates,
       notes: [
         'This is an automated keyboard walk-through, not human testing. It cannot judge alt text, reading order or how a real screen reader behaves, and it is not a conformance (VPAT) test.',

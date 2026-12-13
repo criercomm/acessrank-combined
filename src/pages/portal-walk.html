@@ -5,7 +5,7 @@
     <header class="portal-head">
       <div class="portal-head-text">
         <h1 tabindex="-1">Walk-through</h1>
-        <p class="portal-meta">Shops a store with only a keyboard, the way a human tester does: menus, pop-ups, the photo gallery, the cart drawer and the cart page, with the axe rules run in every state it opens. It takes one to two minutes. It adds one item to the cart, removes it again and never goes to checkout. Team use only for now; the free check on the site is unchanged. <a href="#walk-new-heading">What's new</a> · <a href="#walk-about-heading">How it works and what it can't do</a>.</p>
+        <p class="portal-meta">Shops a store with only a keyboard, the way a human tester does: menus, pop-ups, the photo gallery, the cart drawer and the cart page, with the axe rules run in every state it opens. It takes about two minutes. It adds one item to the cart, removes it again and never goes to checkout. Team use only for now; the free check on the site is unchanged. <a href="#walk-new-heading">What's new</a> · <a href="#walk-about-heading">How it works and what it can't do</a>.</p>
       </div>
     </header>
 
@@ -70,7 +70,11 @@
         <li><strong>Tab order</strong> (new pattern P19): a control whose tab position was set by hand, and places where Tab moves backwards along a row or back up a column. Sticky bars and moving carousels are left out.</li>
         <li><strong>How to fix P19:</strong> remove any <code>tabindex</code> above 0, and where the layout was flipped with CSS (reversed rows, reordered grid items), put the items in the page in the order they appear on screen.</li>
         <li><strong>Expect some false alarms on tab order.</strong> It has passed on our practice store only. Layouts that are deliberately two-column can look like a backwards step; tell JP which ones are wrong so the check can be tuned.</li>
-        <li><strong>It takes a little longer:</strong> about 10 to 15 seconds more per store.</li>
+        <li><strong>“Quick add” is not pressed</strong> unless the button says it opens a pop-up, because it usually puts the item straight in the cart. The empty cart is tested before the quick view, so nothing can fill it first.</li>
+        <li><strong>Whose code it is:</strong> each finding now says when it sits in an app's widget (reviews, subscriptions, pop-ups, chat) or in the platform's own parts (Shopify's captcha badge, Shop Pay) instead of the theme. The summary line counts the three. Theme findings are ours to fix; app findings start with the app's settings; platform findings go in the client's list of known limits.</li>
+        <li><strong>Carousel copies aren't counted.</strong> A carousel that duplicates its slides used to multiply a finding's count.</li>
+        <li><strong>To walk a draft theme</strong> on Shopify, use the theme's “Share preview” link as the store address. Untested so far: tell JP how the first one goes.</li>
+        <li><strong>It takes a little longer:</strong> about two minutes a store, with a limit of two and a half.</li>
       </ul>
 
       <h3>Stores that aren't on Shopify</h3>

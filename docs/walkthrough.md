@@ -63,6 +63,20 @@ Each finding has a pattern ID from the Human Testing Pattern Library, the WCAG c
   more than 24px above. Fixed and sticky bars, running animations and carousels are skipped. Three or more
   backwards steps make it medium, fewer make it low. Proven on the practice store only.
 
+## Whose code a finding is in (0.4.1)
+
+Each finding carries `owner: { kind: 'theme' | 'app' | 'platform', name }`, judged from the element's address
+and markup against a short list (`OWNERS` in `walkthrough.js`): review, subscription, pop-up, chat and
+pay-later apps, accessibility overlays, and Shopify's own captcha badge, Shop Pay and chat. Anything not on
+the list counts as the theme. The result's `owners` gives the three totals. Add an app to the list when a
+store turns up one we don't know. A finding with no element (a focus or announcement finding about a whole
+step) is counted as the theme's.
+
+Carousel duplicates (`slick-cloned`, `swiper-slide-duplicate` and the like) no longer add to a finding's count.
+"Quick add" and "Quick buy" buttons are only opened as a quick view when they declare a pop-up
+(`aria-haspopup`, or inside `modal-opener`); otherwise they would put an item in the cart. The budget is
+150 seconds.
+
 ## What it can't do
 
 It is an automated keyboard walk-through, not human testing. It can't judge whether alt text describes the picture, whether reading order makes sense, whether an announcement says enough, or how a real screen reader behaves. It doesn't read text inside images (nutrition panels) and doesn't enter checkout. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.

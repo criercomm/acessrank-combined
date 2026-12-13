@@ -211,7 +211,7 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
 <section class="tins"><h2>Our tins</h2><img src="/img/tins.png" alt="${good ? 'Three tins stacked on a kitchen counter' : 'Our tins'}" width="240" height="120"></section>
 <h2>Shop the tins</h2>
 <ul class="grid">
-  <li class="card"><a href="/products/provence-tin" ${good ? '' : 'aria-label="Provence Tin"'}><img src="/img/provence.png" alt="" width="150" height="150">${good ? '<span>Provence Tin</span>' : ''}</a> <span>$7.95</span> <button type="button" id="qv-open" class="quick-view-btn" aria-haspopup="dialog">Quick view${good ? '<span class="visually-hidden">: Provence Tin</span>' : ''}</button></li>
+  <li class="card"><a href="/products/provence-tin" ${good ? '' : 'aria-label="Provence Tin"'}><img src="/img/provence.png" alt="" width="150" height="150">${good ? '<span>Provence Tin</span>' : ''}</a> <span>$7.95</span> <button type="button" id="quick-add" class="quick-add-btn">Quick add${good ? '<span class="visually-hidden">: Provence Tin</span>' : ''}</button> <button type="button" id="qv-open" class="quick-view-btn" aria-haspopup="dialog">Quick view${good ? '<span class="visually-hidden">: Provence Tin</span>' : ''}</button></li>
   <li class="card"><span>Sold Out Tin</span> <button type="button" class="soldout" disabled>Sold out</button></li>
 </ul>
 <div class="carousel" aria-label="Tins up close">
@@ -256,6 +256,8 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
     else for (let i = 0; i < 30; i++) setTimeout(() => { document.getElementById('qv-price').textContent = 'Price $7.95 ' + i; }, 20 * i);
   });
   document.getElementById('qv-close').addEventListener('click', closeQ);
+  // "Quick add" shops straight away. The walk must not mistake it for a quick view.
+  document.getElementById('quick-add').addEventListener('click', async () => { await fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 201, quantity: 1 }) }); setCount(); });
   trap(q); opener(q, null, closeQ);
   trap(m); opener(m, null, close);
   document.querySelector('.pause').addEventListener('click', () => { document.querySelector('.marquee-track').style.animationPlayState = 'paused'; });

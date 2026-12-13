@@ -9,7 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startWalkStore } from '../fixtures/walk-store/server.mjs';
 
-const { runWalkthrough, closeWalkBrowser } = await import('../../server/lib/walkthrough.js');
+const { runWalkthrough, closeWalkBrowser, ownerOf } = await import('../../server/lib/walkthrough.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 
 let broken; let good; let brokenStore; let goodStore; let otherBroken; let otherGood; let otherBrokenStore; let otherGoodStore;
@@ -109,6 +109,19 @@ test('quick view, the empty cart drawer and tab order (v0.4)', () => {
   // The drawer fails the same way empty as it does with an item in it: that is one fault, reported once.
   assert.equal(broken.findings.filter((f) => f.step === 'Empty cart drawer' && f.pattern === 'P01').length, 0);
   assert.ok(has(broken, 'P01', /cart drawer opens, keyboard focus stays behind/));
+});
+
+test('each finding says whose code it is in (v0.4.1)', () => {
+  const at = (selector, html = '') => ownerOf({ body: false, selector, html });
+  assert.deepEqual(at('#shop-hcaptcha-badge-container > div.info > ul.links > li:nth-of-type(1) > a.privacy'), { kind: 'platform', name: 'Shopify' });
+  assert.deepEqual(at('div.jdgm-rev-widg > div.jdgm-histogram__row'), { kind: 'app', name: 'Judge.me reviews' });
+  assert.deepEqual(at('div.sealsubs-target-element > span.sls-more-info-text'), { kind: 'app', name: 'Seal Subscriptions' });
+  assert.deepEqual(at('#x', '<button class="klaviyo-close-form">'), { kind: 'app', name: 'Klaviyo' });
+  assert.deepEqual(at('#ProductSubmitButton-template--1__main'), { kind: 'theme', name: '' });
+  assert.deepEqual(ownerOf(null), { kind: 'theme', name: '' });
+  // The practice store has no apps: everything is the theme's.
+  assert.ok(broken.findings.every((f) => f.owner.kind === 'theme'));
+  assert.deepEqual(broken.owners, { theme: broken.findings.length, app: 0, platform: 0 });
 });
 
 test('the fixed store passes', () => {
