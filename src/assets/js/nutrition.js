@@ -258,9 +258,11 @@
   /* ------------------------------------------------------------- scanning --- */
   function watch(scan) {
     startBtn.disabled = true;
+    var misses = 0;
     var tick = function () {
       api('GET', BASE + '/scans/' + scan.id).then(function (data) {
         var s = data.scan;
+        misses = 0;
         if (s.status === 'running') {
           setStatus('Reading ' + host(s.url) + ': ' + (s.products ? 'product ' + Math.min(s.productsDone + 1, s.products) + ' of ' + s.products + (s.productName ? ' (' + s.productName + ')' : '') + ', ' + plural(s.done, 'photo') + ' looked at, ' : 'getting the product list, ') + plural(s.found, 'panel') + ' found so far.', 'busy');
           poll = setTimeout(tick, 3000);
@@ -272,7 +274,13 @@
         var early = s.stopped ? ' It stopped early because ' + s.stopped + ', after ' + s.productsDone + ' of ' + plural(s.products, 'product') + '. Run it again to carry on: panels already found are kept.' : '';
         setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found across ' + plural(s.productsDone, 'product') + ' (' + plural(s.total, 'photo') + ' looked at of ' + s.photos + '). ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.noProductsFound ? ' We couldn’t find a product list or a sitemap on this site, so only the home page was read. Enter its product pages one at a time.' : s.pageOnly ? ' Only that one page was read. Enter the site’s home page to go through every product.' : s.platform === 'woocommerce' ? ' (A WooCommerce store: read from its product list.)' : s.platform === 'sitemap' ? ' (Product pages found through the site’s sitemap.)' : '') + none + early, 'success');
         load().catch(fail);
-      }).catch(function (error) { poll = null; startBtn.disabled = false; fail(error); });
+      }).catch(function (error) {
+        // The site runs on more than one server and only the one doing the scan knows about it, so a
+        // "not here" answer usually means the question reached the other one. Keep asking for two minutes.
+        misses += 1;
+        if (misses < 40) { poll = setTimeout(tick, 3000); return; }
+        poll = null; startBtn.disabled = false; fail(error);
+      });
     };
     tick();
   }
