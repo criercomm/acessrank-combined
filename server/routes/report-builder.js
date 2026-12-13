@@ -127,7 +127,8 @@ builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   if (draft.status !== 'draft') throw new PortalError('This report is published.', { code: 'published', status: 409 });
   const site = String(req.body?.store ?? '').trim().slice(0, 500);
   if (!site) throw new PortalError('Choose a store.', { code: 'store_required', field: 'store', status: 400 });
-  const rows = await nutritionRepo(store).list({ store: site, status: 'approved' });
+  const everything = await nutritionRepo(store).list({ store: site });
+  const rows = everything.filter((r) => r.status === 'approved');
   const all = buildBatch(rows, await nutritionRepo(store).packs(site)).filter((p) => !p.problems.length);
   const products = all.filter((p) => !p.pack);
   if (!products.length) throw new PortalError('That store has no approved panels to add.', { code: 'nothing', status: 409 });
@@ -137,8 +138,15 @@ builder.post('/drafts/:id/nutrition', wrap(async (req, res) => {
   const room = PANELS_MAX - data.panels.length;
   if (!fresh.length) throw new PortalError('Every approved product from that store is already in this report.', { code: 'nothing', status: 409 });
   if (room <= 0) throw new PortalError(`A report holds up to ${PANELS_MAX} products. Start a second report for the rest.`, { code: 'full', status: 409 });
-  const photo = (p) => rows.find((r) => p.panelIds.includes(r.id) && r.content?.nutrients?.length)?.image_url ?? rows.find((r) => p.panelIds.includes(r.id))?.image_url ?? '';
-  for (const p of fresh.slice(0, room)) data.panels.push({ key: '', product: p.product, photo: photo(p), ...p.value });
+  // The label photo behind a product: the photo its nutrition facts were read from. A product reviewed as one
+  // has no photo of its own, so it is the photo its nutrition facts were taken from.
+  const photo = async (p) => {
+    const row = rows.find((r) => p.panelIds.includes(r.id) && r.content?.nutrients?.length) ?? rows.find((r) => p.panelIds.includes(r.id));
+    if (row?.source !== 'assembled') return row?.image_url ?? '';
+    const from = (await nutritionRepo(store).get(row.id))?.read?.from ?? {};
+    return everything.find((r) => r.id === (from.nutrition ?? from.ingredients))?.image_url ?? '';
+  };
+  for (const p of fresh.slice(0, room)) data.panels.push({ key: '', product: p.product, photo: await photo(p), ...p.value });
   // A pack has nothing of its own to check: the report names the products whose text its page shows.
   for (const k of all.filter((p) => p.pack)) if (!data.packs.some((x) => x.product === k.product)) data.packs.push({ product: k.product, items: k.items.map((it) => it.product) });
   const clean = cleanDraft(data);

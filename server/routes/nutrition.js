@@ -178,9 +178,66 @@ nutrition.post('/panels', wrap(async (req, res) => {
   res.status(201).json({ ok: true, panel: view(row, { full: true }) });
 }));
 
+/* --- a product reviewed as one, from several photos ---------------------------------------------------- */
+const pieceOf = { nutrition: (c) => c.nutrients.length > 0, ingredients: (c) => !!c.ingredients, contains: (c) => !!c.contains };
+async function siblings(repo, row) {
+  return (await repo.list({ store: row.store })).filter((r) => r.id !== row.id && r.source !== 'assembled' && r.status !== 'rejected' && productKey(r) === productKey(row));
+}
+/** A panel as the review screen needs it. A product review also carries its photos and the sources each piece can come from. */
+async function fullView(repo, row) {
+  const v = view(row, { full: true });
+  if (row.source !== 'assembled') return v;
+  const sib = await siblings(repo, row);
+  const named = (l) => l.map((r) => ({ id: r.id, label: sourceLabel(r) }));
+  return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {},
+    pieces: { nutrition: named(sib.filter((r) => pieceOf.nutrition(r.content))), ingredients: named(sib.filter((r) => pieceOf.ingredients(r.content))), contains: named(sib.filter((r) => pieceOf.contains(r.content))) } };
+}
+const takePiece = (content, piece, src) => (piece === 'nutrition'
+  ? { ...content, servingSize: src.servingSize, servingsPerContainer: src.servingsPerContainer, calories: src.calories, nutrients: structuredClone(src.nutrients) }
+  : { ...content, [piece]: src[piece] });
+
+/**
+ * Start (or reopen) the review of a product as one record. Each piece is taken from the photo or text that
+ * carries it, an approved one first; the operator can change the source, corrects the values and approves once.
+ */
+nutrition.post('/products/assemble', wrap(async (req, res) => {
+  const repo = nutritionRepo(await getStore());
+  const like = isUuid(req.body?.like) ? await repo.get(req.body.like) : null;
+  if (!like) throw new PortalError('Choose the product first.', { code: 'product_required', field: 'like', status: 400 });
+  const all = (await repo.list({ store: like.store })).filter((r) => productKey(r) === productKey(like) && r.status !== 'rejected');
+  const existing = all.find((r) => r.source === 'assembled');
+  if (existing) return res.json({ ok: true, panel: await fullView(repo, await repo.get(existing.id)) });
+  const parts = all.filter((r) => r.source !== 'assembled');
+  if (!parts.length) throw new PortalError('This product has no photos or text to review.', { code: 'nothing', status: 409 });
+  const best = (kind, weight) => parts.filter((r) => pieceOf[kind](r.content)).sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1) || weight(b) - weight(a))[0] ?? null;
+  const n = best('nutrition', (r) => r.content.nutrients.length);
+  const i = best('ingredients', (r) => r.content.ingredients.length);
+  const c = i && i.content.contains ? i : best('contains', (r) => r.content.contains.length);
+  let content = { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: '', contains: '' };
+  if (n) content = takePiece(content, 'nutrition', n.content);
+  if (i) content = takePiece(content, 'ingredients', i.content);
+  if (c) content = takePiece(content, 'contains', c.content);
+  const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source: 'assembled', by: who(req), content,
+    read: { from: { nutrition: n?.id ?? null, ingredients: i?.id ?? null, contains: c?.id ?? null } } });
+  log.info('nutrition product review started', { id: row.id, store: row.store, product: row.product, by: who(req) });
+  res.status(201).json({ ok: true, panel: await fullView(repo, row) });
+}));
+
+/** In a product review, take one piece (nutrition facts, ingredients or allergen line) from another of the product's sources. */
+nutrition.post('/panels/:id/take', wrap(async (req, res) => {
+  const { repo, row } = await load(req);
+  if (row.source !== 'assembled') throw notFound();
+  if (row.status !== 'pending') throw new PortalError('This product has been reviewed. Reopen it to change it.', { code: 'locked', status: 409 });
+  const piece = ['nutrition', 'ingredients', 'contains'].includes(req.body?.piece) ? req.body.piece : null;
+  const src = (await siblings(repo, row)).find((r) => r.id === req.body?.from);
+  if (!piece || !src || !pieceOf[piece](src.content)) throw new PortalError('That source doesn’t carry this piece.', { code: 'bad_source', status: 400 });
+  const saved = await repo.saveContent(row.id, takePiece(row.content, piece, src.content), row.note, who(req), { ...(row.read ?? {}), from: { ...(row.read?.from ?? {}), [piece]: src.id } });
+  res.json({ ok: true, panel: await fullView(repo, saved) });
+}));
+
 nutrition.get('/panels/:id', wrap(async (req, res) => {
-  const { row } = await load(req);
-  res.json({ ok: true, panel: view(row, { full: true }) });
+  const { repo, row } = await load(req);
+  res.json({ ok: true, panel: await fullView(repo, row) });
 }));
 
 /** The photo, fetched by us so the page can show it (portal pages only load images from our own address). */
@@ -205,7 +262,7 @@ nutrition.put('/panels/:id', wrap(async (req, res) => {
   const note = String(req.body?.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const saved = await repo.saveContent(row.id, content, note, who(req));
   if (!saved) throw notFound();
-  res.json({ ok: true, panel: view(saved, { full: true }) });
+  res.json({ ok: true, panel: await fullView(repo, saved) });
 }));
 
 nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
@@ -214,7 +271,7 @@ nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
   const { repo, row } = await load(req);
   if (action === 'approve') {
     if (row.status !== 'pending') throw new PortalError('This panel has already been reviewed.', { code: 'locked', status: 409 });
-    if (req.body?.confirmed !== true) throw new PortalError(`Tick the box to confirm you compared every value with ${(row.source || 'photo') === 'photo' ? 'the photo' : 'where it came from'}.`, { code: 'confirm_required', field: 'confirmed', status: 400 });
+    if (req.body?.confirmed !== true) throw new PortalError(`Tick the box to confirm you compared every value with ${row.source === 'assembled' ? 'the photos' : (row.source || 'photo') === 'photo' ? 'the photo' : 'where it came from'}.`, { code: 'confirm_required', field: 'confirmed', status: 400 });
     if (!row.content.nutrients.length && !row.content.ingredients) throw new PortalError('There is nothing to approve: no nutrition facts and no ingredients.', { code: 'empty', status: 400 });
     // An unresolved doubt has to be dealt with (fixed, or explained in the note) before it can go on a store.
     const checks = checkContent(row.content);
@@ -226,8 +283,14 @@ nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
   }
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending';
   const saved = await repo.setStatus(row.id, status, who(req));
+  if (row.source === 'assembled') {
+    // Approving a product review sets its photos aside; rejecting it brings them back to be reviewed one by one.
+    const ids = (await siblings(repo, row)).map((r) => r.id);
+    if (status === 'approved') await repo.setMany(ids, 'set_aside', ['pending', 'approved']);
+    if (status === 'rejected') await repo.setMany(ids, 'pending', ['set_aside']);
+  }
   log.info('nutrition panel reviewed', { id: row.id, status, by: who(req) });
-  res.json({ ok: true, panel: view(saved, { full: true }) });
+  res.json({ ok: true, panel: await fullView(repo, saved) });
 }));
 
 /** The approved panel as markup for the product page. Never available before approval. */
@@ -291,6 +354,7 @@ nutrition.post('/batch', wrap(async (req, res) => {
 
 nutrition.delete('/panels/:id', wrap(async (req, res) => {
   const { repo, row } = await load(req);
+  if (row.source === 'assembled') await repo.setMany((await siblings(repo, row)).map((r) => r.id), 'pending', ['set_aside']);
   await repo.remove(row.id);
   res.json({ ok: true });
 }));

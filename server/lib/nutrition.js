@@ -288,7 +288,7 @@ export function storePanel(content) {
  * held back and the rest still go.
  */
 /** How a panel is named to an operator: its photo number, or the kind of text it is. */
-export const sourceLabel = (p) => (p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text' : `photo ${p.position}`);
+export const sourceLabel = (p) => (p.source === 'assembled' ? 'product review' : p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text' : `photo ${p.position}`);
 export const productKey = (r) => r.handle || r.product_url || r.product;
 
 /** Which nutrition values differ between two panels (labels). Empty when they carry the same facts. */
@@ -316,8 +316,11 @@ export function productOverview(rows, packs = []) {
   for (const r of rows) {
     if (r.status === 'rejected') continue;
     const key = productKey(r);
-    const g = by.get(key) ?? { handle: r.handle || '', product: r.product, productUrl: r.product_url, store: r.store, panels: [] };
-    g.panels.push(r); by.set(key, g);
+    const g = by.get(key) ?? { handle: r.handle || '', product: r.product, productUrl: r.product_url, store: r.store, panels: [], parts: 0, anyId: r.id, review: null };
+    if (r.source === 'assembled') g.review = r; else g.parts += 1;
+    // Photos set aside by a product review are kept but no longer count on their own.
+    if (r.status !== 'set_aside') g.panels.push(r);
+    by.set(key, g);
   }
   const has = { nutrition: (p) => p.content.nutrients.length > 0, ingredients: (p) => !!p.content.ingredients, contains: (p) => !!p.content.contains };
   const piece = (g, kind) => {
@@ -346,7 +349,8 @@ export function productOverview(rows, packs = []) {
     return { id: p.id, label: sourceLabel(p), match, near: match ? null : near };
   });
   return [...by.entries()].map(([key, g]) => {
-    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: g.panels[0].id,
+    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: (g.panels[0] ?? g.review ?? { id: g.anyId }).id,
+      canAssemble: g.parts > 1, review: g.review ? { id: g.review.id, status: g.review.status } : null,
       panels: g.panels.map((p) => ({ id: p.id, label: sourceLabel(p), status: p.status, source: p.source || 'photo', hasNutrition: has.nutrition(p), hasIngredients: has.ingredients(p), hasContains: has.contains(p) })) };
     const pack = packOf.get(key);
     if (pack) {
@@ -354,6 +358,11 @@ export function productOverview(rows, packs = []) {
       const items = pack.items.map((it) => { const o = by.get(it.key); return { key: it.key, product: it.product, state: o && !packOf.has(it.key) ? piece(o, 'nutrition').state : 'missing' }; });
       const none = { state: 'pack', from: [] };
       return { ...base, pack: { items, setAside: g.panels.length, complete: items.every((i) => i.state === 'approved') }, nutrition: none, ingredients: none, contains: none };
+    }
+    if (g.review) {
+      // Reviewed as one product: every piece comes from the assembled record.
+      const one = (kind) => (has[kind](g.review) ? { state: g.review.status === 'approved' ? 'approved' : 'pending', from: [{ id: g.review.id, label: 'product review' }] } : { state: 'missing', from: [] });
+      return { ...base, nutrition: one('nutrition'), ingredients: one('ingredients'), contains: one('contains'), suggest: null };
     }
     const several = facts(g).length > 1;
     return { ...base, nutrition: piece(g, 'nutrition'), ingredients: piece(g, 'ingredients'), contains: piece(g, 'contains'), suggest: several ? suggest(key, g) : null };

@@ -82,3 +82,11 @@ A product with several nutrition panels is usually a pack of products the store 
 - A batch sends a pack as the product field `custom.pack_contents` (a list of products). The store's theme shows each listed product's `custom.nutrition_panel`. A pack is held back until every product in it has approved nutrition facts.
 - A client report lists a pack as one line naming the products whose text its page shows.
 - A pack whose items are not sold singly needs named parts instead, which is not built yet.
+
+## Reviewing a product as one
+
+A product with more than one photo or piece of text can be reviewed as one record (`POST /api/portal/nutrition/products/assemble { like }`). It creates a panel with `source` `assembled`, filled with the nutrition facts, ingredients and allergen line taken from the source that carries each (an approved one first), and remembers which in `read.from`.
+
+- The review screen shows every photo of the product and the usual boxes. `POST /panels/:id/take { piece, from }` takes one piece from another source, replacing what is in the boxes for it.
+- It is saved, checked and approved through the same routes as any panel. Approving it sets the product's other panels to `set_aside` (migration 025): kept and shown, but not waiting for review and not sent. Rejecting or deleting the product review returns them to pending.
+- The overview, a batch and a report then use the product review alone. In a report, the label photo is the one the nutrition facts were taken from.

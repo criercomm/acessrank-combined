@@ -164,3 +164,42 @@ test('a pack is sent to the store as the list of products in it', async () => {
     assert.deepEqual(sets[0].variables.m[0], { ownerId: 'gid://shopify/Product/board-pack', namespace: 'custom', key: 'pack_contents', type: 'list.product_reference', value: '["gid://shopify/Product/cumin","gid://shopify/Product/rosemary"]' });
   } finally { delete process.env.NUTRITION_SHOPIFY_TEST_ORIGIN; await new Promise((r) => shop.close(r)); }
 });
+
+test('a product is reviewed as one from two photos, and its photos are set aside once it is approved', async () => {
+  const repo = nutritionRepo(store);
+  const T = 'https://whole.example';
+  const at = (n, content) => ({ ...read('Sea Salt Crackers', 'sea-salt', n, content), store: T, productUrl: `${T}/products/sea-salt`, imageUrl: `${T}/img/sea-salt-${n}.jpg` });
+  const a = await repo.saveRead(at(3, facts));
+  const b = await repo.saveRead(at(5, { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: 'Seeds, sea salt', contains: 'Sesame' }));
+  const c = await repo.saveRead(at(6, { ...facts, calories: 999, ingredients: 'Old recipe' }));
+  const q = `${N}/products?store=${encodeURIComponent(T)}`;
+  let p = (await call('GET', q)).body.products[0];
+  assert.deepEqual([p.canAssemble, p.review], [true, null]);
+
+  const made = await call('POST', `${N}/products/assemble`, { like: a });
+  assert.equal(made.status, 201);
+  const review = made.body.panel;
+  assert.deepEqual([review.source, review.label, review.status, review.photos.map((x) => x.label), review.pieces.nutrition.map((x) => x.label), review.pieces.ingredients.map((x) => x.label)],
+    ['assembled', 'product review', 'pending', ['photo 3', 'photo 5', 'photo 6'], ['photo 3', 'photo 6'], ['photo 5', 'photo 6']]);
+  // Nutrition from the fuller of the two, ingredients from the longer list, allergen line with the ingredients.
+  assert.deepEqual([review.content.calories, review.content.ingredients, review.content.contains, review.from.nutrition, review.from.ingredients], [150, 'Seeds, sea salt', 'Sesame', a, b]);
+  // Asking again opens the same review, and a piece can be taken from another photo.
+  assert.equal((await call('POST', `${N}/products/assemble`, { like: b })).body.panel.id, review.id);
+  assert.equal((await call('POST', `${N}/panels/${review.id}/take`, { piece: 'contains', from: a })).body.code, 'bad_source');
+  const taken = (await call('POST', `${N}/panels/${review.id}/take`, { piece: 'nutrition', from: c })).body.panel;
+  assert.deepEqual([taken.content.calories, taken.content.ingredients, taken.from.nutrition], [999, 'Seeds, sea salt', c]);
+  assert.equal((await call('POST', `${N}/panels/${review.id}/take`, { piece: 'nutrition', from: a })).body.panel.content.calories, 150);
+
+  assert.match((await call('POST', `${N}/panels/${review.id}/approve`, {})).body.error, /the photos/);
+  await approve(review.id);
+  const statuses = async () => (await call('GET', `${N}?store=${encodeURIComponent(T)}`)).body.panels.map((x) => [x.label, x.status]).sort();
+  assert.deepEqual(await statuses(), [['photo 3', 'set_aside'], ['photo 5', 'set_aside'], ['photo 6', 'set_aside'], ['product review', 'approved']]);
+  p = (await call('GET', q)).body.products[0];
+  assert.deepEqual([p.nutrition.state, p.ingredients.state, p.contains.state, p.nutrition.from[0].label, p.review.status, p.suggest], ['approved', 'approved', 'approved', 'product review', 'approved', null]);
+  const batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(T)}`)).body.products;
+  assert.deepEqual(batch.map((x) => [x.handle, x.problems.length, x.sources]), [['sea-salt', 0, ['product review']]]);
+
+  // Deleting the product review brings the photos back to be reviewed one by one.
+  assert.equal((await call('DELETE', `${N}/panels/${review.id}`)).status, 200);
+  assert.deepEqual(await statuses(), [['photo 3', 'pending'], ['photo 5', 'pending'], ['photo 6', 'pending']]);
+});

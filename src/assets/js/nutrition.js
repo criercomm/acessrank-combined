@@ -48,7 +48,7 @@
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
   var BASE = '/api/portal/nutrition';
-  var STATUS = { pending: 'To review', approved: 'Approved', rejected: 'Rejected' };
+  var STATUS = { pending: 'To review', approved: 'Approved', rejected: 'Rejected', set_aside: 'Set aside' };
   var CHECK = { ok: 'Checks out', doubt: 'Check this', unverified: 'Confirm by eye' };
 
   var form = root.querySelector('[data-nut-form]');
@@ -136,6 +136,14 @@
         h('ul', { class: 'nut-pieces' }, p.pack.items.map(function (it) { return h('li', { class: 'nut-piece nut-piece--' + it.state }, [h('span', { class: 'nut-piece-name', text: it.product + ': ' }), h('strong', { text: 'nutrition facts ' + PIECE[it.state].toLowerCase() })]); })),
         h('div', { class: 'nut-add-text' }, [undo])]);
     }
+    // Several photos for one product: review them together as one product.
+    var reviewBtn = null;
+    if (p.review || p.canAssemble) {
+      reviewBtn = h('button', { type: 'button', class: 'btn-small btn-small--brand', text: p.review ? 'Open the product review' : 'Review all its photos together', 'aria-label': (p.review ? 'Open the product review for ' : 'Review all the photos together for ') + p.product });
+      reviewBtn.addEventListener('click', function () {
+        api('POST', BASE + '/products/assemble', { like: p.likeId }).then(function (data) { lastOpener = reviewBtn; render(data.panel, true); }).catch(fail);
+      });
+    }
     var packBox = null;
     if (p.suggest) {
       // Several nutrition panels on one product usually means a pack: offer to point it at the products inside.
@@ -165,6 +173,7 @@
       h('div', { class: 'nut-product-name' }, [p.productUrl ? h('a', { href: p.productUrl, target: '_blank', rel: 'noopener', text: p.product }) : h('strong', { text: p.product }), p.productUrl ? h('span', { class: 'visually-hidden', text: ' (opens the product page in a new tab)' }) : null]),
       h('ul', { class: 'nut-pieces' }, [pieceLine('Nutrition facts', p.nutrition), pieceLine('Ingredients', p.ingredients), pieceLine('Allergen line', p.contains, 'None held')]),
       packBox,
+      reviewBtn ? h('div', { class: 'nut-add-text' }, [reviewBtn]) : null,
       h('div', { class: 'nut-add-text' }, [h('label', { for: selId, text: 'Add text for this product,' }), source, add]),
     ]);
   }
@@ -347,15 +356,41 @@
     open = panel; dirty = false;
     var locked = panel.status !== 'pending';
     var c = panel.content; var k = panel.checks;
-    var fromPhoto = panel.source === 'photo';
+    var fromPhoto = panel.source === 'photo'; var whole = panel.source === 'assembled';
     reviewTitle.textContent = panel.product + (!fromPhoto ? ', ' + panel.label : panel.position > 1 ? ', photo ' + panel.position : '');
-    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? 'reading confidence ' + panel.ocrConfidence + '%' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
+    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? 'reading confidence ' + panel.ocrConfidence + '%' : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
 
     clear(photoBox);
+    photoBox.classList.toggle('nut-photo--many', whole);
     if (fromPhoto) {
       var src = BASE + '/panels/' + panel.id + '/photo';
       photoBox.appendChild(h('a', { href: src, target: '_blank', rel: 'noopener' }, [h('img', { src: src, alt: 'The product photo this panel was read from. Opens full size in a new tab.' })]));
       photoBox.appendChild(h('p', { text: 'Select the photo to open it full size in a new tab.' }));
+    } else if (whole) {
+      // Where each piece is taken from, then every photo for the product.
+      var names = { nutrition: 'Nutrition facts', ingredients: 'Ingredients', contains: 'Allergen line' };
+      var locked = panel.status !== 'pending';
+      photoBox.appendChild(h('div', { class: 'nut-take' }, ['nutrition', 'ingredients', 'contains'].map(function (piece) {
+        var options = (panel.pieces && panel.pieces[piece]) || [];
+        if (!options.length) return h('p', { class: 'field-hint', text: names[piece] + ': none of this product’s photos or text carries it. Type it in below, or leave it empty.' });
+        var id = 'nut-take-' + piece;
+        var current = panel.from && panel.from[piece];
+        var sel = h('select', { id: id }, options.map(function (o) { var op = h('option', { value: o.id, text: o.label }); if (o.id === current) op.selected = true; return op; }));
+        if (!options.some(function (o) { return o.id === current; })) { var blank = h('option', { value: '', text: 'Choose a source' }); blank.selected = true; sel.insertBefore(blank, sel.firstChild); }
+        sel.disabled = locked;
+        sel.addEventListener('change', function () {
+          if (!sel.value) return;
+          api('POST', BASE + '/panels/' + panel.id + '/take', { piece: piece, from: sel.value }).then(function (data) {
+            render(data.panel); setStatus(names[piece] + ' now taken from ' + sel.options[sel.selectedIndex].text + '. Check the boxes against that photo, then save.', 'success');
+          }).catch(fail);
+        });
+        return h('div', { class: 'field' }, [h('label', { for: id, text: names[piece] + ' taken from' }), sel]);
+      }).concat([h('p', { class: 'field-hint', text: 'Changing a source replaces what is in the boxes for that piece, so do it before correcting values. Approving sets the photos aside; they are kept, and come back if this review is rejected or deleted.' })])));
+      photoBox.appendChild(h('div', { class: 'nut-photos' }, (panel.photos || []).map(function (ph) {
+        var src = BASE + '/panels/' + ph.id + '/photo';
+        return h('figure', {}, [h('a', { href: src, target: '_blank', rel: 'noopener' }, [h('img', { src: src, alt: 'Product ' + ph.label + '. Opens full size in a new tab.' })]), h('figcaption', { text: ph.label })]);
+      })));
+      if (!(panel.photos || []).length) photoBox.appendChild(h('p', { text: 'This product has no photos, only text.' }));
     } else {
       photoBox.appendChild(h('p', { text: panel.source === 'page'
         ? 'There is no photo for this text. Copy it from the product page exactly as it is written there, and compare it with the page before approving.'
@@ -415,7 +450,7 @@
     if (!locked) {
       var confirmBox = h('input', { type: 'checkbox', id: 'nut-confirm' });
       actions.appendChild(h('p', { class: 'field-hint', 'data-nut-unsaved': true, hidden: true, text: 'You have changes that aren’t saved yet. The checks update when you save.' }));
-      actions.appendChild(h('label', { class: 'nut-confirm', for: 'nut-confirm' }, [confirmBox, fromPhoto ? 'I compared every number, the ingredients and the allergen line with the photo, and they match.' : 'I compared this text with where it came from, and it matches.']));
+      actions.appendChild(h('label', { class: 'nut-confirm', for: 'nut-confirm' }, [confirmBox, fromPhoto ? 'I compared every number, the ingredients and the allergen line with the photo, and they match.' : whole ? 'I compared every number, the ingredients and the allergen line with these photos, and they match.' : 'I compared this text with where it came from, and it matches.']));
       var saveBtn = h('button', { type: 'button', class: 'btn-small', text: 'Save changes' });
       saveBtn.addEventListener('click', function () { save().then(function () { setStatus('Saved. The checks are up to date.', 'success'); load().catch(fail); }).catch(fail); });
       var approve = h('button', { type: 'button', class: 'btn-small btn-small--brand', text: 'Approve' });

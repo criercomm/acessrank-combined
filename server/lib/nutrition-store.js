@@ -26,13 +26,18 @@ function pgRepo(store) {
       return rows[0]?.id ?? null;
     },
     /** Text for a product that didn't come from a photo: copied from its page, or typed in. Starts empty and pending. */
-    async addManual({ store: st, product, handle, productUrl, source, by }) {
+    async addManual({ store: st, product, handle, productUrl, source, by, content = EMPTY, read = {} }) {
       const id = crypto.randomUUID();
       return (await q(
         `INSERT INTO portal_nutrition_panels (id, store, product, handle, product_url, image_url, source, position, ocr_confidence, read, content, edited_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, '{}'::jsonb, $8, $9) RETURNING *`,
-        [id, st, product, handle, productUrl, `manual:${id}`, source, JSON.stringify(EMPTY), by],
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, $8, $9, $10) RETURNING *`,
+        [id, st, product, handle, productUrl, `manual:${id}`, source, JSON.stringify(read), JSON.stringify(content), by],
       )).rows[0];
+    },
+    /** Change the status of several panels at once (setting photos aside, or bringing them back). Only rows in fromStatus change. */
+    async setMany(ids, status, fromStatus) {
+      if (!ids.length) return 0;
+      return (await q('UPDATE portal_nutrition_panels SET status = $2, updated_at = now() WHERE id = ANY($1::uuid[]) AND status = ANY($3::text[])', [ids, status, fromStatus])).rowCount;
     },
     /** Products marked as packs of other products (table portal_nutrition_packs, migration 024). */
     async packs(st) { return (await q('SELECT * FROM portal_nutrition_packs WHERE store = $1 ORDER BY product', [st])).rows; },
@@ -54,8 +59,8 @@ function pgRepo(store) {
         count(*) FILTER (WHERE status = 'rejected')::int AS rejected FROM portal_nutrition_panels GROUP BY store ORDER BY store`)).rows;
     },
     async get(id) { return (await q('SELECT * FROM portal_nutrition_panels WHERE id = $1', [id])).rows[0] ?? null; },
-    async saveContent(id, content, note, by) {
-      return (await q(`UPDATE portal_nutrition_panels SET content = $2, note = $3, edited_by = $4, updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [id, JSON.stringify(content), note, by])).rows[0] ?? null;
+    async saveContent(id, content, note, by, read = null) {
+      return (await q(`UPDATE portal_nutrition_panels SET content = $2, note = $3, edited_by = $4, read = COALESCE($5::jsonb, read), updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [id, JSON.stringify(content), note, by, read ? JSON.stringify(read) : null])).rows[0] ?? null;
     },
     async setStatus(id, status, by) {
       return (await q(`UPDATE portal_nutrition_panels SET status = $2::text, reviewed_by = $3, reviewed_at = CASE WHEN $2::text = 'pending' THEN NULL ELSE now() END,
@@ -92,12 +97,17 @@ function memRepo(store) {
       db.set(row.id, row);
       return row.id;
     },
-    async addManual({ store: st, product, handle, productUrl, source, by }) {
+    async addManual({ store: st, product, handle, productUrl, source, by, content = EMPTY, read = {} }) {
       const id = crypto.randomUUID();
-      const row = { id, created_at: now(), updated_at: now(), store: st, product, handle, product_url: productUrl, image_url: `manual:${id}`, source, position: 0, ocr_confidence: 0, read: {},
-        content: structuredClone(EMPTY), status: 'pending', note: '', edited_by: by, reviewed_by: '', reviewed_at: null, sent_at: null, sent_by: '', sent_batch: '', sent_how: '' };
+      const row = { id, created_at: now(), updated_at: now(), store: st, product, handle, product_url: productUrl, image_url: `manual:${id}`, source, position: 0, ocr_confidence: 0, read: structuredClone(read),
+        content: structuredClone(content), status: 'pending', note: '', edited_by: by, reviewed_by: '', reviewed_at: null, sent_at: null, sent_by: '', sent_batch: '', sent_how: '' };
       db.set(id, row);
       return copy(row);
+    },
+    async setMany(ids, status, fromStatus) {
+      let n = 0;
+      for (const id of ids) { const r = db.get(id); if (r && fromStatus.includes(r.status)) { r.status = status; r.updated_at = now(); n += 1; } }
+      return n;
     },
     async packs(st) { return [...packs.values()].filter((r) => r.store === st).sort((a, b) => a.product.localeCompare(b.product)).map(copy); },
     async setPack({ store: st, key, product, handle, productUrl, items, by }) {
@@ -111,13 +121,14 @@ function memRepo(store) {
     },
     async stores() {
       const by = new Map();
-      for (const r of db.values()) { const x = by.get(r.store) ?? { store: r.store, pending: 0, approved: 0, rejected: 0 }; x[r.status] += 1; by.set(r.store, x); }
+      for (const r of db.values()) { const x = by.get(r.store) ?? { store: r.store, pending: 0, approved: 0, rejected: 0 }; if (r.status in x) x[r.status] += 1; by.set(r.store, x); }
       return [...by.values()].sort((a, b) => a.store.localeCompare(b.store));
     },
     async get(id) { return copy(db.get(id)); },
-    async saveContent(id, content, note, by) {
+    async saveContent(id, content, note, by, read = null) {
       const r = db.get(id); if (!r || r.status !== 'pending') return null;
       Object.assign(r, { content: structuredClone(content), note, edited_by: by, updated_at: now() });
+      if (read) r.read = structuredClone(read);
       return copy(r);
     },
     async setStatus(id, status, by) {
