@@ -86,6 +86,10 @@ function page({ title, body, good, script = '' }) {
   .histogram__row { display: block; margin: 4px 0; }
   .histogram__row.is-active { font-weight: 700; }
   .carousel button, .sub-tooltip__trigger, .histogram__row, #rv-sort-apply, #write-review, #rv-cancel, .grid button, .fa { min-width: 32px; min-height: 32px; display: inline-block; }
+  .qv-links { display: flex; gap: 16px; ${good ? '' : 'flex-direction: row-reverse; justify-content: flex-end;'} }
+  .qv-links a, .qv-close, .qv-thumb { display: inline-block; min-width: 32px; min-height: 32px; }
+  .qv-opt label { display: inline-block; border: 1px solid #333; padding: 8px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
+  ${good ? '.qv-opt input { margin-right: 6px; }' : '.qv-opt input { display: none; }'}
   .pagination a { display: inline-block; min-width: 32px; min-height: 32px; text-align: center; }
 </style></head><body>
 <a class="visually-hidden skip" href="#main">Skip to content</a>
@@ -93,6 +97,7 @@ function page({ title, body, good, script = '' }) {
   <a href="/">Practice Store</a>
   <nav class="desktop-nav" aria-label="Main"><a href="/">Home</a><a href="/products/provence-tin">Shop</a><a href="/cart">Cart page</a></nav>
   <button id="menu-toggle" aria-expanded="false" aria-controls="menu-drawer">Menu</button>
+  <button id="mini-cart" type="button">Open cart</button>
   <a href="/cart" id="cart-link" ${good ? '' : 'aria-label="View Cart"'}>${good ? 'Cart ' : '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h3l2 10h9l2-7H6" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg> '}<span id="cart-count"></span></a>
 </header>
 <div id="menu-drawer" ${good ? 'role="dialog" aria-modal="true" aria-label="Menu"' : ''}>
@@ -150,6 +155,7 @@ $('#upsell-add').addEventListener('click', async () => {
   if (!r.ok && GOOD) $('#upsell-msg').textContent = "Sold Out Tin is sold out, so it was not added.";
 });
 trap(drawer); opener(drawer, openDrawer, closeDrawer);
+$('#mini-cart').addEventListener('click', (e) => openDrawer(e.currentTarget));
 async function cart() { return (await fetch('/cart.js')).json(); }
 async function setCount() { const c = await cart(); $('#cart-count').textContent = c.item_count ? (GOOD ? c.item_count + ' item' + (c.item_count > 1 ? 's' : '') : String(c.item_count)) : ''; return c; }
 function say(t) { $('#cart-status').textContent = ''; setTimeout(() => { $('#cart-status').textContent = t; }, 50); }
@@ -205,7 +211,7 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
 <section class="tins"><h2>Our tins</h2><img src="/img/tins.png" alt="${good ? 'Three tins stacked on a kitchen counter' : 'Our tins'}" width="240" height="120"></section>
 <h2>Shop the tins</h2>
 <ul class="grid">
-  <li class="card"><a href="/products/provence-tin" ${good ? '' : 'aria-label="Provence Tin"'}><img src="/img/provence.png" alt="" width="150" height="150">${good ? '<span>Provence Tin</span>' : ''}</a> <span>$7.95</span></li>
+  <li class="card"><a href="/products/provence-tin" ${good ? '' : 'aria-label="Provence Tin"'}><img src="/img/provence.png" alt="" width="150" height="150">${good ? '<span>Provence Tin</span>' : ''}</a> <span>$7.95</span> <button type="button" id="qv-open" class="quick-view-btn" aria-haspopup="dialog">Quick view${good ? '<span class="visually-hidden">: Provence Tin</span>' : ''}</button></li>
   <li class="card"><span>Sold Out Tin</span> <button type="button" class="soldout" disabled>Sold out</button></li>
 </ul>
 <div class="carousel" aria-label="Tins up close">
@@ -215,6 +221,20 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
 <h2>Products</h2>
 <ul><li><a href="/products/provence-tin">Provence Tin</a></li>
 <li>Sold Out Tin ${good ? '<span>Sold out</span>' : '<span tabindex="0" class="sold">Sold out</span>'}</li></ul>
+<div id="quick-view" class="modal quick-view-modal" role="dialog" aria-modal="true" aria-labelledby="qv-title">
+  <button type="button" class="qv-close" id="qv-close">Close quick view</button>
+  <h2 id="qv-title">Provence Tin</h2>
+  <p>$7.95 <span id="qv-price" ${good ? '' : 'role="status"'} class="visually-hidden"></span></p>
+  <p>${good
+    ? '<button type="button" class="qv-thumb" aria-label="Photo 1 of 2"><img src="/img/a.png" alt="" width="48" height="48"></button> <button type="button" class="qv-thumb" aria-label="Photo 2 of 2"><img src="/img/b.png" alt="" width="48" height="48"></button>'
+    : '<span class="thumb" onclick="void 0"></span> <span class="thumb" onclick="void 0"></span>'}</p>
+  <fieldset class="qv-opt"><legend>Purchase options</legend>
+    <label for="qv-once"><input type="radio" name="qv-plan" id="qv-once" checked> One-time purchase</label>
+    <label for="qv-sub"><input type="radio" name="qv-plan" id="qv-sub"> Subscribe and save 10%</label>
+  </fieldset>
+  <p class="qv-links"><a href="/products/provence-tin">View full details</a> <a href="/pages/shipping">Shipping and returns</a></p>
+  <p><a class="qv-close" href="/pages/sizes" ${good ? '' : 'tabindex="2"'}>Tin sizes</a></p>
+</div>
 <div id="newsletter" class="modal" role="dialog" aria-modal="true" aria-labelledby="nl-title">
   <h2 id="nl-title">Save 10% off</h2>
   <label for="nl-email">Email</label> <input id="nl-email" type="email" class="field" ${good ? 'autocomplete="email"' : ''}>
@@ -227,6 +247,16 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
   function close() { m.classList.remove('open'); if (GOOD && from) from.focus(); }
   setTimeout(() => { from = document.activeElement; m.classList.add('open'); if (GOOD) document.getElementById('nl-email').focus(); }, 1200);
   document.getElementById('nl-close').addEventListener('click', close);
+  // Quick view: the fixed store moves focus in, holds it, closes on Escape and hands focus back.
+  const q = document.getElementById('quick-view'); const qo = document.getElementById('qv-open');
+  function closeQ() { q.classList.remove('open'); if (GOOD) qo.focus(); }
+  qo.addEventListener('click', () => {
+    q.classList.add('open');
+    if (GOOD) document.getElementById('qv-close').focus();
+    else for (let i = 0; i < 30; i++) setTimeout(() => { document.getElementById('qv-price').textContent = 'Price $7.95 ' + i; }, 20 * i);
+  });
+  document.getElementById('qv-close').addEventListener('click', closeQ);
+  trap(q); opener(q, null, closeQ);
   trap(m); opener(m, null, close);
   document.querySelector('.pause').addEventListener('click', () => { document.querySelector('.marquee-track').style.animationPlayState = 'paused'; });
 })();

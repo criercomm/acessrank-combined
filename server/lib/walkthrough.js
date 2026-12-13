@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.3.0';
+export const WALK_VERSION = '0.4.0';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -56,6 +56,7 @@ export const PATTERNS = {
   P16: { wcag: '3.2.2', title: "Something changes before the shopper has finished choosing", severity: 'medium' },
   P17: { wcag: '3.3.1', title: 'An action fails with no message', severity: 'medium' },
   P18: { wcag: '1.3.5', title: "A form field isn't marked for autofill", severity: 'medium' },
+  P19: { wcag: '2.4.3', title: "Tab moves in a different order from what's on screen", severity: 'medium' },
   AXE: { wcag: '', title: 'Automated rule failure in a state the page-load check never sees', severity: 'medium' },
 };
 
@@ -432,6 +433,76 @@ function installHelpers() {
       return d;
     },
     focusables(root) { return [...(root || document).querySelectorAll(FOCUSABLE)].filter(visible); },
+    /**
+     * Tab order against screen position, inside one box or the page's main content. The order is worked out
+     * the way the browser does (hand-set positions first, then page order). Two things are reported: a control
+     * whose position was set by hand (tabindex above 0), and a step where Tab moves back to the left on the
+     * same row or back up within the same column. Sticky and fixed bars are left out, as are moving carousels.
+     */
+    orderCheck(scopeSel) {
+      const root = scopeSel ? document.querySelector(scopeSel) : (document.querySelector('main') || document.body);
+      if (!root) return { jumps: [], positive: [] };
+      const moving = (document.getAnimations ? document.getAnimations() : []).filter((an) => an.playState === 'running' && an.effect && an.effect.target).map((an) => an.effect.target);
+      const pinned = (el) => { for (let n = el; n && n !== root && n !== document.documentElement; n = n.parentElement) { const pos = getComputedStyle(n).position; if (pos === 'fixed' || pos === 'sticky') return true; } return false; };
+      const docW = Math.max(document.documentElement.scrollWidth, innerWidth);
+      const all = [...root.querySelectorAll(FOCUSABLE)].filter((el) => visible(el) && el.tabIndex >= 0 && !el.closest('[inert],[aria-hidden="true"]'));
+      // One stop per radio group, as Tab treats it.
+      const radios = new Set();
+      const stops = all.filter((el) => { if (el.type !== 'radio' || !el.name) return true; if (radios.has(el.name)) return false; radios.add(el.name); return true; });
+      const positive = stops.filter((el) => el.tabIndex > 0);
+      const seq = [...positive.slice().sort((x, y) => x.tabIndex - y.tabIndex), ...stops.filter((el) => el.tabIndex === 0)].map((el, i) => {
+        const r = el.getBoundingClientRect();
+        return { el, i, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height,
+          skip: r.width < 4 || r.height < 4 || r.right + scrollX < 0 || r.left + scrollX > docW || (!scopeSel && pinned(el)) || moving.some((t) => t.contains(el)) || !!el.closest('[class*="carousel" i],[class*="slider" i],[class*="slick" i],[class*="swiper" i],[class*="marquee" i]') };
+      });
+      const jumps = [];
+      for (let k = 1; k < seq.length; k++) {
+        const a = seq[k - 1]; const b = seq[k];
+        if (a.skip || b.skip || a.el.tabIndex > 0 || b.el.tabIndex > 0) continue; // hand-set positions are reported on their own
+        const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const rtl = getComputedStyle(b.el).direction === 'rtl';
+        let dir = null;
+        if (overlapY >= 0.5 * Math.min(a.h, b.h) && (rtl ? b.x >= a.x + a.w - 2 : b.x + b.w <= a.x + 2)) dir = 'side';
+        else if (overlapX >= 0.5 * Math.min(a.w, b.w) && b.y + b.h <= a.y - 24) dir = 'up';
+        if (dir) jumps.push({ from: describe(a.el), to: describe(b.el), dir });
+      }
+      return { jumps: jumps.slice(0, 12), total: jumps.length, positive: positive.slice(0, 5).map(describe), positiveTotal: positive.length };
+    },
+    /**
+     * Choices a shopper makes before buying (size, flavour, one-time or subscribe): each group must be reachable
+     * with Tab. Themes often hide the real radio button and style its label; hidden the wrong way
+     * (display: none, visibility: hidden, tabindex -1) the label still works with a mouse and Tab skips it.
+     */
+    optionsCheck(scopeSel) {
+      const root = scopeSel ? document.querySelector(scopeSel) : (document.querySelector('main') || document.body);
+      if (!root) return [];
+      const reachable = (inp) => {
+        if (inp.disabled || inp.tabIndex < 0) return false;
+        for (let n = inp; n && n !== document.documentElement; n = n.parentElement) { const st = getComputedStyle(n); if (st.display === 'none' || st.visibility === 'hidden') return false; }
+        return true;
+      };
+      const labelOf = (inp) => (inp.id && root.querySelector('label[for="' + CSS.escape(inp.id) + '"]')) || inp.closest('label');
+      const groups = new Map();
+      for (const inp of root.querySelectorAll('input[type="radio"], input[type="checkbox"]')) {
+        const label = labelOf(inp);
+        if (!label || !visible(label) || inp.disabled) continue;
+        const key = inp.type === 'radio' && inp.name ? 'r:' + inp.name : 'c:' + (inp.id || cssPath(inp));
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ inp, label });
+      }
+      const out = [];
+      for (const members of groups.values()) {
+        if (members.some((m) => reachable(m.inp))) continue;
+        // A styled replacement that takes focus itself (a button or role="radio" wrapping the label) is fine.
+        if (members.some((m) => m.label.closest('button,[role="radio"],[role="checkbox"],[role="option"],[tabindex]:not([tabindex="-1"])') || m.label.querySelector('button,[tabindex]:not([tabindex="-1"])'))) continue;
+        const box = members[0].inp.closest('fieldset,[role="radiogroup"],[role="group"]');
+        const legend = box && (box.querySelector('legend') ? norm(box.querySelector('legend').innerText) : norm(box.getAttribute('aria-label') || ''));
+        const names = members.map((m) => norm(m.label.innerText)).filter(Boolean).slice(0, 4);
+        out.push({ legend: (legend || '').slice(0, 60), names, element: describe(members[0].label) });
+      }
+      return out.slice(0, 6);
+    },
     isInside(sel) { const c = document.querySelector(sel); const a = document.activeElement; return !!(c && a && c.contains(a)); },
     isOpen(sel) {
       const c = document.querySelector(sel); if (!c) return false;
@@ -749,6 +820,28 @@ class Walk {
     for (const f of found) {
       if (f.pattern === 'NOTE') { log.debug('walk: a page check failed', { step, err: f.detail }); continue; }
       this.add(f.pattern, step, f.detail, f.element, { severity: f.severity, bestPractice: f.bestPractice, title: f.title, wcag: f.wcag });
+    }
+  }
+
+  /** P19: does Tab follow what's on screen? `where` finishes the sentence ("on the home page", "in the quick view"). */
+  async order(page, step, scope = null, where = 'on this page') {
+    const r = await page.evaluate((sc) => window.__ar.orderCheck(sc), scope).catch(() => null);
+    if (!r) return;
+    if (r.positiveTotal) {
+      this.add('P19', step, `${r.positiveTotal === 1 ? `${called(r.positive[0])} has` : `${r.positiveTotal} controls ${where} (${r.positive.slice(0, 3).map(called).join(', ')}) have`} a tab position set by hand (tabindex above 0), so Tab goes there first instead of following the page.`, r.positive[0]);
+    }
+    if (r.total) {
+      const eg = r.jumps.slice(0, 3).map((j) => `from ${called(j.from)} ${j.dir === 'up' ? 'back up' : 'backwards along the row'} to ${called(j.to)}`).join('; ');
+      this.add('P19', step, `Tab doesn't follow what's on screen ${where}: it goes ${eg}${r.total > 3 ? `, and ${r.total - 3} more like it` : ''}. A sighted keyboard user can't tell where focus will go next.`, r.jumps[0].to, { severity: r.total >= 3 ? 'medium' : 'low' });
+    }
+  }
+
+  /** P03: buying choices (size, flavour, subscribe) that a mouse can pick and Tab skips. */
+  async options(page, step, scope = null) {
+    const groups = await page.evaluate((sc) => window.__ar.optionsCheck(sc), scope).catch(() => []);
+    for (const g of groups) {
+      const what = g.legend ? `The "${g.legend}" choices` : g.names.length > 1 ? `The choices ${g.names.map((n) => `"${n.slice(0, 30)}"`).join(', ')}` : `The "${(g.names[0] || 'unnamed').slice(0, 40)}" choice`;
+      this.add('P03', step, `${what} can be picked with a mouse, but Tab skips ${g.names.length > 1 || g.legend ? 'them' : 'it'}: the real form control behind the label is hidden from the keyboard.`, g.element, { severity: 'high' });
     }
   }
 
@@ -1134,6 +1227,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       await walk.handleSurprises(home, 'Home page');
       await walk.axe(home, 'Home page');
       await walk.static(home, 'Home page', null, true);
+      await walk.order(home, 'Home page', null, 'on the home page');
       await home.evaluate(() => window.scrollTo(0, 0));
       const hidden = [];
       for (let i = 0; i < 120 && walk.left() > 8000; i++) {
@@ -1292,6 +1386,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
         await walk.handleSurprises(prod, 'Product page');
         await walk.axe(prod, 'Product page');
         await walk.static(prod, 'Product page', null, true);
+        await walk.order(prod, 'Product page', null, 'on the product page');
+        await walk.options(prod, 'Product page');
         const opener = await prod.evaluate(() => {
           const c = [...document.querySelectorAll('modal-opener button, [aria-haspopup="dialog"], button, a[href^="#"], [data-fancybox], [data-pswp], [data-zoom], [data-action*="zoom" i], [class*="product" i] a[href*="/cdn/shop/"]')]
             .find((el) => (window.__ar.visible(el) || (el.matches('modal-opener button, button.product__media-toggle') && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && window.__ar.visible(el.parentElement)))
@@ -1355,7 +1451,98 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       });
     }
 
+    /* --- product list: quick view ---------------------------------------- */
+    // Many stores let a shopper open a product from a list without leaving the page. It is a second product
+    // page in a pop-up, usually built by a different app or section, and it gets its own keyboard test.
+    await walk.step('Product list: open a product in quick view', async () => {
+      const findOpener = () => {
+        const cardOf = (el) => el.closest('li,article,[class*="card" i],[class*="product-item" i],[class*="grid__item" i],[class*="product" i]');
+        const all = [...document.querySelectorAll('main button, main a, main [role="button"], [class*="collection" i] button, [class*="collection" i] a')].filter((el) => window.__ar.visible(el) && !el.disabled && !el.closest('header,footer,nav'));
+        const pops = (el) => el.tagName !== 'A' || el.matches('[aria-haspopup],[role="button"]') || /^(#|javascript:)/i.test(el.getAttribute('href') || '') || /#!?\/products?\//i.test(el.getAttribute('href') || '');
+        const named = all.find((el) => pops(el) && /quick[\s-]?(view|shop|add|buy|look)|choose options|select options/i.test(window.__ar.name(el) + ' ' + el.className + ' ' + (el.getAttribute('data-action') || '')));
+        // A product card whose link opens an overlay on the same page (a "#!/products/..." address).
+        const hashed = all.find((el) => el.tagName === 'A' && /#!?\/products?\//i.test(el.getAttribute('href') || '') && cardOf(el));
+        const pick = named || hashed;
+        return pick ? window.__ar.mark(pick, 'quick-opener') : null;
+      };
+      // Where product lists usually are: this page, then the store's own list pages.
+      const places = [url.href];
+      const linked = await home.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href)
+        .filter((h) => h.startsWith(location.origin) && /\/(collections\/[^/?#]+|shop|store|products|product-category\/[^/?#]+|pages\/shop)\/?$/i.test(new URL(h).pathname))).catch(() => []);
+      for (const l of linked) if (!places.includes(l) && places.length < 3) places.push(l);
+      if (site.platform === 'Shopify' && places.length < 4) places.push(`${origin}/collections/all`);
+      const list = await walk.newPage(desk);
+      try {
+        let opener = null; let where = '';
+        for (const place of places) {
+          if (walk.left() < 45000) break;
+          try { await walk.goto(list, place); } catch { continue; }
+          await wait(place === url.href ? 1500 : 800);
+          await walk.handleSurprises(list, 'Product list');
+          opener = await list.evaluate(findOpener).catch(() => null);
+          if (opener) { where = new URL(place).pathname; break; }
+        }
+        if (!opener) return { note: `No quick view found on ${places.length === 1 ? 'the home page' : `the home page or ${places.length - 1} product list${places.length === 2 ? '' : 's'}`}. If products only open on their own pages, there is nothing to test here.` };
+        const openerName = await list.evaluate((sel) => window.__ar.name(document.querySelector(sel)), opener).catch(() => '');
+        const startPath = new URL(list.url()).pathname;
+        await list.evaluate(() => window.__ar.liveReset());
+        const during = async (container) => {
+          const live = await list.evaluate(() => window.__ar.liveRead()).catch(() => null);
+          if (live && live.writes > 6) walk.add('P04', 'Quick view', `When the quick view opens, a status message is written ${live.writes} times ("${(live.texts[0] || '').slice(0, 60)}"), so a screen reader repeats itself.`, null, { severity: 'medium' });
+          await walk.order(list, 'Quick view', container, 'in the quick view');
+          await walk.options(list, 'Quick view', container);
+          return null;
+        };
+        const container = await walk.openAndTest(list, {
+          name: 'the quick view', opener, step: 'Quick view', axeState: 'Quick view (open)', during, waitMs: 6000,
+          find: () => {
+            const boxes = [...document.querySelectorAll('quick-add-modal, quick-view, [class*="quick" i][class*="modal" i], [class*="quick" i][class*="view" i], [id*="quick" i][class*="modal" i], [class*="quickview" i], [id*="quickview" i], [class*="quick-add" i]')]
+              .filter((el) => window.__ar.visible(el) && el.getAttribute('aria-hidden') !== 'true' && el.getBoundingClientRect().height > 120 && !el.matches('button,a'));
+            const outer = boxes.find((el) => !boxes.some((o) => o !== el && o.contains(el)));
+            return outer ? window.__ar.mark(outer, 'quick-box') : null;
+          },
+        });
+        if (new URL(list.url()).pathname !== startPath) return { note: `"${openerName.slice(0, 40)}" on ${where} goes to the product's own page, so there is no quick view to test.` };
+        if (!container) return { partial: true, note: `Pressed "${openerName.slice(0, 40)}" on ${where}, but nothing opened that we could test.` };
+        return { note: `Opened with "${openerName.slice(0, 40)}" on ${where}.` };
+      } finally { await list.close().catch(() => {}); }
+    });
+
     /* --- cart drawer ------------------------------------------------------ */
+    const findDrawer = () => {
+      // Dawn's <cart-drawer> is the box; it counts as open once it has its "active" class or shows its panel.
+      const all = [...document.querySelectorAll('cart-drawer, #CartDrawer, #sidebar-cart, [id*="cart-drawer" i], [class*="cart-drawer" i], [class*="cartdrawer" i], .gs__drawer, [class*="drawer" i][class*="cart" i], [id*="cart" i][class*="drawer" i], .drawer, [class*="drawer" i][role="dialog"]')];
+      for (const d of all) {
+        if (d.getAttribute('aria-hidden') === 'true') continue;
+        const panel = d.querySelector('.drawer__inner, [role="dialog"]') || d;
+        const open = d.classList.contains('active') || d.classList.contains('is-open') || d.hasAttribute('open') || d.getAttribute('aria-hidden') === 'false'
+          || (window.__ar.visible(panel) && getComputedStyle(d).visibility !== 'hidden' && window.__ar.seen(panel));
+        if (open) return window.__ar.mark(d, 'drawer');
+      }
+      return null;
+    };
+    // The cart opened from the header before anything is in it. An empty drawer has few controls, and some
+    // themes switch their focus handling off when there is nothing in the cart.
+    await walk.step('Cart drawer when the cart is empty', async () => {
+      const page = await walk.newPage(desk);
+      try {
+        await walk.goto(page, productUrl || url.href); await wait(1200);
+        await walk.handleSurprises(page, 'Empty cart drawer');
+        const icon = await page.evaluate(() => {
+          const ok = (el) => el && window.__ar.visible(el);
+          const sure = [...document.querySelectorAll('#cart-icon-bubble, header [aria-controls*="cart" i], header button[class*="cart" i], header button[id*="cart" i], header button[aria-label*="cart" i], header button[aria-label*="bag" i], header a[href*="cart"][aria-haspopup], header a[href*="cart"][role="button"], header [class*="cart" i] button')].find(ok);
+          const maybe = sure || [...document.querySelectorAll('header a[href$="/cart"], header a[href*="/cart"], header a[href*="basket"]')].find(ok);
+          return maybe ? window.__ar.mark(maybe, 'cart-icon-empty') : null;
+        }).catch(() => null);
+        if (!icon) return { note: 'No cart button found in the header.' };
+        const startPath = new URL(page.url()).pathname;
+        const container = await walk.openAndTest(page, { name: 'the empty cart drawer', opener: icon, step: 'Empty cart drawer', axeState: 'Cart drawer (opened empty)', waitMs: 4000, find: findDrawer });
+        if (new URL(page.url()).pathname !== startPath) return { note: 'The cart button in the header goes to the cart page, so there is no drawer to open empty.' };
+        if (!container) return { note: 'Pressing the cart button in the header opened nothing we could test. Some stores only open the drawer once something is in the cart.' };
+        return {};
+      } finally { await page.close().catch(() => {}); }
+    });
+
     let addedToCart = false;
     if (prod && !soldOut) {
       await walk.step('Add to cart and use the cart drawer', async () => {
@@ -1415,18 +1602,6 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
           await walk.pressAndCheck(prod, { selector: remove, step: 'Cart drawer: remove item', what: 'removing an item from the cart' });
           if (await prod.evaluate((s) => window.__ar.isOpen(s), container)) await walk.axe(prod, 'Cart drawer (empty)', container);
           return 'the empty cart drawer';
-        };
-        const findDrawer = () => {
-          // Dawn's <cart-drawer> is the box; it counts as open once it has its "active" class or shows its panel.
-          const all = [...document.querySelectorAll('cart-drawer, #CartDrawer, #sidebar-cart, [id*="cart-drawer" i], [class*="cart-drawer" i], [class*="cartdrawer" i], .gs__drawer, [class*="drawer" i][class*="cart" i], [id*="cart" i][class*="drawer" i], .drawer, [class*="drawer" i][role="dialog"]')];
-          for (const d of all) {
-            if (d.getAttribute('aria-hidden') === 'true') continue;
-            const panel = d.querySelector('.drawer__inner, [role="dialog"]') || d;
-            const open = d.classList.contains('active') || d.classList.contains('is-open') || d.hasAttribute('open') || d.getAttribute('aria-hidden') === 'false'
-              || (window.__ar.visible(panel) && getComputedStyle(d).visibility !== 'hidden' && window.__ar.seen(panel));
-            if (open) return window.__ar.mark(d, 'drawer');
-          }
-          return null;
         };
         let container = await walk.openAndTest(prod, {
           name: 'the cart drawer', opener: add, step: 'Cart drawer', axeState: 'Cart drawer (open)', during, waitMs: 8000, find: findDrawer,
@@ -1566,6 +1741,10 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 120_00
       if (site.platform === 'Shopify') await home.evaluate(async () => { try { await fetch('/cart/clear.js', { method: 'POST' }); } catch { /* ignore */ } }).catch(() => {});
     }
 
+    // The drawer is tested empty and with an item. A fault it has both ways is one fault, reported once.
+    const same = (d) => d.replace(/the empty cart drawer/g, 'the cart drawer').replace(/stays behind it on "[^"]*"/, 'stays behind it').replace(/ once focus has left it/, '');
+    const sameAs = (f) => walk.findings.some((o) => o !== f && o.pattern === f.pattern && o.step !== 'Empty cart drawer' && /^Cart drawer/.test(o.step) && same(o.detail) === same(f.detail));
+    walk.findings = walk.findings.filter((f) => f.step !== 'Empty cart drawer' || !sameAs(f));
     const counts = { high: 0, medium: 0, low: 0 };
     for (const f of walk.findings) counts[f.severity] = (counts[f.severity] || 0) + 1;
     return {

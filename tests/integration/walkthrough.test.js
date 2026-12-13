@@ -49,7 +49,7 @@ test('pop-ups, the menu, the gallery and the cart drawer must hold focus (P01)',
   assert.ok(has(broken, 'P01', /Phone menu.*Escape doesn't close/));
   assert.ok(has(broken, 'P01', /photo gallery opens, keyboard focus stays behind/));
   assert.ok(has(broken, 'P01', /cart drawer opens, keyboard focus stays behind/));
-  assert.ok(has(broken, 'P01', /empty cart drawer is open, Tab moves out/));
+  assert.ok(has(broken, 'P01', /Cart drawer While the cart drawer is open, Tab moves out/));
 });
 
 test('the cart keeps the shopper in place and says what changed (P02, P04)', () => {
@@ -91,6 +91,24 @@ test('the checks added from the Freshé human test (v0.2)', () => {
   assert.ok(has(broken, 'P16', /"Sort by" dropdown loads a new page/));
   assert.ok(has(broken, 'P02', /cancelling the review form/));
   assert.ok(has(broken, 'P17', /Add Sold Out Tin.*nothing on screen/));
+});
+
+test('quick view, the empty cart drawer and tab order (v0.4)', () => {
+  const step = (r, re) => r.steps.find((x) => re.test(x.label));
+  for (const r of [broken, good, otherBroken, otherGood]) {
+    assert.match(step(r, /quick view/).note, /Opened with "Quick view/);
+    assert.equal(step(r, /cart is empty/).status, 'done');
+  }
+  assert.ok(has(broken, 'P01', /Quick view.*quick view opens, keyboard focus stays behind/));
+  assert.ok(has(broken, 'P01', /Quick view.*Tab moves out of it/));
+  assert.ok(has(broken, 'P03', /Quick view.*"Purchase options" choices can be picked with a mouse, but Tab skips them/));
+  assert.ok(has(broken, 'P03', /Quick view \(open\).*Tab can't reach it/), 'photo thumbnails that only a mouse can use');
+  assert.ok(has(broken, 'P04', /quick view opens, a status message is written 30 times/));
+  assert.ok(has(broken, 'P19', /"Tin sizes" has a tab position set by hand/));
+  assert.ok(has(broken, 'P19', /in the quick view: it goes from "View full details" backwards along the row to "Shipping and returns"/));
+  // The drawer fails the same way empty as it does with an item in it: that is one fault, reported once.
+  assert.equal(broken.findings.filter((f) => f.step === 'Empty cart drawer' && f.pattern === 'P01').length, 0);
+  assert.ok(has(broken, 'P01', /cart drawer opens, keyboard focus stays behind/));
 });
 
 test('the fixed store passes', () => {

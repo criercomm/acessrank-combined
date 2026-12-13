@@ -118,8 +118,10 @@
 
   function watch(id, started) {
     clearInterval(poll);
+    var misses = 0;
     poll = setInterval(function () {
       api('GET', '/api/portal/walk/' + encodeURIComponent(id)).then(function (d) {
+        misses = 0;
         var run = d.run;
         if (run.status === 'running') {
           setStatus('Walking ' + host(run.url) + '… ' + Math.round((Date.now() - started) / 1000) + ' seconds so far. It usually takes one to two minutes.', 'busy');
@@ -133,9 +135,13 @@
         root.querySelector('[data-walk-result-title]').focus();
         loadRuns();
       }, function (e) {
+        // One check that gets no proper answer (the server is busy walking the store) is not the walk failing.
+        // Keep asking for about two minutes before giving up.
+        misses += 1;
+        if (misses < 30) return;
         clearInterval(poll); poll = null; current = null;
         startBtn.disabled = false; startBtn.removeAttribute('aria-busy');
-        setStatus(e.message, 'error');
+        setStatus(e.message + ' The walk-through may still be running: reload the page to see it under Recent runs.', 'error');
       });
     }, 4000);
   }

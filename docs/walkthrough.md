@@ -42,7 +42,26 @@ Each finding has a pattern ID from the Human Testing Pattern Library, the WCAG c
 | P16 | Dropdowns don't reload, scroll or move focus while an arrow key moves through them |
 | P17 | A suggested item in the cart that can't be added says so |
 | P18 | Email, name, phone and address fields are marked for autofill |
+| P19 | Tab follows what's on screen: no hand-set tab positions, no backwards steps along a row or up a column |
 | AXE | Any axe rule that fails in a state the page-load check never sees |
+
+## Quick view, the empty cart and tab order (0.4)
+
+- **Quick view.** After a product is found, the walk looks on the home page and up to two product lists (plus
+  `/collections/all` on Shopify) for a button named "Quick view", "Quick add", "Choose options" or similar,
+  or a product card whose link opens an overlay (`#!/products/...`). It opens it with the keyboard and runs
+  the pop-up test, then inside it: axe, the static checks (thumbnails only a mouse can use), the tab-order
+  check, buying choices Tab skips, and a status message written more than six times as it opens. A link that
+  goes to the product page is not a quick view and is noted as such.
+- **Buying choices Tab skips** (`optionsCheck`, reported as P03, high). A radio or checkbox group whose inputs
+  are all `display: none`, `visibility: hidden` or `tabindex="-1"` while their labels are visible. A group
+  whose label sits inside something focusable is left alone.
+- **Cart opened empty.** Before anything is added, the cart is opened from the header and tested. Findings
+  that only repeat what the drawer does with an item in it are dropped at the end, so one fault is one finding.
+- **Tab order** (`orderCheck`, P19). The order is computed the way a browser does. Reported: any `tabindex`
+  above 0, and a step to a control that is on the same row and wholly to the left, or in the same column and
+  more than 24px above. Fixed and sticky bars, running animations and carousels are skipped. Three or more
+  backwards steps make it medium, fewer make it low. Proven on the practice store only.
 
 ## What it can't do
 

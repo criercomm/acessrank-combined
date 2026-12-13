@@ -60,6 +60,19 @@
         <h2 id="walk-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
 
+      <h3>Quick view, the empty cart and tab order</h3>
+      <p>Three gaps from the human test that the walk didn't cover. Version 0.4.</p>
+      <ul class="walk-about-list">
+        <li><strong>Quick view:</strong> it looks for a “Quick view”, “Quick add” or “Choose options” button on the home page and the store's product lists, opens it with the keyboard and tests it like any pop-up: focus moves in, Tab stays in, Escape closes it, focus returns. The step's note says which button it used, or that the store has no quick view.</li>
+        <li><strong>Inside the quick view:</strong> buying choices that Tab skips, thumbnails only a mouse can use, a price or status announced over and over as it opens, and the usual automated rules.</li>
+        <li><strong>Buying choices Tab skips</strong> (P03, high): size, flavour or subscribe-and-save options where the real control is hidden from the keyboard and only its label can be clicked. Checked on the product page too.</li>
+        <li><strong>The cart opened empty:</strong> it opens the cart from the header before adding anything and tests the drawer in that state. A fault the drawer has both empty and full is reported once.</li>
+        <li><strong>Tab order</strong> (new pattern P19): a control whose tab position was set by hand, and places where Tab moves backwards along a row or back up a column. Sticky bars and moving carousels are left out.</li>
+        <li><strong>How to fix P19:</strong> remove any <code>tabindex</code> above 0, and where the layout was flipped with CSS (reversed rows, reordered grid items), put the items in the page in the order they appear on screen.</li>
+        <li><strong>Expect some false alarms on tab order.</strong> It has passed on our practice store only. Layouts that are deliberately two-column can look like a backwards step; tell JP which ones are wrong so the check can be tuned.</li>
+        <li><strong>It takes a little longer:</strong> about 10 to 15 seconds more per store.</li>
+      </ul>
+
       <h3>Stores that aren't on Shopify</h3>
       <p>The walk-through no longer needs Shopify. It finds a product page and the Add to cart button on WordPress (WooCommerce), Wix, Squarespace and custom sites, then runs the same cart drawer and cart page steps. The results name the platform it detected.</p>
       <ul class="walk-about-list">
@@ -157,6 +170,8 @@
         <dd>Adding a suggested item in the cart is refused by the store (often because it's sold out) and nothing on screen or for a screen reader says so.</dd>
         <dt>P18 · A form field isn't marked for autofill <span>WCAG 1.3.5 · medium</span></dt>
         <dd>An email, name, phone or address field without the matching <code>autocomplete</code> value, such as <code>autocomplete="email"</code>.</dd>
+        <dt>P19 · Tab moves in a different order from what's on screen <span>WCAG 2.4.3 · medium or low</span></dt>
+        <dd>A control with a hand-set tab position (<code>tabindex</code> above 0), or Tab stepping backwards along a row or back up a column. Checked on the home page, the product page and inside the quick view.</dd>
         <dt>AXE · Automated rule failure in a state the page-load check never sees <span>various · high or medium</span></dt>
         <dd>A failure of a standard axe rule inside a menu, drawer, gallery or form that only exists after someone opens it. Each rule and element is reported once, in the first state it was seen.</dd>
       </dl>
