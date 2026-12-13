@@ -11,7 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { parsePanel, looksLikePanel, scanFiles, scanStore, reviewHtml, closeOcr, checkContent } = await import('../../server/lib/nutrition.js');
+const { parsePanel, looksLikePanel, scanFiles, scanStore, reviewHtml, closeOcr, checkContent, ingredientsBox, consensus, settleWords, applyBlock, parseRead, readImage } = await import('../../server/lib/nutrition.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'nutrition');
 const f = (n) => path.join(dir, n);
@@ -236,4 +236,70 @@ test('a page that builds itself with a script (as Wix pages do) is opened in a b
     assert.equal(r.panels[0].product, 'Script Granola');
     assert.equal(r.panels[0].panel.calories, 230);
   } finally { await site.close(); }
+});
+
+test('the ingredients block is found by position, so a column printed beside it is left out (Top Seedz, Dec 2026)', () => {
+  // Word positions as the reader reported them on a real pouch: an address sits in the column to the left,
+  // on the same lines as the ingredients, and "Good for You Ingredients" is marketing copy higher up.
+  const w = (text, x0, y0, x1, y1) => ({ text, bbox: { x0, y0, x1, y1 } });
+  const words = [
+    w('Good', 180, 523, 240, 545), w('for', 250, 523, 280, 545), w('You', 290, 523, 350, 545), w('Ingredients', 361, 523, 512, 545),
+    w('Top', 92, 753, 120, 767), w('Seedz', 126, 753, 170, 767), w('LLC', 176, 753, 196, 767), w('PO', 92, 773, 112, 786), w('Box', 118, 773, 150, 786), w('157', 156, 773, 190, 786),
+    w('INGREDIENTS:', 635, 771, 785, 787), w('Sunflower', 797, 770, 912, 787), w('Seeds*,', 921, 771, 1000, 787),
+    w('229', 92, 793, 122, 806), w('W', 128, 793, 150, 806), w('Genesee', 157, 793, 236, 806), w('St', 242, 793, 262, 806),
+    w('Pumpkin', 635, 800, 735, 819), w('Seeds*,', 744, 799, 815, 815), w('Maple', 834, 800, 899, 819), w('Syrup*,', 908, 799, 985, 819),
+    w('Buffalo,', 92, 812, 160, 826), w('NY', 166, 812, 190, 826), w('14202', 196, 812, 240, 826),
+    w('Olive', 635, 828, 687, 844), w('Oil*.', 696, 828, 730, 844), w('*Organic', 740, 828, 832, 848),
+    w('MAY', 635, 911, 672, 923), w('CONTAIN:', 680, 911, 765, 923), w('SESAME', 772, 911, 848, 923),
+    w('Made', 635, 948, 675, 962), w('in', 681, 948, 695, 962), w('a', 701, 948, 710, 962), w('nut-free', 716, 948, 790, 962), w('facility!', 796, 948, 858, 962),
+  ];
+  const box = ingredientsBox(words, 1143, 1064);
+  assert.ok(box.x0 > 600 && box.x0 < 636, 'starts at the ingredients column, right of the address');
+  assert.ok(box.y0 > 745 && box.y0 < 772);
+  assert.ok(box.x1 >= 1000);
+  assert.ok(box.y1 >= 923 && box.y1 < 948, 'takes the "May contain" line, stops before the next sentence');
+  // No "Ingredients:" heading on the photo: nothing to cut out.
+  assert.equal(ingredientsBox(words.slice(0, 4), 1143, 1064), null);
+});
+
+test('several readings of one block: disagreements are listed with how each was read, and only the settleable are settled', () => {
+  const readings = ['Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Ohve OIl*. *Organic', 'Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Ohve OIl*. *Organic',
+    'Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Olive OIl*. *Organic', 'Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Ohve OIl*. *Organic'];
+  const agreed = consensus(readings);
+  assert.equal(agreed.text, readings[0]);
+  assert.deepEqual(agreed.uncertain, [{ word: 'Ohve', also: ['Olive'] }]);
+  const settled = settleWords(agreed.text, agreed.uncertain);
+  assert.equal(settled.text, 'Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Olive Oil*. *Organic');
+  assert.deepEqual(settled.fixed.map((f) => [f.from, f.to]), [['Ohve', 'Olive'], ['OIl', 'Oil']]);
+  assert.deepEqual(settled.uncertain, []);
+  // A word that isn't an everyday ingredient word is never changed; it stays listed for the reviewer.
+  const odd = consensus(['Water, Xanthan Gurn, Salt', 'Water, Xanthan Gum, Salt', 'Water, Xanthan Gurn, Salt']);
+  const kept = settleWords(odd.text, odd.uncertain);
+  assert.equal(kept.text, 'Water, Xanthan Gurn, Salt');
+  assert.deepEqual(kept.uncertain, [{ word: 'Gurn', also: ['Gum'] }]);
+  assert.deepEqual(consensus(['Oats, Honey', 'Oats, Honey']).uncertain, []);
+
+  // Folding it into a panel: the block reading replaces a mixed-up one, and what was done is said in the flags.
+  const panel = parsePanel(['Nutrition Facts\nCalories 160\nTotal Fat 13g 17%\nSodium 0mg 0%\nTotal Carbohydrate 7g 3%\nProtein 7g\nPO Box 157 INGREDIENTS: Sunflower Seeds*,\n229 W Genesee St\n']);
+  assert.match(panel.ingredients, /Genesee/);
+  applyBlock(panel, { box: { x: 0.5, y: 0.7, w: 0.3, h: 0.2 }, passes: 4, ingredients: agreed.text, uncertain: agreed.uncertain, starred: true, statement: { kind: 'may', text: 'sesame' } });
+  assert.equal(panel.ingredients, 'Sunflower Seeds*, Pumpkin Seeds*, Maple Syrup*, Olive Oil*. *Organic. May contain sesame');
+  assert.ok(panel.flags.some((f) => /Tidied from the readings: "Ohve" to "Olive", "OIl" to "Oil"/.test(f)));
+  assert.ok(panel.flags.some((f) => /also says "May contain sesame"/.test(f)));
+  assert.ok(panel.flags.some((f) => /asterisks/.test(f)));
+  assert.deepEqual(panel.allergensSeen, ['sesame']);
+  // A block reading that caught less of the list than the whole-photo reading is not used.
+  const full = parsePanel(['Ingredients: Oats, Almonds, Cane Sugar, Honey, Sea Salt.\n']);
+  applyBlock(full, { box: { x: 0, y: 0, w: 1, h: 1 }, passes: 4, ingredients: 'Oats, Almonds', uncertain: [], starred: false, statement: null });
+  assert.equal(full.ingredients, 'Oats, Almonds, Cane Sugar, Honey, Sea Salt');
+});
+
+test('OCR: a label with the ingredients in a column of their own is read block by block', async () => {
+  const read = await readImage(fs.readFileSync(f('label-columns.jpg')));
+  const panel = parseRead(read);
+  assert.equal(panel.ingredients, 'Sunflower Seeds*, Pumpkin Seeds*, Cane Sugar*, Cinnamon*, Sea Salt. *Organic. May contain sesame');
+  assert.ok(read.block.passes >= 4);
+  assert.ok(read.block.box.x > 0.45 && read.block.box.y > 0.6 && read.block.box.w < 0.5, 'the block is the lower right of the label');
+  assert.equal(panel.calories, 160);
+  assert.ok(panel.nutrients.length >= 12);
 });

@@ -90,3 +90,16 @@ A product with more than one photo or piece of text can be reviewed as one recor
 - The review screen shows every photo of the product and the usual boxes. `POST /panels/:id/take { piece, from }` takes one piece from another source, replacing what is in the boxes for it.
 - It is saved, checked and approved through the same routes as any panel. Approving it sets the product's other panels to `set_aside` (migration 025): kept and shown, but not waiting for review and not sent. Rejecting or deleting the product review returns them to pending.
 - The overview, a batch and a report then use the product review alone. In a report, the label photo is the one the nutrition facts were taken from.
+
+## Reading the ingredients block on its own
+
+The whole-photo reading goes line by line across a label, so text printed beside the ingredients (an address, the nutrition table) used to be stitched into them. `readImage` now also:
+
+1. asks the reader where each word sits, finds the word "Ingredients:" and takes the lines below it that share its left edge, or for centred text sit inside the first line (`ingredientsBox`), plus an allergen line just below;
+2. cuts that block from the photo and reads it at several enlargements and contrasts, with the whole-photo words inside the block as one more witness (`readIngredientsBlock`);
+3. keeps the reading closest to the others and lists every word any reading saw differently, with how it was read (`consensus`);
+4. settles only what the readings themselves can settle (`settleWords`): a doubtful word when exactly one reading of it is an everyday ingredient word, and a capital I or 1 inside a word. Each change is listed in the flags.
+
+`applyBlock` folds the result into the parsed panel. It is used unless it caught less of the list than the whole-photo reading. "May contain ..." is appended to the ingredients and flagged, because it is not a "Contains:" line. The block's position is kept (`read.panel.block`) so the review screen can show the cut-out. Nothing here is a source of truth: a person still compares every word with the photo before approval.
+
+On the review screen, a panel whose nutrition values equal another panel's in the same store (`factDiffs`) shows that panel's ingredients as a second opinion.

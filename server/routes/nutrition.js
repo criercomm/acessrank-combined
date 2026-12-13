@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 
 /**
@@ -60,7 +60,7 @@ function view(row, { full = false } = {}) {
     hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
     sentAt: row.sent_at ?? null, sentBy: row.sent_by ?? '', sentHow: row.sent_how ?? '',
   };
-  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url });
+  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url, block: row.read?.panel?.block ?? null });
   return out;
 }
 
@@ -186,7 +186,16 @@ async function siblings(repo, row) {
 /** A panel as the review screen needs it. A product review also carries its photos and the sources each piece can come from. */
 async function fullView(repo, row) {
   const v = view(row, { full: true });
-  if (row.source !== 'assembled') return v;
+  if (row.source !== 'assembled') {
+    // The same label photographed elsewhere (same nutrition values, any product): its ingredients are a second opinion.
+    if (row.content.nutrients.length >= 3) {
+      const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      v.others = (await repo.list({ store: row.store }))
+        .filter((r) => r.id !== row.id && r.status !== 'rejected' && r.source !== 'assembled' && r.content.ingredients && r.content.nutrients.length >= 3 && !factDiffs(row.content, r.content).length)
+        .slice(0, 5).map((r) => ({ id: r.id, label: `${r.product}, ${sourceLabel(r)}`, ingredients: r.content.ingredients, contains: r.content.contains, same: norm(r.content.ingredients) === norm(row.content.ingredients) }));
+    }
+    return v;
+  }
   const sib = await siblings(repo, row);
   const named = (l) => l.map((r) => ({ id: r.id, label: sourceLabel(r) }));
   return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {},

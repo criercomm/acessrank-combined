@@ -79,3 +79,8 @@
 .nut-take { margin-top: 14px; }
 .nut-take select { width: auto; max-width: 100%; }
 .nut-photo--many { position: static; }
+.nut-evidence { margin: 4px 0 12px; }
+.nut-block { display: block; max-width: 100%; height: auto; border: 1px solid var(--hairline); background: #fff; }
+.nut-others { margin: 6px 0 14px; font-size: 14px; }
+.nut-other { padding: 8px 0; border-top: 1px solid var(--hairline); }
+.nut-other p { margin: 0 0 6px; overflow-wrap: anywhere; }

@@ -399,7 +399,7 @@
     if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
 
     clear(fields);
-    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up/.test(f); }));
+    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain/.test(f); }));
     if (flags.length) {
       fields.appendChild(h('h3', { text: 'Check first' }));
       fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));
@@ -437,7 +437,34 @@
       refreshAdd();
     }
     fields.appendChild(h('h3', { text: 'Ingredients' }));
+    if (panel.block && panel.block.box && panel.source === 'photo') {
+      // The evidence: the ingredients block cut out of the photo, so checking the text takes a glance.
+      var shot = h('canvas', { class: 'nut-block', role: 'img', 'aria-label': 'The ingredients block cut out of the photo, enlarged. Compare it with the text below.' });
+      var pic = new Image();
+      pic.onload = function () {
+        var b = panel.block.box; var sw = b.w * pic.naturalWidth; var sh = b.h * pic.naturalHeight;
+        var scale = Math.min(3, 1100 / sw);
+        shot.width = Math.round(sw * scale); shot.height = Math.round(sh * scale);
+        shot.getContext('2d').drawImage(pic, b.x * pic.naturalWidth, b.y * pic.naturalHeight, sw, sh, 0, 0, shot.width, shot.height);
+      };
+      pic.src = BASE + '/panels/' + panel.id + '/photo';
+      fields.appendChild(h('div', { class: 'nut-evidence' }, [shot, h('p', { class: 'field-hint', text: 'This block was cut out of the photo and read ' + panel.block.passes + ' times. Words the readings disagreed on are listed under "Check first".' })]));
+    }
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-ingredients', text: 'Ingredient list, exactly as on the label' }), h('textarea', { id: 'nut-ingredients', 'data-f': 'ingredients', rows: '4', value: c.ingredients, disabled: locked })]));
+    if ((panel.others || []).length) {
+      // The same label photographed elsewhere: its reading is a second opinion, never applied without a click.
+      fields.appendChild(h('div', { class: 'nut-others' }, [h('p', { class: 'field-hint', text: 'This label was also read on ' + (panel.others.length === 1 ? 'another photo' : panel.others.length + ' other photos') + ' with the same nutrition values. Where the ingredients differ, compare both with the photo:' })]
+        .concat(panel.others.map(function (o) {
+          var use = h('button', { type: 'button', class: 'btn-small', text: 'Use this reading', 'aria-label': 'Use the ingredients read on ' + o.label });
+          use.disabled = locked;
+          use.addEventListener('click', function () {
+            fields.querySelector('#nut-ingredients').value = o.ingredients;
+            if (o.contains && !fields.querySelector('#nut-contains').value) fields.querySelector('#nut-contains').value = o.contains;
+            setStatus('Ingredients replaced with the reading from ' + o.label + '. Compare with the photo, then save.', 'success');
+          });
+          return h('div', { class: 'nut-other' }, [h('p', {}, [h('strong', { text: o.label + ': ' }), document.createTextNode(o.ingredients + (o.same ? ' (the same as above)' : ''))]), o.same ? null : use]);
+        }))));
+    }
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-contains', text: '“Contains:” allergen line' }), h('input', { type: 'text', id: 'nut-contains', 'data-f': 'contains', value: c.contains, disabled: locked, 'aria-describedby': 'nut-contains-hint' }), h('p', { class: 'field-hint', id: 'nut-contains-hint', text: 'Only what the label says. Leave empty if the label has no such line.' + (k.allergensSeen.length ? ' The ingredients mention: ' + k.allergensSeen.join(', ') + '.' : '') })]));
     fields.appendChild(h('div', { class: 'field' }, [h('label', { for: 'nut-note', text: 'Note for the team (optional)' }), h('textarea', { id: 'nut-note', 'data-f': 'note', rows: '2', value: panel.note, disabled: locked })]));
 

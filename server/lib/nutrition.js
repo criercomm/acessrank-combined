@@ -93,6 +93,198 @@ export function looksLikePanel(text) {
  * Read a panel out of OCR text. Several readings of the same photo can be passed; each value is taken from
  * the reading where it passes its own check (amount against % Daily Value), else the first one found.
  */
+/**
+ * The ingredient list in one reading: from "Ingredients:" to the full stop that ends it, with a footnote
+ * such as "*Organic" kept. junk counts words that belong to the nutrition table, a sign two columns got mixed.
+ */
+export function ingredientList(t) {
+  const hit = String(t).match(/ingredients?\s*[:;.]\s*([\s\S]{8,900}?)(?=\n\s*\n|\bcontains\s*[:;]|\bmay contain\b|\bdistributed\b|\bmanufactured\b|\bproduct of\b|$)/i);
+  if (!hit) return null;
+  let list = hit[1].replace(/-\n/g, '').replace(/\s+/g, ' ').replace(/[|_~]+/g, '').trim();
+  // The first full stop outside brackets ends the list (what follows on a photo is artwork read as noise).
+  let depth = 0; let stop = -1;
+  for (let k = 0; k < list.length && stop < 0; k++) {
+    if (list[k] === '(') depth += 1; else if (list[k] === ')') depth = Math.max(0, depth - 1);
+    else if (list[k] === '.' && depth === 0 && k > 8 && !/\d/.test(list[k + 1] || '')) stop = k;
+  }
+  let note = '';
+  if (stop > 0) {
+    // "Olive Oil*. *Organic": the footnote that explains the asterisks is part of the statement.
+    const after = list.slice(stop + 1).match(/^\s*(\*\s*[A-Za-z][A-Za-z ]{2,40}?)(?=[.,;]|\s{2}|$)/);
+    if (after) note = `. ${after[1].replace(/\*\s+/, '*').trim()}`;
+    list = list.slice(0, stop);
+  }
+  list = list.replace(/[.,;:\s]+$/, '') + note;
+  const junk = (list.match(/\b(serving|calories|amount|nutrition|daily value|total fat)\b|%/gi) || []).length;
+  return { list, junk, commas: (list.match(/,/g) || []).length };
+}
+
+/** On labels that mark organic ingredients, the small asterisk is often read as a quote mark or ®. Put it back. */
+const starMarks = (t) => (/\*|organic/i.test(t) ? t.replace(/(?<=[A-Za-z)])\s?[®©™”“"’‘'°]+(?=[,.)\s]|$)/g, '*') : t);
+
+// Everyday ingredient words. Used only to choose between two readings of the same word, or to settle a
+// capital I or a 1 inside a word; a word that isn't here is never changed.
+const FOOD_WORDS = new Set(`oil olive sunflower pumpkin sesame flax chia hemp seeds seed maple syrup honey sugar cane brown salt sea water flour wheat whole grain oats oat rice corn
+cornstarch starch arrowroot tapioca potato potatoes tomato tomatoes paste onion onions garlic powder pepper peppers black red green bell chili chilli paprika cumin turmeric rosemary
+thyme basil oregano parsley cilantro dill ginger cinnamon vanilla extract natural flavor flavors flavour spices spice vinegar wine lemon lime juice citric acid organic milk cream butter
+cheese egg eggs soy soybean lecithin almond almonds peanut peanuts cashew cashews walnut walnuts pecan pecans hazelnut hazelnuts coconut cocoa chocolate yeast baking soda quinoa beans
+bean chickpeas lentils peas carrot carrots zucchini eggplant squash spinach kale olives capers tuna salmon sardines skipjack atlantic wild chicken beef pork turkey dried roasted smoked
+toasted ground crushed raw extra virgin white yellow tricolor mixed tocopherols preserve freshness contains may and with less than of for the to`.split(/\s+/));
+
+const editDistance = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) for (let j = 1; j <= b.length; j += 1) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+
+/**
+ * What several readings of the same text agree on. The reading closest to the others is the base. A word
+ * in it that any other reading doesn't have is returned as uncertain, with how the others read it, so a
+ * person looks at exactly those words. Nothing is corrected here.
+ */
+export function consensus(readings) {
+  const texts = readings.map((t) => String(t ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!texts.length) return { text: '', uncertain: [], readings: 0 };
+  const key = (w) => w.toLowerCase().replace(/[^a-z0-9*]/g, '');
+  const bare = (w) => w.replace(/^[^A-Za-z0-9*]+|[^A-Za-z0-9*)]+$/g, '');
+  const lists = texts.map((t) => t.split(' ').filter((w) => key(w)));
+  const sets = lists.map((l) => new Set(l.map(key)));
+  const score = (i) => sets.reduce((sum, other, j) => (j === i ? sum : sum + [...sets[i]].filter((w) => other.has(w)).length / Math.max(1, sets[i].size)), 0);
+  let base = 0; for (let i = 1; i < texts.length; i += 1) if (score(i) > score(base) + 1e-9) base = i;
+  const uncertain = []; const seen = new Set();
+  for (const w of lists[base]) {
+    const k = key(w);
+    if (seen.has(k)) continue;
+    const also = new Set();
+    lists.forEach((other, j) => {
+      if (j === base || sets[j].has(k)) return;
+      // How this reading has the word: its closest word, when that is close enough to be the same word misread.
+      let best = null; let bestD = Infinity;
+      for (const o of other) { const d = editDistance(k, key(o)); if (d < bestD) { bestD = d; best = o; } }
+      also.add(best && bestD <= Math.max(2, Math.floor(k.length / 2)) && !sets[base].has(key(best)) ? bare(best) : '');
+    });
+    if (also.size) { seen.add(k); uncertain.push({ word: bare(w), also: [...also].filter(Boolean) }); }
+  }
+  return { text: texts[base], uncertain, readings: texts.length };
+}
+
+/**
+ * Where the ingredients block sits on a photo, from the position of each word the reader found. It starts at
+ * the word "Ingredients:" and takes the lines below that begin at the same left edge, so text printed in a
+ * column beside it (an address, the nutrition table) is left out. An allergen line just below is included.
+ * Boxes are { x0, y0, x1, y1 } in the pixels of the image that was read; returns null when there is no such block.
+ */
+export function ingredientsBox(words, width, height) {
+  const anchors = words.filter((w) => /^ingredients?[:;.]?$/i.test(w.text.trim()));
+  const anchor = anchors.find((w) => /[:;.]$/.test(w.text.trim())) ?? anchors.find((w) => w.text === w.text.toUpperCase()) ?? null;
+  if (!anchor) return null;
+  const h = Math.max(6, anchor.bbox.y1 - anchor.bbox.y0);
+  const left = anchor.bbox.x0 - 0.6 * h;
+  // Words at or to the right of the block's left edge, from the anchor's line down, grouped into lines.
+  const pool = words.filter((w) => w.bbox.x0 >= left && w.bbox.y0 >= anchor.bbox.y0 - 0.6 * h && w.text.trim()).sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
+  const rows = [];
+  for (const w of pool) {
+    const mid = (w.bbox.y0 + w.bbox.y1) / 2;
+    const row = rows.find((r) => Math.abs(r.mid - mid) < 0.6 * h);
+    if (row) row.words.push(w); else rows.push({ mid, top: w.bbox.y0, words: [w] });
+  }
+  // A line belongs to the block when it starts at the block's left edge; within it, words stop at a wide gap.
+  const run = (row) => { const ws = row.words.sort((a, b) => a.bbox.x0 - b.bbox.x0); const out = [ws[0]]; for (let i = 1; i < ws.length; i += 1) { if (ws[i].bbox.x0 - out[out.length - 1].bbox.x1 > 4 * h) break; out.push(ws[i]); } return out; };
+  // ...or, for centred text, when it sits inside the first line's width with the same centre.
+  const span = (ws) => [Math.min(...ws.map((w) => w.bbox.x0)), Math.max(...ws.map((w) => w.bbox.x1))];
+  const firstRow = rows.find((r) => r.words.includes(anchor));
+  const [fx0, fx1] = span(run(firstRow));
+  const aligned = (row) => {
+    const [x0, x1] = span(run(row));
+    if (Math.abs(x0 - anchor.bbox.x0) < 2 * h) return true;
+    return x0 >= fx0 - h && x1 <= fx1 + h && Math.abs((x0 + x1) / 2 - (fx0 + fx1) / 2) < 0.15 * (fx1 - fx0);
+  };
+  const taken = []; let last = null; let gapAllowed = 2.4 * h; let extended = false;
+  for (const row of rows.sort((a, b) => a.top - b.top)) {
+    if (!aligned(row)) { if (last === null) continue; if (row.top - last > gapAllowed) break; continue; }
+    if (last !== null && row.top - last > gapAllowed) {
+      // One wider gap is allowed before an allergen line ("Contains: ...", "May contain ...").
+      const first = run(row).map((w) => w.text).join(' ');
+      if (extended || row.top - last > 8 * h || !/^(contains|may\s+contain|allergens?)\b/i.test(first)) break;
+      extended = true; gapAllowed = 1.7 * h; // after the allergen line, only its own wrapped lines follow
+    }
+    taken.push(...run(row)); last = row.top;
+  }
+  if (!taken.length) return null;
+  const pad = 0.9 * h;
+  return {
+    x0: Math.max(0, Math.round(Math.min(...taken.map((w) => w.bbox.x0)) - pad)), y0: Math.max(0, Math.round(Math.min(...taken.map((w) => w.bbox.y0)) - pad)),
+    x1: Math.min(width, Math.round(Math.max(...taken.map((w) => w.bbox.x1)) + pad)), y1: Math.min(height, Math.round(Math.max(...taken.map((w) => w.bbox.y1)) + pad)), lineHeight: h,
+  };
+}
+
+/**
+ * Fold the separate reading of the ingredients block into a parsed panel. That reading wins over the one
+ * taken from the whole photo, because it can't be mixed with a neighbouring column. Words the passes
+ * disagreed on are listed for the reviewer; nothing is corrected silently.
+ */
+/**
+ * Settle the doubtful words that can be settled from the readings themselves, and say what was done:
+ *  - when the passes disagree on a word and exactly one version is an everyday ingredient word, that one is used;
+ *  - a capital I or a 1 inside a word ("OIl", "O1l") becomes i or l when that makes an everyday ingredient word.
+ */
+export function settleWords(text, uncertain) {
+  const known = (w) => FOOD_WORDS.has(w.toLowerCase().replace(/[^a-z]/g, ''));
+  const fixed = []; let out = text; const left = [];
+  for (const u of uncertain) {
+    const good = u.also.filter(known);
+    if (!known(u.word) && new Set(good.map((g) => g.toLowerCase())).size === 1) {
+      const to = good[0].replace(/[^A-Za-z]/g, '');
+      const from = u.word.replace(/[^A-Za-z0-9]/g, '');
+      if (from && out.includes(from)) { out = out.split(from).join(to); fixed.push({ from, to, why: 'another reading' }); continue; }
+    }
+    left.push(u);
+  }
+  out = out.replace(/\b[A-Za-z]+[I1][A-Za-z]*\b/g, (w) => {
+    if (w === w.toUpperCase() || known(w) && !/[1]/.test(w) && !/[a-z]I|I[a-z]/.test(w)) return w;
+    for (const sub of ['i', 'l']) { const cand = w[0] + w.slice(1).replace(/[I1]/g, sub); if (FOOD_WORDS.has(cand.toLowerCase())) { if (cand !== w) fixed.push({ from: w, to: cand, why: 'letter shape' }); return cand; } }
+    return w;
+  });
+  return { text: out, fixed, uncertain: left };
+}
+
+export function applyBlock(panel, block) {
+  if (!block) return panel;
+  panel.block = { box: block.box, passes: block.passes };
+  const commas = (t) => (String(t || '').match(/,/g) || []).length;
+  // The block reading replaces the whole-photo one unless it caught less of the list (a layout it couldn't follow).
+  if (block.ingredients && block.ingredients.length >= 8 && (!panel.ingredients || /got mixed up with other text/.test(panel.flags.join(' ')) || commas(block.ingredients) >= commas(panel.ingredients))) {
+    const settled = settleWords(block.ingredients, block.uncertain);
+    block = { ...block, ingredients: settled.text, uncertain: settled.uncertain };
+    if (settled.fixed.length) panel.flags.push(`Tidied from the readings: ${settled.fixed.map((f) => `"${f.from}" to "${f.to}"`).join(', ')}. Check ${settled.fixed.length === 1 ? 'it' : 'them'} against the photo.`);
+    panel.ingredients = block.ingredients;
+    panel.flags = panel.flags.filter((f) => !/got mixed up with other text/.test(f));
+    panel.uncertain = block.uncertain;
+    panel.flags = panel.flags.filter((f) => !/ingredient list has odd characters/.test(f));
+    if (/[^\x20-\x7EÀ-ſ]/.test(panel.ingredients)) panel.flags.push('The ingredient list has odd characters; check it word by word.');
+    if (block.uncertain.length) panel.flags.push(`The ingredients were read ${block.passes} times and the readings disagreed on: ${block.uncertain.map((u) => (u.also.length ? `"${u.word}" (also read as ${u.also.map((x) => `"${x}"`).join(', ')})` : `"${u.word}"`)).join('; ')}. Check ${block.uncertain.length === 1 ? 'that word' : 'those words'} against the photo.`);
+    if (block.starred) panel.flags.push('Some asterisks were read from marks that looked like quote marks or ®. Check each one against the photo.');
+  }
+  if (block.statement) {
+    if (block.statement.kind === 'contains') panel.contains = block.statement.text;
+    else if (panel.ingredients && !panel.ingredients.toLowerCase().includes(block.statement.text.toLowerCase())) {
+      panel.ingredients = `${panel.ingredients.replace(/[.\s]+$/, '')}. May contain ${block.statement.text}`;
+      panel.flags.push(`The label also says "May contain ${block.statement.text}". It was added after the ingredients because it is not a "Contains:" line. Check where the client wants it.`);
+    }
+  }
+  const low = `${panel.ingredients || ''} ${panel.contains || ''}`.toLowerCase();
+  panel.allergensSeen = ALLERGENS.filter((a) => new RegExp(`\\b${a}\\b`).test(low));
+  if (!panel.allergensSeen.includes('fish') && /\b(tuna|salmon|sardines?|anchov|mackerel|cod|trout|herring)\b/.test(low)) panel.allergensSeen.push('fish');
+  panel.flags = panel.flags.filter((f) => !/no "Contains:" allergen line was read/.test(f));
+  if (panel.allergensSeen.length && !panel.contains) panel.flags.push(`The ingredients mention ${panel.allergensSeen.join(', ')}, but no "Contains:" allergen line was read. Check whether the label has one.`);
+  panel.found = { nutrition: panel.nutrients.length >= 3, ingredients: !!panel.ingredients };
+  return panel;
+}
+
+/** Parse everything readImage returned for one photo: the whole-photo readings, then the ingredients block. */
+export function parseRead(read) { return applyBlock(parsePanel(read.readings), read.block ?? null); }
+
 export function parsePanel(readings) {
   const texts = (Array.isArray(readings) ? readings : [readings]).map(fixDigits).filter(Boolean);
   const all = texts.join('\n\n');
@@ -161,21 +353,7 @@ export function parsePanel(readings) {
   // Ingredients: each reading gives its own version. A side-by-side layout can get mixed with the panel beside it
   // in one reading and come out clean in another, so the cleanest one is kept.
   const lists = [];
-  for (const t of texts) {
-    const hit = t.match(/ingredients?\s*[:;.]\s*([\s\S]{8,900}?)(?=\n\s*\n|\bcontains\s*[:;]|\bdistributed\b|\bmanufactured\b|\bproduct of\b|$)/i);
-    if (!hit) continue;
-    let list = hit[1].replace(/-\n/g, '').replace(/\s+/g, ' ').replace(/[|_~]+/g, '').trim();
-    // The first full stop outside brackets ends the list (what follows on a photo is artwork read as noise).
-    let depth = 0; let stop = -1;
-    for (let k = 0; k < list.length && stop < 0; k++) {
-      if (list[k] === '(') depth += 1; else if (list[k] === ')') depth = Math.max(0, depth - 1);
-      else if (list[k] === '.' && depth === 0 && k > 8 && !/\d/.test(list[k + 1] || '')) stop = k;
-    }
-    if (stop > 0) list = list.slice(0, stop);
-    list = list.replace(/[.,;:\s]+$/, '');
-    const junk = (list.match(/\b(serving|calories|amount|nutrition|daily value|total fat)\b|%/gi) || []).length;
-    lists.push({ list, junk, commas: (list.match(/,/g) || []).length });
-  }
+  for (const t of texts) { const found = ingredientList(t); if (found) lists.push(found); }
   lists.sort((x, y) => x.junk - y.junk || y.commas - x.commas);
   if (lists.length) {
     out.ingredients = lists[0].list;
@@ -541,10 +719,63 @@ async function prepare(buffer, mime, { width = 2600, shrink = false } = {}) {
         const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.filter = filter; x.drawImage(bmp, 0, 0, c.width, c.height);
         return c.toDataURL('image/png').split(',')[1];
       };
-      return { w: bmp.width, h: bmp.height, plain: draw('grayscale(1) contrast(1.5)'), inverted: draw('grayscale(1) invert(1) contrast(1.5)') };
+      return { w: bmp.width, h: bmp.height, scale, plain: draw('grayscale(1) contrast(1.5)'), inverted: draw('grayscale(1) invert(1) contrast(1.5)') };
     }, { b64: buffer.toString('base64'), mime, width, shrink });
-    return { width: out.w, height: out.h, images: [Buffer.from(out.plain, 'base64'), Buffer.from(out.inverted, 'base64')] };
+    return { width: out.w, height: out.h, scale: out.scale, images: [Buffer.from(out.plain, 'base64'), Buffer.from(out.inverted, 'base64')] };
   } finally { await page.close().catch(() => {}); }
+}
+
+/** Cut one area out of a photo and enlarge it, once per variant ({ scale, contrast }). box is in the photo's own pixels. */
+async function cropRegion(buffer, mime, box, variants) {
+  const browser = await getBrowser();
+  const page = await browser.newPage();
+  try {
+    await page.goto('about:blank');
+    const out = await page.evaluate(async ({ b64, mime, box, variants }) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:${mime};base64,${b64}`)).blob());
+      return variants.map(({ scale, contrast }) => {
+        const c = document.createElement('canvas'); c.width = Math.round(box.w * scale); c.height = Math.round(box.h * scale);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        x.imageSmoothingQuality = 'high'; x.filter = `grayscale(1) contrast(${contrast})`;
+        x.drawImage(bmp, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height);
+        return c.toDataURL('image/png').split(',')[1];
+      });
+    }, { b64: buffer.toString('base64'), mime, box, variants });
+    return out.map((b) => Buffer.from(b, 'base64'));
+  } finally { await page.close().catch(() => {}); }
+}
+
+/**
+ * Read the ingredients block on its own. The whole-photo reading goes line by line across the label, so an
+ * address or table printed beside the ingredients gets stitched into them. Here the block is located from
+ * the word positions, cut out, enlarged and read several times; what the readings agree on is kept.
+ */
+async function readIngredientsBlock(w, buffer, mime, prep) {
+  await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' });
+  const located = await w.recognize(prep.images[0], {}, { blocks: true, text: false });
+  const words = [];
+  for (const b of located.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) words.push(wd);
+  const found = ingredientsBox(words, Math.round(prep.width * prep.scale), Math.round(prep.height * prep.scale));
+  if (!found) return null;
+  // Back to the photo's own pixels, then enlarged so a line of text is about 46 pixels tall.
+  const box = { x: found.x0 / prep.scale, y: found.y0 / prep.scale, w: (found.x1 - found.x0) / prep.scale, h: (found.y1 - found.y0) / prep.scale };
+  if (box.w < 20 || box.h < 8) return null;
+  const up = Math.min(8, Math.max(1, 46 / (found.lineHeight / prep.scale)));
+  const cap = (s) => Math.min(s, 3200 / box.w, 3200 / box.h);
+  const crops = await cropRegion(buffer, mime, box, [{ scale: cap(up), contrast: 1.5 }, { scale: cap(up * 1.35), contrast: 1.5 }, { scale: cap(up), contrast: 2.4 }, { scale: cap(up * 0.7), contrast: 1 }]);
+  const texts = [];
+  await w.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' });
+  for (const img of crops) texts.push((await w.recognize(img)).data.text || '');
+  // One more witness: the words the whole-photo pass found inside the block, line by line.
+  const inside = words.filter((x) => x.bbox.x0 >= found.x0 && x.bbox.x1 <= found.x1 && x.bbox.y0 >= found.y0 && x.bbox.y1 <= found.y1)
+    .sort((a, b) => (Math.abs(a.bbox.y0 - b.bbox.y0) < found.lineHeight * 0.6 ? a.bbox.x0 - b.bbox.x0 : a.bbox.y0 - b.bbox.y0));
+  if (inside.length) texts.push(inside.map((x) => x.text).join(' '));
+  const lists = texts.map((t) => ingredientList(t)?.list ?? '');
+  const starred = lists.some((l) => starMarks(l) !== l);
+  const agreed = consensus(lists.map(starMarks));
+  const said = texts.map((t) => { const m = t.match(/\b(may\s+contain|contains)\s*[:;]?\s*([^\n.]{2,120})/i); return m ? { kind: /^may/i.test(m[1]) ? 'may' : 'contains', text: m[2].replace(/\s+/g, ' ').trim() } : null; }).filter(Boolean);
+  const statement = said.length ? { kind: said[0].kind, text: consensus(said.map((x) => x.text)).text.replace(/^([A-Z][A-Z ,&]+)$/, (t) => t.toLowerCase()) } : null;
+  return { box: { x: box.x / prep.width, y: box.y / prep.height, w: box.w / prep.width, h: box.h / prep.height }, ingredients: agreed.text, uncertain: agreed.uncertain, starred, statement, passes: texts.length, readings: texts };
 }
 
 /** Read one image. quick: one pass, enough to tell whether it's a panel at all. */
@@ -560,7 +791,11 @@ export async function readImage(buffer, { mime = 'image/jpeg', quick = false } =
     readings.push(r.data.text || '');
     confidence = Math.max(confidence, r.data.confidence || 0);
   }
-  return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height };
+  let block = null;
+  if (!quick && readings.some((t) => /ingredients?/i.test(t))) {
+    try { block = await readIngredientsBlock(w, buffer, mime, prep); } catch (err) { log.debug('nutrition: ingredients block not read', { err: err.message }); }
+  }
+  return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height, block };
 }
 
 /** The cheap first look: one pass over a copy about 900 pixels wide, no enlarging. Returns the text. */
@@ -845,7 +1080,7 @@ export async function scanStore(rawUrl, { product = null, maxImages = 600, looks
           if (kind.hits >= 2 || kind.ingredients) {
             const full = shopify ? await get(img, 2600) : small;
             const read = await readImage(full.buffer, { mime: full.type });
-            const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+            const panel = parseRead(read); panel.flags.unshift(...tooSmall(read));
             if (panel.found.nutrition || panel.found.ingredients) {
               const found = { product: img.product || name, handle: img.handle || '', productUrl: img.productUrl || p.url, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings };
               panels.push(found);
@@ -892,7 +1127,7 @@ export async function scanFiles(files) {
     try {
       const buffer = fs.readFileSync(file); const mime = mimeOf(file, 'image/png');
       const read = await readImage(buffer, { mime });
-      const panel = parsePanel(read.readings); panel.flags.unshift(...tooSmall(read));
+      const panel = parseRead(read); panel.flags.unshift(...tooSmall(read));
       panels.push({ product: path.basename(file), handle: '', productUrl: '', src: `data:${mime};base64,${buffer.toString('base64')}`, file, alt: '', position: 1, ocrConfidence: read.confidence, panel, readings: read.readings });
     } catch (err) { errors.push({ src: file, error: err.message.split('\n')[0] }); }
   }
