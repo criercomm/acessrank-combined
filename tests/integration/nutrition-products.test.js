@@ -266,3 +266,30 @@ test('one panel per label: pack photos go to the product they name, a pack’s o
   const entry = (batch.products || batch.batch?.products || []).find((p) => /Sampler: Sea Salt/.test(p.product));
   assert.match(entry.problems.join(' '), /one label inside a pack/);
 });
+
+test('a flavour sold as several listings: a pack photo goes to the listing with the same label, not the first that shares the name', async () => {
+  const { sortByLabel } = await import('../../server/lib/nutrition.js');
+  const facts = (servingSize, per, calories, fat) => ({ servingSize, servingsPerContainer: per, calories, nutrients: [{ key: 'totalFat', label: 'Total Fat', amount: fat, unit: 'g', dailyValue: 15 }, { key: 'sodium', label: 'Sodium', amount: 150, unit: 'mg', dailyValue: 7 }], ingredients: '', contains: '' });
+  let n = 0;
+  const row = (product, handle, labelName, content) => ({ id: `r${++n}`, source: 'photo', status: 'pending', product, handle, product_url: `https://shop.test/products/${handle}`, content, read: { ai: { labelName } } });
+  const rows = [
+    // Listings that share a flavour, in different sizes. None of their own photos carries a name.
+    row('Top Seedz Sea Salt Roasted Seeds, 6-Pack – Gluten-Free, Vegan', 'sea-salt-roasted-6', '', facts('1oz (28g)', 'About 6', 170, 14)),
+    row('Top Seedz Sea Salt Organic Roasted Seed Snack Packs, Grab & Go Counter Display (Wholesale)', 'sea-salt-roasted-display', '', facts('1 pouch (21g)', '10', 160, 13)),
+    row('Top Seedz Sea Salt Seed Crackers, Family Pack – Organic', 'sea-salt-crackers-family', '', facts('1 pouch (21g)', '12', 120, 9)),
+    row('Top Seedz 6-Seed Crackers – Organic, Gluten-Free, Vegan (5 oz)', 'six-seed', '', facts('1 oz (28g/about 6 crackers)', 'About 5', 160, 12)),
+    row('Top Seedz 6-Seed Crackers, Family Pack – Organic', 'six-seed-family', '', facts('1 pouch (21g)', '12', 130, 10)),
+    row('Top Seedz Rosemary Seed Crackers – Organic, Gluten-Free, Vegan (5 oz)', 'rosemary', '', facts('1 oz (28g/about 6 crackers)', 'About 5', 160, 11)),
+    // A variety pack's photos.
+    row('Top Seedz Snack Size Variety Pack of Seed Crackers & Roasted Seeds', 'sampler', 'Sea Salt Roasted Seeds', facts('1 pouch (21g)', '', 160, 13)),
+    row('Never Be Board Pack', 'board', '6-Seed', facts('1 oz (28g/about 6 crackers)', 'About 5', 160, 12)),
+    row('Never Be Board Pack', 'board', 'Rosemary', facts('7 crackers (28g)', 'About 5', 150, 10)),
+  ];
+  const { moves } = sortByLabel(rows);
+  const to = (id) => moves.find((m) => m.id === id);
+  assert.equal(to('r7').handle, 'sea-salt-roasted-display', 'the 21g pouch goes to the listing with the 21g label, not the 28g six-pack');
+  assert.equal(to('r7').kind, 'product');
+  assert.equal(to('r8').handle, 'six-seed', '"6-Seed" is a name, and the full-size label matches the full-size bag');
+  assert.equal(to('r9').kind, 'part', 'a label that matches no listing stays the pack’s own');
+  assert.equal(to('r9').product, 'Never Be Board Pack: Rosemary');
+});

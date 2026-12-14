@@ -277,7 +277,7 @@
         var s = data.scan;
         misses = 0;
         if (s.status === 'running' && s.chosen) {
-          setStatus('Reading the chosen photos: ' + s.done + ' of ' + s.total + ' done' + (s.productName ? ' (now ' + s.productName + ')' : '') + '. About half a minute each.' + (s.aiError ? ' ' + s.aiError + ' The free reader is carrying on alone.' : ''), s.aiError ? 'error' : 'busy');
+          setStatus('Reading the chosen photos: ' + s.done + ' of ' + s.total + ' done' + (s.productName ? ' (now ' + s.productName + ')' : '') + '.' + (s.aiError ? ' ' + s.aiError + ' The free reader is carrying on alone.' : ''), s.aiError ? 'error' : 'busy');
           poll = setTimeout(tick, 3000);
           return;
         }

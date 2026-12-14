@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.9.0';
+export const NUTRITION_VERSION = '0.9.1';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -455,7 +455,8 @@ export function mergeAi(panel, ai) {
  */
 function titleMatcher(titles) {
   const STOP = new Set(['the', 'and', 'with', 'for', 'organic', 'gluten', 'free', 'vegan', 'non', 'gmo', 'pack', 'packs', 'box', 'bag', 'count', 'size', 'new', 'original', 'natural', 'premium', 'snack', 'sample', 'sampler', 'variety', 'pouch']);
-  const words = (t) => [...new Set((String(t || '').toLowerCase().match(/[a-zà-ſ0-9]+/g) || []).map((w) => w.replace(/(es|s)$/, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
+  // A number joined to a word ("6-Seed", "7 Grain") is one telling word; on its own "seed" is in every title.
+  const words = (t) => { const text = String(t || '').toLowerCase(); return [...new Set([...(text.match(/[a-zà-ſ0-9]+/g) || []).map((w) => w.replace(/(es|s)$/, '')).filter((w) => w.length > 2 && !STOP.has(w)), ...[...text.matchAll(/\b(\d+)[- ]([a-zà-ſ]{3,})/g)].map((m) => `${m[1]}-${m[2].replace(/(es|s)$/, '')}`).filter((w) => !STOP.has(w.split('-')[1]))])]; };
   const common = new Set(); const seenIn = new Map();
   for (const t of titles) for (const w of words(t)) seenIn.set(w, (seenIn.get(w) || 0) + 1);
   if (titles.length >= 3) for (const [w, n] of seenIn) if (n / titles.length >= 0.6) common.add(w);
@@ -490,13 +491,16 @@ export function sortByLabel(rows) {
   const name = (r) => String(r.read?.ai?.labelName || '').trim();
   const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const plain = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  // The other page a label's name fits better than its own, if any.
-  const better = (r, page) => {
-    const n = name(r); if (!n) return null;
+  // The other pages a label's name fits better than its own: the best fit first, and every page that fits
+  // equally well. A flavour is often sold as several listings (one bag, a six-pack, a display box), so the
+  // name alone can't say which; the caller takes the one that carries the same label. Plainest title first.
+  const betterAll = (r, page) => {
+    const n = name(r); if (!n) return [];
     const own = score(n, page.product);
-    const best = [...pages.values()].filter((p) => p.key !== page.key).map((p) => ({ p, n: score(n, p.product) })).sort((a, b) => b.n - a.n)[0];
-    return best && best.n >= 1 && best.n > own ? best.p : null;
+    const fits = [...pages.values()].filter((p) => p.key !== page.key).map((p) => ({ p, n: score(n, p.product) })).filter((x) => x.n >= 1 && x.n > own).sort((a, b) => b.n - a.n || a.p.product.length - b.p.product.length);
+    return fits.filter((x) => x.n === fits[0].n).map((x) => x.p);
   };
+  const better = (r, page) => betterAll(r, page)[0] ?? null;
   const sameLabel = (r, target) => {
     const own = target.rows.filter((t) => !better(t, target));
     if (r.content.nutrients.length) {
@@ -509,9 +513,10 @@ export function sortByLabel(rows) {
   const moves = []; const packs = [];
   for (const page of pages.values()) {
     const placed = page.rows.map((r) => {
-      const target = better(r, page);
-      if (target && sameLabel(r, target)) return { r, kind: 'product', to: target };
-      if (target) return { r, kind: 'part', name: name(r) };
+      const fits = betterAll(r, page);
+      const target = fits.find((t) => sameLabel(r, t));
+      if (target) return { r, kind: 'product', to: target };
+      if (fits.length) return { r, kind: 'part', name: name(r) };
       return { r, kind: 'home', name: name(r) };
     });
     // Several different names on one page that fit no other product: each is still its own label.
@@ -958,11 +963,15 @@ async function cropRegion(buffer, mime, box, variants) {
  * address or table printed beside the ingredients gets stitched into them. Here the block is located from
  * the word positions, cut out, enlarged and read several times; what the readings agree on is kept.
  */
-async function readIngredientsBlock(w, buffer, mime, prep) {
-  await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' });
-  const located = await w.recognize(prep.images[0], {}, { blocks: true, text: false });
-  const words = [];
-  for (const b of located.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) words.push(wd);
+const wordsOf = (data) => { const words = []; for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) words.push(wd); return words; };
+
+/** light: the words are already located and the block is read once, not four times (used when Claude has read the photo too). */
+async function readIngredientsBlock(w, buffer, mime, prep, { light = false, words: given = null } = {}) {
+  let words = given;
+  if (!words) {
+    await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' });
+    words = wordsOf((await w.recognize(prep.images[0], {}, { blocks: true, text: false })).data);
+  }
   const found = ingredientsBox(words, Math.round(prep.width * prep.scale), Math.round(prep.height * prep.scale));
   if (!found) return null;
   // Back to the photo's own pixels, then enlarged so a line of text is about 46 pixels tall.
@@ -970,7 +979,8 @@ async function readIngredientsBlock(w, buffer, mime, prep) {
   if (box.w < 20 || box.h < 8) return null;
   const up = Math.min(8, Math.max(1, 46 / (found.lineHeight / prep.scale)));
   const cap = (s) => Math.min(s, 3200 / box.w, 3200 / box.h);
-  const crops = await cropRegion(buffer, mime, box, [{ scale: cap(up), contrast: 1.5 }, { scale: cap(up * 1.35), contrast: 1.5 }, { scale: cap(up), contrast: 2.4 }, { scale: cap(up * 0.7), contrast: 1 }]);
+  const variants = [{ scale: cap(up), contrast: 1.5 }, { scale: cap(up * 1.35), contrast: 1.5 }, { scale: cap(up), contrast: 2.4 }, { scale: cap(up * 0.7), contrast: 1 }];
+  const crops = await cropRegion(buffer, mime, box, light ? variants.slice(0, 1) : variants);
   const texts = [];
   await w.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' });
   for (const img of crops) texts.push((await w.recognize(img)).data.text || '');
@@ -986,24 +996,30 @@ async function readIngredientsBlock(w, buffer, mime, prep) {
   return { box: { x: box.x / prep.width, y: box.y / prep.height, w: box.w / prep.width, h: box.h / prep.height }, ingredients: agreed.text, uncertain: agreed.uncertain, starred, statement, passes: texts.length, readings: texts };
 }
 
-/** Read one image. quick: one pass, enough to tell whether it's a panel at all. */
-export async function readImage(buffer, { mime = 'image/jpeg', quick = false } = {}) {
+/**
+ * Read one image. quick: one pass, enough to tell whether it's a panel at all.
+ * light: a second witness beside Claude's reading. Three passes in place of nine: the label twice, and the
+ * ingredients block once. Enough to catch a number or a word Claude and this reader disagree on.
+ */
+export async function readImage(buffer, { mime = 'image/jpeg', quick = false, light = false } = {}) {
   const w = await ocrWorker();
-  const prep = await prepare(buffer, mime, { width: quick ? 1400 : 2600 });
-  const readings = []; let confidence = 0;
+  const prep = await prepare(buffer, mime, { width: quick ? 1400 : light ? 2000 : 2600 });
+  const readings = []; let confidence = 0; let words = null;
   // Sparse text finds the scattered cells of a table-style panel; block text keeps ingredient sentences together.
-  const passes = quick ? [[prep.images[0], '11']] : [[prep.images[0], '6'], [prep.images[0], '11'], [prep.images[1], '6'], [prep.images[0], '3']];
+  const passes = quick ? [[prep.images[0], '11']] : light ? [[prep.images[0], '6'], [prep.images[0], '11']] : [[prep.images[0], '6'], [prep.images[0], '11'], [prep.images[1], '6'], [prep.images[0], '3']];
   for (const [img, psm] of passes) {
     await w.setParameters({ tessedit_pageseg_mode: psm, user_defined_dpi: '300' });
-    const r = await w.recognize(img);
+    const locate = light && psm === '11';
+    const r = locate ? await w.recognize(img, {}, { blocks: true, text: true }) : await w.recognize(img);
+    if (locate) words = wordsOf(r.data);
     readings.push(r.data.text || '');
     confidence = Math.max(confidence, r.data.confidence || 0);
   }
   let block = null;
   if (!quick && readings.some((t) => /ingredients?/i.test(t))) {
-    try { block = await readIngredientsBlock(w, buffer, mime, prep); } catch (err) { log.debug('nutrition: ingredients block not read', { err: err.message }); }
+    try { block = await readIngredientsBlock(w, buffer, mime, prep, { light, words }); } catch (err) { log.debug('nutrition: ingredients block not read', { err: err.message }); }
   }
-  return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height, block };
+  return { readings, confidence: Math.round(confidence), width: prep.width, height: prep.height, block, light };
 }
 
 /** The cheap first look: one pass over a copy about 900 pixels wide, no enlarging. Returns the text. */
@@ -1415,12 +1431,13 @@ export async function readPhotos(chosen, { shopify = false, store = '', onProgre
       let full;
       try { full = await fetchPhoto(img.src, 2600); } catch (err) { if (!img.fallback) throw err; full = await fetchPhoto(img.fallback, 2600); }
       const mime = full.type;
-      const second = aiEnabled() && !aiError
-        ? forAi({ buffer: full.buffer, type: mime }).then((image) => readLabel(image, NUTRIENT_LIST)).catch((err) => { aiError = err.message; log.warn('nutrition: claude could not read a photo', { err: err.message }); return null; })
-        : Promise.resolve(null);
-      const read = await readImage(full.buffer, { mime });
+      // Claude first: it answers in seconds. When it has read the label, the free reader only needs to be a
+      // second witness (three passes); when it hasn't, the free reader does its full nine.
+      const ai = aiEnabled() && !aiError
+        ? await forAi({ buffer: full.buffer, type: mime }).then((image) => readLabel(image, NUTRIENT_LIST)).catch((err) => { aiError = err.message; log.warn('nutrition: claude could not read a photo', { err: err.message }); return null; })
+        : null;
+      const read = await readImage(full.buffer, { mime, light: !!(ai && (ai.nutrients.length || ai.ingredients)) });
       let panel = parseRead(read); panel.flags.unshift(...tooSmall(read));
-      const ai = await second;
       let content = null;
       if (ai && (ai.nutrients.length || ai.ingredients)) ({ content, panel } = mergeAi(panel, ai));
       else if (ai) { aiEmpty += 1; panel.flags.push('Claude returned nothing for this photo, so these values are from the free reader alone. Check every one.'); }

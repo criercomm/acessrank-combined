@@ -172,3 +172,7 @@ with nothing of its own and two or more labels is saved as a pack of those label
 
 Named parts cannot be sent to a store yet: `buildBatch` reports a problem for any handle containing `#`.
 The store side needs a per-pack list of named panels and a theme section to show them.
+
+## Lighter second reading (0.9.1)
+
+On a chosen-photo read Claude is asked first. When it has read the label, the free reader makes three passes in place of nine (the label twice at 2000 pixels wide, the ingredients block once) and serves only as a second witness for the "Check first" list. When Claude returns nothing or can't be used, the free reader does its full nine passes as before. Models that refuse a forced tool (`tool_choice: tool` answers 400) are asked again with `auto` and an instruction to answer through the tool; "Check Claude" now tests each model through a tool as well as with a plain message.
