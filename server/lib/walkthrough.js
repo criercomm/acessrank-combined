@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.4';
+export const WALK_VERSION = '0.4.5';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -1386,7 +1386,10 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           return { url: path.pathname + path.search, variant: null };
         }
         try {
-          const r = await fetch('/products.json?limit=60', { credentials: 'omit' });
+          // A store that has been asked a lot in a short time answers "too many requests" for a moment: ask again.
+          let r = await fetch('/products.json?limit=60', { credentials: 'omit' });
+          for (let i = 0; i < 2 && (r.status === 429 || r.status === 430 || r.status >= 500); i++) { await new Promise((res) => setTimeout(res, 2500 * (i + 1))); r = await fetch('/products.json?limit=60', { credentials: 'omit' }); }
+          if (!r.ok) return { failed: `the store's product list answered ${r.status}` };
           if (r.ok) {
             const { products = [] } = await r.json();
             const inStock = products.filter((x) => (x.variants || []).some((v) => v.available));
@@ -1397,7 +1400,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         } catch { /* not a Shopify store */ }
         return null;
       }, product);
-      let found = shopifyFound;
+      let found = shopifyFound && !shopifyFound.failed ? shopifyFound : null;
+      const listFailed = shopifyFound && shopifyFound.failed ? shopifyFound.failed : '';
       if (!found) {
         // Not a Shopify store: the store's own product list (WooCommerce), its sitemap, or product links on the home page.
         const candidates = [];
@@ -1406,9 +1410,24 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         const links = await home.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href)
           .filter((h) => h.startsWith(location.origin) && /\/(products?|product-page|shop|store|item|p)\/[^/?#]+\/?$/i.test(new URL(h).pathname))).catch(() => []);
         for (const l of links) if (!candidates.includes(l) && candidates.length < 10) candidates.push(l);
+        // On Shopify each product says whether it is in stock without loading its page: pick the first that is.
+        if (site.platform === 'Shopify' && candidates.length) {
+          found = await home.evaluate(async (list) => {
+            for (const c of list) {
+              try {
+                const path = new URL(c).pathname.replace(/\/$/, '');
+                const r = await fetch(path + '.js', { credentials: 'omit' });
+                if (!r.ok) continue;
+                const p = await r.json(); const v = (p.variants || []).find((x) => x.available);
+                if (v) return { url: path, variant: v.id };
+              } catch { /* try the next one */ }
+            }
+            return null;
+          }, candidates.slice(0, 20)).catch(() => null);
+        }
         // Take the first one that can actually be bought (a button to press); else the first, for the product page checks.
         const probe = candidates.length ? await walk.newPage(desk) : null;
-        for (const c of candidates.slice(0, 4)) {
+        for (const c of found ? [] : candidates.slice(0, 4)) {
           if (walk.left() < 60000) break;
           try {
             await walk.goto(probe, c);
@@ -1420,9 +1439,9 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         if (!found && candidates.length) found = { url: candidates[0], variant: null, soldOut: true, noButton: true };
       }
       if (!found) return { skipped: true, note: "No product page found. If this site isn't a store, that's expected: the product and cart steps are skipped." };
-      if (found.noButton) { productUrl = new URL(found.url, origin).href; soldOut = true; return { note: "Found product pages, but none of the first few had an add-to-cart button that could be pressed (sold out, or options have to be chosen first), so the cart steps will be skipped." }; }
+      if (found.noButton) { productUrl = new URL(found.url, origin).href; soldOut = true; return { note: "Found product pages, but none of the first few had an add-to-cart button that could be pressed (sold out, or options have to be chosen first), so the cart steps will be skipped." + (listFailed ? ` Products were looked for one by one because ${listFailed}.` : '') }; }
       productUrl = new URL(found.url, origin).href; variantId = found.variant; soldOut = !!found.soldOut;
-      return { note: soldOut ? 'Every product is sold out, so the cart steps will be skipped.' : '' };
+      return { note: soldOut ? 'Every product is sold out, so the cart steps will be skipped.' : listFailed ? `Found a product another way, because ${listFailed}.` : '' };
     });
 
     const prod = productUrl ? await walk.newPage(desk) : null;

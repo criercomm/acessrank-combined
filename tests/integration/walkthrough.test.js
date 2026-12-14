@@ -150,6 +150,16 @@ test('if adding to the cart crashes the tab, the drawer is still tested from the
   assert.ok(has(r, 'P01', /While the cart drawer is open, Tab moves out/));
 });
 
+test('a store that refuses its product list for a while is still shopped (v0.4.5)', async () => {
+  const store = await startWalkStore({ mode: 'good', listRefused: true });
+  let r;
+  try { r = await runWalkthrough(store.url); assert.deepEqual(store.cartItems(), []); } finally { await store.close(); }
+  assert.deepEqual(r.steps.filter((x) => x.status === 'skipped').map((x) => `${x.label}: ${x.note}`), []);
+  assert.match(r.steps.find((x) => /Find a product/.test(x.label)).note, /Found a product another way, because the store's product list answered 430/);
+  assert.ok(r.steps.some((x) => /Add to cart/.test(x.label) && x.status === 'done'), 'the cart steps still ran');
+  assert.equal(r.browser, 'Google Chrome');
+});
+
 test('the fixed store passes', () => {
   assert.deepEqual(good.findings.map((f) => `${f.pattern} ${f.step}: ${f.detail}`), []);
 });

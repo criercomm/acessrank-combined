@@ -427,7 +427,7 @@ const OTHER = [
 ];
 const FROM_OTHER = { '/shop/provence-tin/': '/products/provence-tin', '/basket/': '/cart', '/api/basket': '/cart.js', '/api/basket/add-item': '/cart/add.js', '/api/basket/change': '/cart/change.js' };
 
-export async function startWalkStore({ mode = 'broken', platform = 'shopify', quick = 'popup' } = {}) {
+export async function startWalkStore({ mode = 'broken', platform = 'shopify', quick = 'popup', listRefused = false } = {}) {
   const inPage = quick === 'inpage'; // products open in place on /pages/shop, with no pop-up
   const good = mode === 'good';
   const other = platform === 'other';
@@ -447,6 +447,7 @@ export async function startWalkStore({ mode = 'broken', platform = 'shopify', qu
     if (url.pathname === '/') return html(inPage ? home(good).replace(/<button type="button" id="quick-add"[\s\S]*?<\/button> <button type="button" id="qv-open"[\s\S]*?<\/button>/, '<a href="/pages/shop">Shop all tins</a>').replace("document.getElementById('quick-add').addEventListener", "document.getElementById('quick-view').addEventListener").replace("qo.addEventListener('click'", "(qo || document.createElement('i')).addEventListener('click'") : home(good));
     if (url.pathname === '/pages/shop' && inPage) return html(shopPage(good));
     if (url.pathname.startsWith('/img/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
+    if (url.pathname === '/products.json' && listRefused) { res.writeHead(430, { 'Content-Type': 'text/plain' }); return res.end('Too many requests'); } // a store that has been asked too often
     if (url.pathname === '/products.json') return json({ products: PRODUCTS });
     if (url.pathname === '/products/provence-tin') return html(product(good));
     const js = url.pathname.match(/^\/products\/([\w-]+)\.js$/);
