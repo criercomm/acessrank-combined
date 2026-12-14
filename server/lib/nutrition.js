@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.10.0';
+export const NUTRITION_VERSION = '0.11.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -734,7 +734,7 @@ export function storePanel(content) {
 /** A photo that was moved to the product its label names says which product's page it is on. */
 const homeOf = (p) => p.home ?? p.read?.home ?? null;
 export const sourceLabel = (p) => (p.source === 'assembled' ? 'product review' : p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text'
-  : `photo ${p.position}${homeOf(p) ? ` on ${homeOf(p).product}` : ''}`);
+  : `${p.from_page || p.read?.fromPage ? 'page image' : 'photo'} ${p.position}${homeOf(p) ? ` on ${homeOf(p).product}` : ''}`); // a page image is on the product page but not in its photo gallery
 export const productKey = (r) => r.handle || r.product_url || r.product;
 
 /** Which nutrition values differ between two panels (labels). Empty when they carry the same facts. */
@@ -1174,9 +1174,55 @@ function imagesInHtml(html, pageUrl) {
     add((t.match(/\bdata-(?:src|large_image|zoom-image|full|original)=["']([^"']+)["']/i) || [])[1]);
     add((t.match(/\bsrc=["']([^"']+)["']/i) || [])[1]);
   }
+  // Label images the page holds in its data but doesn't show until a tab or pop-up is opened.
+  for (const c of labelImagesInData(html, pageUrl)) { if (!seen.has(c.key)) { seen.add(c.key); out.push({ ...c, fromPage: true }); } }
   const title = decode((html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || html.match(/<title[^>]*>([^<]{1,200})<\/title>/i) || [])[1] || '').slice(0, 120);
   return { title, images: out };
 }
+
+/**
+ * Label images that are in a page but not on show. Many themes keep the nutrition panel out of the photo
+ * gallery: it is an image in a tab, an accordion or a pop-up, and until someone opens that, its address is
+ * only in the page's data (a JSON block, a template, an attribute), often escaped ("\\/\\/shop\\/files\\/x.png").
+ * This reads the raw page, undoes the escaping and returns the images whose file name, or the words just
+ * before them, say label ("Nutrition-Facts_Classic.png", or any image right after "Nutrition Facts").
+ */
+function labelImagesInData(html, pageUrl, { max = 6 } = {}) {
+  const base = (html.match(/<base[^>]+href=["']([^"']+)["']/i) || [])[1] || pageUrl;
+  const text = String(html).slice(0, 3_000_000)
+    .replace(/\\u([0-9a-f]{4})/gi, (m, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\\//g, '/').replace(/\\[nrt]/g, ' ').replace(/\\"/g, '"').replace(/&quot;|&#34;/g, '"').replace(/&amp;/g, '&').replace(/&#x2F;|&#47;/gi, '/').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const seen = new Set(); const out = [];
+  for (const m of text.matchAll(/(?:https?:)?\/\/[^\s"'<>\\()]+?\.(?:jpe?g|png|webp|avif)(?:\?[^\s"'<>\\()]*)?/gi)) {
+    const c = candidate(m[0], base);
+    if (!c || seen.has(c.key)) continue;
+    let name = c.key.split('/').pop(); try { name = decodeURIComponent(name); } catch { /* keep as is */ }
+    const byName = /nutri|facts|ingredient|supplement|allergen|\bnfp\b/i.test(name);
+    // Or the words just before it say so: "Nutrition Facts", then nothing but markup, then this image (and no other image in between).
+    const raw = text.slice(Math.max(0, m.index - 240), m.index);
+    const said = [...raw.matchAll(/nutrition(?:al)?(?:\s*(?:facts|info\w*|panel|label))?|supplement\s*facts/gi)].pop();
+    const between = said ? raw.slice(said.index + said[0].length) : null;
+    const byWords = between !== null && !/\.(?:jpe?g|png|webp|avif)\b/i.test(between) && /^\W{0,80}$/.test(between.replace(/<[^>]*>/g, ' ').replace(/<[^>]*$/, ' '));
+    if (!byName && !byWords) continue;
+    seen.add(c.key);
+    // A sized copy on Shopify's CDN (…&width=800) is asked for again at the size the reader wants.
+    let src = c.src; try { const u = new URL(src); if (/\/cdn\/shop\//.test(u.pathname)) { u.searchParams.delete('width'); u.searchParams.delete('height'); u.searchParams.delete('crop'); src = u.href; } } catch { /* keep as is */ }
+    out.push({ src, fallback: c.fallback, key: c.key });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** The label images in one product page that its photo gallery doesn't hold (see labelImagesInData). Never throws. */
+async function labelImagesInPage(pageUrl) {
+  try {
+    const { url } = await validateScanTarget(pageUrl);
+    const res = await fetchPublic(url.href);
+    if (!/html/.test(res.headers.get('content-type') || '')) return { images: [] };
+    return { images: labelImagesInData(await res.text(), url.href) };
+  } catch (err) { return { images: [], refused: /^HTTP (429|430|5\d\d)/.test(String(err.message)) }; }
+}
+export const _labelImagesInDataForTests = labelImagesInData;
 
 /** For pages that build themselves with scripts (Wix, many custom sites): open the page in the app's browser and take the photos it shows. */
 async function imagesInRenderedPage(pageUrl) {
@@ -1211,7 +1257,7 @@ export async function listPageImages(rawUrl) {
     if (rendered && rendered.images.length > found.images.length) found = rendered;
   }
   const title = found.title || decodeURIComponent(url.pathname.replace(/\/$/, '').split('/').pop() || url.hostname).replace(/[-_]+/g, ' ');
-  return { origin: url.origin, title, images: found.images.map((c, i) => ({ product: title, handle: '', productUrl: url.href, src: c.src, fallback: c.fallback, alt: '', position: i + 1 })) };
+  return { origin: url.origin, title, images: found.images.map((c, i) => ({ product: title, handle: '', productUrl: url.href, src: c.src, fallback: c.fallback, alt: '', position: i + 1, fromPage: !!c.fromPage })) };
 }
 
 /** WooCommerce (WordPress) stores publish their products, photos included, at a standard public address. */
@@ -1424,11 +1470,31 @@ async function forAi(image, width) {
  *
  * Returns { origin, platform, ai, aiError, products: [{ title, url, photos: [n] }], photos: [{ n, src, ... , facts, ingredients, picked }] }.
  */
-export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600, onProgress = () => {} } = {}) {
+export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600, pageLabels = true, pagePauseMs = 250, onProgress = () => {} } = {}) {
   const site = await listSite(rawUrl, { product });
   const shopify = site.platform === 'shopify';
   const photos = []; const products = []; const seen = new Set(); let capped = false;
+  let pagesRead = 0; let pagesRefused = 0; let fromPages = 0;
   const hinted = (img) => HINT.test(decodeURIComponent(img.src.split('?')[0].split('/').pop() || '')) || HINT.test(img.alt || '');
+  // A store's product list only gives each photo gallery. The label is often elsewhere on the page (a tab, a
+  // pop-up), so each product page is read once as well, a quarter of a second apart to go easy on the store.
+  // If the store starts refusing, the rest are left alone. A page with a flavour switcher holds its sister
+  // products' labels too, its own first; so each image goes to the page that lists it earliest.
+  const pageImages = new Map(); const owner = new Map();
+  if (shopify && pageLabels) {
+    const rank = new Map();
+    for (const p of site.products) {
+      if (!p.images || !p.images.length || pagesRefused >= 2 || pagesRead >= 300) continue;
+      if (pagesRead) await new Promise((r) => setTimeout(r, pagePauseMs));
+      const page = await labelImagesInPage(p.url); pagesRead += 1;
+      if (page.refused) pagesRefused += 1;
+      const have = new Set(p.images.map((img) => img.src.split('?')[0].split('/').pop()));
+      const extra = page.images.filter((c) => !have.has(c.key.split('/').pop()));
+      pageImages.set(p.url, extra);
+      extra.forEach((c, i) => { if (!rank.has(c.key) || i < rank.get(c.key)) { rank.set(c.key, i); owner.set(c.key, p.url); } });
+      onProgress({ done: pagesRead, total: site.products.length, stage: 'pages' });
+    }
+  }
   for (const p of site.products) {
     let images = p.images; let title = p.title;
     if (!images || !images.length) {
@@ -1436,13 +1502,18 @@ export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600,
       images = page ? page.images : [];
       if (page && page.title && (!title || p.titleGuess)) title = page.title;
     }
+    if (pageImages.has(p.url)) {
+      const mine = pageImages.get(p.url).filter((c) => owner.get(c.key) === p.url);
+      images = images.concat(mine.map((c, i) => ({ product: title, handle: images[0].handle || '', productUrl: images[0].productUrl || p.url, src: c.src, fallback: c.fallback, alt: '', position: images.length + i + 1, fromPage: true })));
+    }
     const group = { title: title || p.url, url: p.url, photos: [] };
     for (const img of images) {
       const key = img.src.split('?')[0];
       if (seen.has(key)) continue;
       if (photos.length >= maxPhotos) { capped = true; break; }
       seen.add(key);
-      const photo = { n: photos.length, src: img.src, fallback: img.fallback || null, alt: img.alt || '', position: img.position, product: img.product || title || '', handle: img.handle || '', productUrl: img.productUrl || p.url, hinted: hinted(img), facts: false, ingredients: false, looked: false, picked: false };
+      const photo = { n: photos.length, src: img.src, fallback: img.fallback || null, alt: img.alt || '', position: img.position, product: img.product || title || '', handle: img.handle || '', productUrl: img.productUrl || p.url, hinted: hinted(img), fromPage: !!img.fromPage, facts: false, ingredients: false, looked: false, picked: false };
+      if (photo.fromPage) fromPages += 1;
       photos.push(photo); group.photos.push(photo.n);
     }
     if (group.photos.length) products.push(group);
@@ -1479,7 +1550,7 @@ export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600,
     if (aiError && !photos.some((ph) => ph.looked)) ai = false;
   }
   for (const ph of photos) ph.picked = ph.looked ? (ph.facts || ph.ingredients) : ph.hinted;
-  return { origin: site.origin, platform: site.platform, ai, aiError, capped, products, photos };
+  return { origin: site.origin, platform: site.platform, ai, aiError, capped, products, photos, fromPages, pagesRead, pagesRefused: pagesRefused >= 2 };
 }
 
 /**
@@ -1508,7 +1579,7 @@ export async function readPhotos(chosen, { shopify = false, store = '', onProgre
       else if (ai) { aiEmpty += 1; panel.flags.push('Claude returned nothing for this photo, so these values are from the free reader alone. Check every one.'); }
       else if (aiError) panel.flags.push('Claude could not be used for this photo, so these values are from the free reader alone. Check every one.');
       if (panel.found.nutrition || panel.found.ingredients) {
-        const found = { product: img.product, handle: img.handle || '', productUrl: img.productUrl, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings, content: content ?? toContent(panel), ai: ai ? { ...ai } : null };
+        const found = { product: img.product, handle: img.handle || '', productUrl: img.productUrl, src: img.src, alt: img.alt || '', position: img.position, ocrConfidence: read.confidence, panel, readings: read.readings, content: content ?? toContent(panel), ai: ai ? { ...ai } : null, fromPage: !!img.fromPage };
         panels.push(found);
         await onPanel(found);
       } else unread.push(`${img.product || 'photo'}, photo ${img.position}`);

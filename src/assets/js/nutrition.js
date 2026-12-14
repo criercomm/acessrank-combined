@@ -396,10 +396,10 @@
   }
   function photoItem(ph, productTitle) {
     var what = ph.facts && ph.ingredients ? 'nutrition facts and ingredients' : ph.facts ? 'nutrition facts' : ph.ingredients ? 'ingredients' : '';
-    var box = h('input', { type: 'checkbox', value: String(ph.n), checked: ph.picked, 'aria-label': productTitle + ', photo ' + ph.position + (what ? ' (looks like ' + what + ')' : '') });
+    var box = h('input', { type: 'checkbox', value: String(ph.n), checked: ph.picked, 'aria-label': productTitle + (ph.fromPage ? ', image on the page, not in the photo gallery' : ', photo ' + ph.position) + (what ? ' (looks like ' + what + ')' : '') });
     box.addEventListener('change', countTicked);
     var img = h('img', { src: BASE + '/finds/' + found.id + '/photos/' + ph.n, alt: '', loading: 'lazy', width: '150', height: '150' });
-    return h('li', { class: 'nut-pick-photo' + (ph.picked ? ' nut-pick-photo--marked' : '') }, [h('label', {}, [img, h('span', { class: 'nut-pick-cap' }, [box, h('span', { text: 'Photo ' + ph.position + (what ? ': ' + what : '') })])])]);
+    return h('li', { class: 'nut-pick-photo' + (ph.picked ? ' nut-pick-photo--marked' : '') }, [h('label', {}, [img, h('span', { class: 'nut-pick-cap' }, [box, h('span', { text: (ph.fromPage ? 'On the page' : 'Photo ' + ph.position) + (what ? ': ' + what : '') })])])]);
   }
   function showFound(find) {
     found = find;
@@ -430,6 +430,8 @@
       : plural(find.photos.length, 'photo') + ' listed across ' + plural(find.products.length, 'product') + ' on ' + host(find.store) + '. ' + (marked ? marked + ' marked from ' + (marked === 1 ? 'its' : 'their') + ' file name.' : 'None could be marked from the file names.') + ' Claude is not set up on this server, so open each product and tick its label photos.';
     if (find.aiError) how += ' ' + find.aiError + ' The photos it did not get to are marked from their file names only.';
     if (find.capped) how += ' The store has more photos than one list holds; give one product at a time for the rest.';
+    if (find.fromPages) how += ' ' + find.fromPages + ' of them' + (find.fromPages === 1 ? ' is' : ' are') + ' not in a photo gallery: ' + (find.fromPages === 1 ? 'it was' : 'they were') + ' found in the product pages, where a tab or pop-up shows the label.';
+    if (find.pagesRefused) how += ' The store stopped answering while its product pages were being read, so labels kept outside the photo galleries may be missing. Try again later.';
     if (withNone.length && find.ai) how += ' No label was spotted for ' + plural(withNone.length, 'product') + '.';
     pickSummary.textContent = how + ' Untick anything that is not a label, tick any that were missed, then read them. A product can have two: one for the nutrition facts and one for the ingredients.';
     pick.hidden = false;
@@ -444,7 +446,7 @@
         misses = 0;
         var f = data.find;
         if (f.status === 'running') {
-          setStatus(f.stage === 'looking' ? 'Looking for labels: ' + f.done + ' of ' + plural(f.total, 'photo') + ' looked at…' : 'Listing the photos on ' + host(f.url) + (f.total ? ': ' + f.total + ' so far' : '') + '…', 'busy');
+          setStatus(f.stage === 'pages' ? 'Reading the product pages for labels kept outside the photo gallery: ' + f.done + ' of ' + f.total + '…' : f.stage === 'looking' ? 'Looking for labels: ' + f.done + ' of ' + plural(f.total, 'photo') + ' looked at…' : 'Listing the photos on ' + host(f.url) + (f.total ? ': ' + f.total + ' so far' : '') + '…', 'busy');
           findPoll = setTimeout(tick, 2000);
           return;
         }

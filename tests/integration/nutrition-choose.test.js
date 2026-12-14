@@ -272,3 +272,56 @@ test('a model that refuses a forced tool is asked again without forcing, and sti
     assert.equal(asked.length, 1, 'once a model has refused, it is not forced again');
   } finally { noForce = false; _setAiFetchForTests(claude); delete process.env.ANTHROPIC_API_KEY; }
 });
+
+test('a label kept outside the photo gallery (in a tab or pop-up) is found in the product page', async () => {
+  const { _labelImagesInDataForTests: inData } = await import('../../server/lib/nutrition.js');
+  // As a real store's page holds it: escaped, inside a block of page data, not shown until a tab is opened.
+  const graza = '<script type="application/json">{"ingredients": "\\u003cp\\u003e\\u003cstrong\\u003eINGREDIENTS\\u003c\\/strong\\u003e: POTATOES.\\u003c\\/p\\u003e" ,"nutrition": &quot;\\n\\u003cimg src=\\&quot;\\/\\/www.shop.test\\/cdn\\/shop\\/files\\/Nutrition-Facts_Classic.png?v=1778483297\\u0026amp;width=800\\&quot; alt=\\&quot;\\&quot;\\u003e&quot;}</script><img src="//www.shop.test/cdn/shop/files/hero.jpg"><img src="//www.shop.test/cdn/shop/files/logo.png">';
+  assert.deepEqual(inData(graza, 'https://www.shop.test/products/chips').map((c) => c.src), ['https://www.shop.test/cdn/shop/files/Nutrition-Facts_Classic.png?v=1778483297']);
+
+  delete process.env.ANTHROPIC_API_KEY;
+  const dir2 = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fixtures', 'nutrition');
+  const store2 = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'); const port = store2.address().port;
+    if (u.pathname === '/products.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ products: [{ title: 'Sea Salt Chips', handle: 'chips', images: [{ src: `http://127.0.0.1:${port}/img/not-a-label.jpg` }] }] })); }
+    // The panel's file name says nothing; the words before it do.
+    if (u.pathname === '/products/chips') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(`<html><body><img src="/img/not-a-label.jpg"><script type="application/json">{"nutrition": "\\n\\u003cimg src=\\"\\/\\/127.0.0.1:${port}\\/img\\/label-columns.jpg?v=3\\u0026amp;width=800\\"\\u003e"}</script></body></html>`); }
+    const m = u.pathname.match(/^\/img\/([\w.-]+)$/);
+    if (m && fs.existsSync(path.join(dir2, m[1]))) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(path.join(dir2, m[1]))); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => store2.listen(0, '127.0.0.1', r));
+  try {
+    const team = await signIn();
+    const find = await finish(team, 'find', (await team.post('/api/portal/nutrition/finds', { url: `http://127.0.0.1:${store2.address().port}` })).body.find.id);
+    assert.deepEqual(find.photos.map((ph) => [ph.position, ph.fromPage, ph.picked]), [[1, false, true], [2, true, true]], 'the page image is listed after the gallery and marked (with no key, both are marked from their file names)');
+    assert.equal(find.fromPages, 1);
+    const scan = await finish(team, 'scan', (await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [1] })).body.scan.id);
+    assert.equal(scan.saved, 1);
+    const row = (await team.get('/api/portal/nutrition')).body.panels.find((p) => p.product === 'Sea Salt Chips');
+    assert.equal(row.label, 'page image 2');
+    assert.ok(row.hasNutrition);
+  } finally { await new Promise((r) => store2.close(r)); }
+});
+
+test('a page with a flavour switcher holds its sister products’ labels too: each label goes to the page that lists it first', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const store3 = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'); const port = store3.address().port; const at = (n) => `http://127.0.0.1:${port}/img/${n}`;
+    if (u.pathname === '/products.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ products: [
+      { title: 'Classic Chips', handle: 'classic', images: [{ src: at('bag-classic.jpg') }] }, { title: 'Vinegar Chips', handle: 'vinegar', images: [{ src: at('bag-vinegar.jpg') }] }] })); }
+    const page = (first, second) => `<html><body><script type="application/json">{"flavours":[{"nutrition":"\\u003cimg src=\\"${at(first).replace(/\//g, '\\/')}\\"\\u003e"},{"nutrition":"\\u003cimg src=\\"${at(second).replace(/\//g, '\\/')}\\"\\u003e"}]}</script></body></html>`;
+    if (u.pathname === '/products/classic') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(page('Nutrition-Facts_Classic.jpg', 'Nutrition-Facts_Vinegar.jpg')); }
+    if (u.pathname === '/products/vinegar') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(page('Nutrition-Facts_Vinegar.jpg', 'Nutrition-Facts_Classic.jpg')); }
+    if (/^\/img\//.test(u.pathname)) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(fs.readFileSync(path.join(dir, /Nutrition/.test(u.pathname) ? 'label-columns.jpg' : 'not-a-label.jpg'))); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => store3.listen(0, '127.0.0.1', r));
+  try {
+    const team = await signIn();
+    const find = await finish(team, 'find', (await team.post('/api/portal/nutrition/finds', { url: `http://127.0.0.1:${store3.address().port}` })).body.find.id);
+    const shown = find.products.map((p) => [p.title, p.photos.map((n) => find.photos[n].fromPage ? 'page' : 'gallery')]);
+    assert.deepEqual(shown, [['Classic Chips', ['gallery', 'page']], ['Vinegar Chips', ['gallery', 'page']]]);
+    assert.equal(find.fromPages, 2);
+  } finally { await new Promise((r) => store3.close(r)); }
+});

@@ -110,9 +110,9 @@ const finds = new Map();
 const findSummary = (f, { full = false } = {}) => ({
   id: f.id, url: f.url, product: f.product, status: f.status, startedAt: f.startedAt, finishedAt: f.finishedAt || null, done: f.done, total: f.total, stage: f.stage, error: f.error || null,
   ...(full && f.result ? {
-    store: f.result.origin, platform: f.result.platform, ai: f.result.ai, aiError: f.result.aiError, capped: f.result.capped,
+    store: f.result.origin, platform: f.result.platform, ai: f.result.ai, aiError: f.result.aiError, capped: f.result.capped, fromPages: f.result.fromPages || 0, pagesRefused: !!f.result.pagesRefused,
     products: f.result.products.map((p) => ({ title: p.title, url: p.url, photos: p.photos })),
-    photos: f.result.photos.map((ph) => ({ n: ph.n, position: ph.position, alt: ph.alt, facts: ph.facts, ingredients: ph.ingredients, looked: ph.looked, picked: ph.picked })),
+    photos: f.result.photos.map((ph) => ({ n: ph.n, position: ph.position, alt: ph.alt, facts: ph.facts, ingredients: ph.ingredients, looked: ph.looked, picked: ph.picked, fromPage: !!ph.fromPage })),
   } : {}),
 });
 function pruneFinds() {
@@ -196,7 +196,7 @@ nutrition.post('/scans', wrap(async (req, res) => {
     onPanel: async (p) => {
       const id = await repo.saveRead({
         store: new URL(p.productUrl).origin, product: p.product, handle: p.handle, productUrl: p.productUrl, imageUrl: p.src, position: p.position,
-        ocrConfidence: p.ocrConfidence, read: { panel: p.panel, readings: p.readings.map((t) => String(t).slice(0, 6000)), ...(p.ai ? { ai: p.ai } : {}) }, content: p.content ?? toContent(p.panel),
+        ocrConfidence: p.ocrConfidence, read: { panel: p.panel, readings: p.readings.map((t) => String(t).slice(0, 6000)), ...(p.ai ? { ai: p.ai } : {}), ...(p.fromPage ? { fromPage: true } : {}) }, content: p.content ?? toContent(p.panel),
       });
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },

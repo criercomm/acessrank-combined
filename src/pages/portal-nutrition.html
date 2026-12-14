@@ -139,6 +139,17 @@
         <h2 id="nut-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
 
+      <h3>Labels kept outside the photo gallery</h3>
+      <p>For stores whose nutrition panel is an image in a tab, an accordion or a pop-up, not one of the product's photos. Before this, those stores came back with nothing.</p>
+      <ul class="walk-about-list">
+        <li><strong>Each product page is read as well as its photo gallery.</strong> “Find the label photos” collects images the page holds for its label, including ones that only appear after a tab or “Nutrition facts” link is opened.</li>
+        <li><strong>How it knows:</strong> the file name says so (“Nutrition-Facts_Classic.png”), or the image comes straight after the words “Nutrition Facts”. Claude then looks at it like any other photo.</li>
+        <li><strong>They are listed as “On the page”</strong> when you choose photos, and as “page image” afterwards.</li>
+        <li><strong>A page with a flavour switcher</strong> holds its sister products' labels too. Each label goes to the product page that lists it first.</li>
+        <li><strong>Gentle on the store:</strong> one page per product, a quarter of a second apart. If the store starts refusing, it stops and says so.</li>
+        <li><strong>The page has one job in view now:</strong> pick the store, then “Start checking” goes through its labels one at a time. Everything else is folded away under the headings below it.</li>
+      </ul>
+
       <h3>One label, however many listings sell it</h3>
       <p>For stores that sell one flavour as several listings: a single bag, a six-pack of that bag, a display box. You check the label once.</p>
       <ul class="walk-about-list">

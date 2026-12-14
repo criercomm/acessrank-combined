@@ -52,7 +52,7 @@ function pgRepo(store) {
       const where = []; const params = [];
       if (s) { params.push(s); where.push(`store = $${params.length}`); }
       if (status) { params.push(status); where.push(`status = $${params.length}`); }
-      return (await q(`SELECT ${LIST}, read->'home' AS home FROM portal_nutrition_panels ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY store, product, position, created_at LIMIT 500`, params)).rows;
+      return (await q(`SELECT ${LIST}, read->'home' AS home, (read->>'fromPage')::boolean AS from_page FROM portal_nutrition_panels ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY store, product, position, created_at LIMIT 500`, params)).rows;
     },
     async stores() {
       return (await q(`SELECT store, count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'approved')::int AS approved,
@@ -126,7 +126,7 @@ function memRepo(store) {
     async removePack(st, key) { return packs.delete(`${st}|${key}`); },
     async markPacksSent(st, keys) { let n = 0; for (const k of keys) { const r = packs.get(`${st}|${k}`); if (r) { r.sent_at = now(); n += 1; } } return n; },
     async list({ store: s = null, status = null } = {}) {
-      return [...db.values()].filter((r) => (!s || r.store === s) && (!status || r.status === status)).sort(order).map((r) => { const c = copy(r); c.home = c.read?.home ?? null; delete c.read; return c; });
+      return [...db.values()].filter((r) => (!s || r.store === s) && (!status || r.status === status)).sort(order).map((r) => { const c = copy(r); c.home = c.read?.home ?? null; c.from_page = !!c.read?.fromPage; delete c.read; return c; });
     },
     async stores() {
       const by = new Map();
