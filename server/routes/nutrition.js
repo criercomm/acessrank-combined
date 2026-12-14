@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, findLabelPhotos, readPhotos, chooseSources, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, findLabelPhotos, readPhotos, chooseSources, sortByLabel, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 import { aiEnabled, checkAi } from '../lib/nutrition-ai.js';
 
@@ -33,28 +33,56 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [] });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [], moved: s.moved || 0, parts: s.parts || 0 });
 /**
  * After the chosen photos are read: every product with more than one label photo gets its product review
  * prepared, so the reviewer opens one record per product instead of one per photo. Products whose photos all
  * name other products are reported as likely packs. Nothing is approved here.
  */
 async function prepareReviews(repo, store, panels, scan) {
-  scan.reviews = 0; scan.packs = [];
+  scan.reviews = 0; scan.packs = []; scan.moved = 0; scan.parts = 0;
   const stores = [...new Set(panels.map((p) => new URL(p.productUrl).origin))];
-  const all = (await Promise.all(stores.map((st) => repo.list({ store: st })))).flat();
-  const touched = new Set(panels.map((p) => productKey({ product: p.product, handle: p.handle, product_url: p.productUrl })));
-  const groups = new Map();
-  for (const r of all) { if (r.status === 'rejected') continue; const k = productKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  for (const [k, rows] of groups) {
-    if (!touched.has(k) || rows.some((r) => r.source === 'assembled')) continue;
-    const parts = rows.filter((r) => r.source !== 'assembled' && r.status !== 'set_aside');
-    if (parts.length < 2) continue;
-    try {
-      const made = await buildReview(repo, parts[0], parts, scan.startedBy, { auto: true });
-      if (made.row) scan.reviews += 1; else scan.packs.push(parts[0].product);
-    } catch (err) { log.warn('nutrition: product review could not be prepared', { product: parts[0].product, err: err.message }); }
+  for (const st of stores) {
+    // First put every photo with the label it carries, then put each label's photos together.
+    const sorted = await sortLabels(repo, st, scan.startedBy);
+    scan.moved += sorted.moved; scan.parts += sorted.parts; scan.packs.push(...sorted.packs);
+    const groups = new Map();
+    for (const r of await repo.list({ store: st })) { if (r.status === 'rejected') continue; const k = productKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    for (const rows of groups.values()) {
+      if (rows.some((r) => r.source === 'assembled')) continue;
+      const parts = rows.filter((r) => r.status !== 'set_aside');
+      if (parts.length < 2) continue;
+      try {
+        const made = await buildReview(repo, parts[0], parts, scan.startedBy, { auto: true });
+        if (made.row) scan.reviews += 1;
+      } catch (err) { log.warn('nutrition: product review could not be prepared', { product: parts[0].product, err: err.message }); }
+    }
   }
+}
+
+/**
+ * One panel per label: move each waiting photo reading to the product, or the named part of a pack, that its
+ * label belongs to (see sortByLabel), and record as packs the pages left with nothing of their own. Readings a
+ * person has edited or reviewed are never moved. Returns { moved, parts, packs: [names] }.
+ */
+async function sortLabels(repo, store, by) {
+  const rows = (await Promise.all((await repo.list({ store })).map((r) => repo.get(r.id)))).filter(Boolean);
+  const { moves, packs } = sortByLabel(rows);
+  let moved = 0; let parts = 0;
+  const stuck = new Set(); // pages with a reading that could not be moved (someone has edited or reviewed it)
+  for (const m of moves) {
+    if (!(await repo.rehome(m.id, { product: m.product, handle: m.handle, productUrl: m.productUrl, home: m.home }))) { if (m.home) stuck.add(m.home.handle || m.home.productUrl || m.home.product); continue; }
+    if (m.kind === 'part') parts += 1; else if (m.kind === 'product') moved += 1;
+  }
+  const have = new Set((await repo.packs(store)).map((k) => k.product_key));
+  const made = [];
+  for (const k of packs) {
+    if (have.has(k.key) || stuck.has(k.key)) continue;
+    await repo.setPack({ store, key: k.key, product: k.product, handle: k.handle || '', productUrl: k.productUrl || '', items: k.items, by });
+    made.push(k.product);
+  }
+  if (moved || parts || made.length) log.info('nutrition labels sorted', { store, moved, parts, packs: made.length, by });
+  return { moved, parts, packs: made };
 }
 
 /** Photo lists waiting for a person to choose from (see POST /finds). Kept in memory like scans. */
@@ -237,6 +265,14 @@ nutrition.get('/products', wrap(async (req, res) => {
   res.json({ ok: true, store, products: productOverview(await repo.list({ store }), await repo.packs(store)) });
 }));
 
+/** Sort a store's waiting photo readings by the label each one carries, on request (it also runs after every read). */
+nutrition.post('/products/sort', wrap(async (req, res) => {
+  const store = batchStore(req.body?.store);
+  const repo = nutritionRepo(await getStore());
+  const sorted = await sortLabels(repo, store, who(req));
+  res.json({ ok: true, sorted, products: productOverview(await repo.list({ store }), await repo.packs(store)) });
+}));
+
 /**
  * Mark a product as a pack of other products: its page shows each item's panel, and its own photos are set
  * aside. `like` is any panel of the pack; `items` are any panel of each product in it.
@@ -260,6 +296,14 @@ nutrition.put('/packs', wrap(async (req, res) => {
   await repo.setPack({ store: like.store, key: productKey(like), product: like.product, handle: like.handle || '', productUrl: like.product_url || '', items, by: who(req) });
   log.info('nutrition pack set', { store: like.store, pack: like.product, items: items.length, by: who(req) });
   res.json({ ok: true, products: productOverview(await repo.list({ store: like.store }), await repo.packs(like.store)) });
+}));
+
+/** Stop treating a product as a pack, by its key: for a pack that has no photos of its own left to name it by. */
+nutrition.post('/packs/remove', wrap(async (req, res) => {
+  const store = batchStore(req.body?.store);
+  const repo = nutritionRepo(await getStore());
+  if (!(await repo.removePack(store, String(req.body?.key ?? '').slice(0, 500)))) throw new PortalError('That product isn’t set up as a pack.', { code: 'not_found', status: 404 });
+  res.json({ ok: true, products: productOverview(await repo.list({ store }), await repo.packs(store)) });
 }));
 
 nutrition.delete('/packs/:id', wrap(async (req, res) => {

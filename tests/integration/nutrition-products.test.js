@@ -219,3 +219,50 @@ test("a pack photo with no ingredients is offered the ingredients of the product
   assert.deepEqual((await call('GET', `${N}/panels/${withOwn}`)).body.panel.others.map((o) => o.label.split(',')[0]), ['Rosemary Crackers', 'Sea Salt Crackers'], 'a photo with its own list is offered close matches only');
   assert.equal(others[1].ingredients, 'Seeds, sea salt');
 });
+
+test('one panel per label: pack photos go to the product they name, a pack’s own sizes become its named parts', async () => {
+  const repo = nutritionRepo(store);
+  const T = 'https://labels.example';
+  const full = { ...facts, servingSize: '1 oz (28g)', servingsPerContainer: 'About 5', calories: 160 };
+  const snack = { ...facts, servingSize: '1 pouch (28g)', servingsPerContainer: '1', calories: 160 };
+  const put = (product, handle, n, content, labelName) => repo.saveRead({ ...read(product, handle, n, content), store: T, productUrl: `${T}/products/${handle}`, imageUrl: `${T}/img/${handle}-${n}.jpg`, read: { panel: { flags: [], readers: 2 }, readings: [], ai: { labelName } } });
+  // Three flavours sold on their own.
+  await put('Top Seedz Sea Salt Seed Crackers', 'sea-salt', 2, { ...full, ingredients: 'Seeds, sea salt' }, 'Sea Salt Seed Crackers');
+  await put('Top Seedz Rosemary Seed Crackers', 'rosemary', 2, { ...full, calories: 170, ingredients: 'Seeds, rosemary' }, 'Rosemary Seed Crackers');
+  await put('Top Seedz Cumin Seed Crackers', 'cumin', 2, { ...full, calories: 150, ingredients: 'Seeds, cumin' }, 'Cumin Seed Crackers');
+  // A pack of the full-size bags: its photos show the same labels.
+  const packSea = await put('Top Seedz Complete Collection', 'collection', 6, { ...full }, 'Sea Salt Crackers');
+  await put('Top Seedz Complete Collection', 'collection', 7, { ...full, calories: 170 }, 'Rosemary Crackers');
+  // A sampler of snack-size pouches: same names, different labels.
+  await put('Top Seedz Seedling Sampler', 'sampler', 3, { ...snack }, 'Sea Salt Crackers');
+  await put('Top Seedz Seedling Sampler', 'sampler', 4, { ...snack, calories: 170 }, 'Rosemary Crackers');
+  const edited = await put('Top Seedz Seedling Sampler', 'sampler', 5, { ...snack, calories: 150 }, 'Cumin Crackers');
+  await call('PUT', `${N}/panels/${edited}`, { content: { ...snack, calories: 155 }, note: '' });
+
+  const done = await call('POST', `${N}/products/sort`, { store: T });
+  assert.equal(done.status, 200);
+  assert.deepEqual(done.body.sorted, { moved: 2, parts: 2, packs: ['Top Seedz Complete Collection'] }, 'the edited reading is left where it is, so the sampler is not yet all sorted');
+  const list = done.body.products;
+  const by = (name) => list.find((p) => p.product === name);
+  assert.deepEqual(by('Top Seedz Sea Salt Seed Crackers').panels.map((p) => p.label), ['photo 2', 'photo 6 on Top Seedz Complete Collection']);
+  assert.equal(by('Top Seedz Sea Salt Seed Crackers').canAssemble, true);
+  const pack = by('Top Seedz Complete Collection');
+  assert.deepEqual(pack.pack.items.map((i) => i.product), ['Top Seedz Sea Salt Seed Crackers', 'Top Seedz Rosemary Seed Crackers']);
+  assert.equal(pack.panels.length, 0, 'the pack has no panel of its own');
+  assert.ok(by('Top Seedz Seedling Sampler: Sea Salt Crackers'), 'a snack-size label is its own entry');
+  assert.equal(by('Top Seedz Seedling Sampler: Sea Salt Crackers').isPart, true);
+  assert.equal(by('Top Seedz Seedling Sampler').panels.length, 1, 'the edited one stays on the sampler');
+  assert.equal((await repo.get(packSea)).read.home.product, 'Top Seedz Complete Collection');
+
+  // Running it again changes nothing, and a pack with no rows can still be undone.
+  assert.deepEqual((await call('POST', `${N}/products/sort`, { store: T })).body.sorted, { moved: 0, parts: 0, packs: [] });
+  const undone = await call('POST', `${N}/packs/remove`, { store: T, key: 'collection' });
+  assert.equal(undone.status, 200);
+  assert.ok(!undone.body.products.some((p) => p.product === 'Top Seedz Complete Collection' && p.pack));
+  // A pack's own label can't be sent to a store yet, and says so.
+  const part = by('Top Seedz Seedling Sampler: Sea Salt Crackers');
+  await approve(part.panels[0].id);
+  const batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(T)}`)).body;
+  const entry = (batch.products || batch.batch?.products || []).find((p) => /Sampler: Sea Salt/.test(p.product));
+  assert.match(entry.problems.join(' '), /one label inside a pack/);
+});

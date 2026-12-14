@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.8.0';
+export const NUTRITION_VERSION = '0.9.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -449,6 +449,93 @@ export function mergeAi(panel, ai) {
 }
 
 /**
+ * How well a name printed on a label fits a product title, given all the store's titles. Words most titles
+ * share (the brand) say nothing about which product a label is, so they are left out; so are stock words
+ * like "organic". Returns score(label, title): the number of telling words they share.
+ */
+function titleMatcher(titles) {
+  const STOP = new Set(['the', 'and', 'with', 'for', 'organic', 'gluten', 'free', 'vegan', 'non', 'gmo', 'pack', 'packs', 'box', 'bag', 'count', 'size', 'new', 'original', 'natural', 'premium', 'snack', 'sample', 'sampler', 'variety', 'pouch']);
+  const words = (t) => [...new Set((String(t || '').toLowerCase().match(/[a-zà-ſ0-9]+/g) || []).map((w) => w.replace(/(es|s)$/, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
+  const common = new Set(); const seenIn = new Map();
+  for (const t of titles) for (const w of words(t)) seenIn.set(w, (seenIn.get(w) || 0) + 1);
+  if (titles.length >= 3) for (const [w, n] of seenIn) if (n / titles.length >= 0.6) common.add(w);
+  const key = (t) => words(t).filter((w) => !common.has(w));
+  return (label, title) => { const k = key(title); return key(label).filter((w) => k.includes(w)).length; };
+}
+
+/**
+ * One panel per label. A store's photos sit on product pages, but a label belongs to a flavour in a pack
+ * size, and a variety pack's page shows other products' labels. This works out, for every photo reading
+ * still waiting, where its label belongs:
+ *
+ *   - it stays where it is when the name printed on it fits its own product best (or no name was read);
+ *   - it goes to another product when the name fits that product better AND it is the same label: the serving
+ *     size and nutrition values agree with one of that product's own readings (one differing value is let
+ *     through as a misread). A pack of full-size products ends up with nothing of its own;
+ *   - otherwise it becomes a named part of the product it is on ("Seedling Sampler: Sea Salt Crackers"): a
+ *     snack-size pouch has its own label, with its own serving size, and must not borrow the full-size one.
+ *     The same happens when a product's photos carry several different names that fit no product.
+ *
+ * `rows` are full readings (with read.ai.labelName, and read.home when already moved). Returns
+ * { moves: [{ id, product, handle, productUrl, home, kind: 'product' | 'part' }], packs: [{ key, product, handle, productUrl, items }] }.
+ * Nothing is changed here; the caller applies the moves to readings nobody has edited or reviewed.
+ */
+export function sortByLabel(rows) {
+  const photos = rows.filter((r) => (r.source || 'photo') === 'photo' && r.status !== 'rejected');
+  const at = (r) => r.read?.home ?? { product: r.product, handle: r.handle || '', productUrl: r.product_url || '' }; // where the photo is
+  const keyOf = (h) => h.handle || h.productUrl || h.product;
+  const pages = new Map();
+  for (const r of photos) { const h = at(r); const k = keyOf(h); if (!pages.has(k)) pages.set(k, { ...h, key: k, rows: [] }); pages.get(k).rows.push(r); }
+  const score = titleMatcher([...pages.values()].map((p) => p.product));
+  const name = (r) => String(r.read?.ai?.labelName || '').trim();
+  const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  const plain = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // The other page a label's name fits better than its own, if any.
+  const better = (r, page) => {
+    const n = name(r); if (!n) return null;
+    const own = score(n, page.product);
+    const best = [...pages.values()].filter((p) => p.key !== page.key).map((p) => ({ p, n: score(n, p.product) })).sort((a, b) => b.n - a.n)[0];
+    return best && best.n >= 1 && best.n > own ? best.p : null;
+  };
+  const sameLabel = (r, target) => {
+    const own = target.rows.filter((t) => !better(t, target));
+    if (r.content.nutrients.length) {
+      return own.some((t) => t.content.nutrients.length && factDiffs(r.content, t.content).filter((d) => d !== 'Serving size').length <= 1
+        && (!r.content.servingSize || !t.content.servingSize || plain(r.content.servingSize) === plain(t.content.servingSize))
+        && (!r.content.servingsPerContainer || !t.content.servingsPerContainer || plain(r.content.servingsPerContainer) === plain(t.content.servingsPerContainer)));
+    }
+    return !!r.content.ingredients && own.some((t) => plain(t.content.ingredients) === plain(r.content.ingredients));
+  };
+  const moves = []; const packs = [];
+  for (const page of pages.values()) {
+    const placed = page.rows.map((r) => {
+      const target = better(r, page);
+      if (target && sameLabel(r, target)) return { r, kind: 'product', to: target };
+      if (target) return { r, kind: 'part', name: name(r) };
+      return { r, kind: 'home', name: name(r) };
+    });
+    // Several different names on one page that fit no other product: each is still its own label.
+    const names = new Set(placed.filter((x) => x.kind !== 'product' && x.name).map((x) => plain(x.name)));
+    if (names.size >= 2) for (const x of placed) if (x.kind === 'home' && x.name && score(x.name, page.product) === 0) x.kind = 'part';
+    const items = new Map();
+    for (const x of placed) {
+      const home = { product: page.product, handle: page.handle, productUrl: page.productUrl };
+      let dest = null;
+      if (x.kind === 'product') dest = { product: x.to.product, handle: x.to.handle, productUrl: x.to.productUrl };
+      else if (x.kind === 'part') dest = { product: `${page.product}: ${x.name}`, handle: `${page.handle || slug(page.product)}#${slug(x.name)}`, productUrl: page.productUrl };
+      if (dest) { items.set(keyOf(dest), { key: keyOf(dest), handle: dest.handle, product: dest.product }); }
+      const want = dest ?? home;
+      if (keyOf({ product: x.r.product, handle: x.r.handle || '', productUrl: x.r.product_url || '' }) !== keyOf(want) || x.r.product !== want.product) {
+        moves.push({ id: x.r.id, ...want, home: dest ? home : null, kind: dest ? x.kind : 'home' });
+      }
+    }
+    // Nothing of its own left, and at least two labels: the page is a pack of them.
+    if (placed.length && placed.every((x) => x.kind !== 'home') && items.size >= 2) packs.push({ key: page.key, product: page.product, handle: page.handle, productUrl: page.productUrl, items: [...items.values()] });
+  }
+  return { moves, packs };
+}
+
+/**
  * One product, several label photos: decide which photo each piece should come from, and say where the photos
  * disagree. `parts` are the product's readings ({ id, label, status, content, labelName, readers });
  * `product` is its title and `others` the titles of the store's other products.
@@ -461,15 +548,7 @@ export function mergeAi(panel, ai) {
  * decides what the reviewer starts from. Returns { content, from, flags, strays, pack }.
  */
 export function chooseSources(parts, { product = '', others = [] } = {}) {
-  const STOP = new Set(['the', 'and', 'with', 'for', 'organic', 'gluten', 'free', 'vegan', 'non', 'gmo', 'pack', 'packs', 'box', 'bag', 'count', 'size', 'new', 'original', 'natural', 'premium']);
-  const words = (t) => [...new Set((String(t || '').toLowerCase().match(/[a-zà-ſ]+/g) || []).map((w) => w.replace(/(es|s)$/, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
-  // Words most of the store's products share (the brand, "crackers") say nothing about which product a label is.
-  const titles = [product, ...others];
-  const common = new Set(); const seenIn = new Map();
-  for (const t of titles) for (const w of words(t)) seenIn.set(w, (seenIn.get(w) || 0) + 1);
-  if (titles.length >= 3) for (const [w, n] of seenIn) if (n / titles.length >= 0.6) common.add(w);
-  const key = (t) => words(t).filter((w) => !common.has(w));
-  const score = (label, title) => { const k = key(title); return key(label).filter((w) => k.includes(w)).length; };
+  const score = titleMatcher([product, ...others]);
   const strays = []; const mine = [];
   for (const p of parts) {
     const other = p.labelName ? others.map((t) => ({ t, n: score(p.labelName, t) })).sort((a, b) => b.n - a.n)[0] : null;
@@ -587,7 +666,10 @@ export function storePanel(content) {
  * held back and the rest still go.
  */
 /** How a panel is named to an operator: its photo number, or the kind of text it is. */
-export const sourceLabel = (p) => (p.source === 'assembled' ? 'product review' : p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text' : `photo ${p.position}`);
+/** A photo that was moved to the product its label names says which product's page it is on. */
+const homeOf = (p) => p.home ?? p.read?.home ?? null;
+export const sourceLabel = (p) => (p.source === 'assembled' ? 'product review' : p.source === 'page' ? 'text from the product page' : p.source === 'typed' ? 'typed text'
+  : `photo ${p.position}${homeOf(p) ? ` on ${homeOf(p).product}` : ''}`);
 export const productKey = (r) => r.handle || r.product_url || r.product;
 
 /** Which nutrition values differ between two panels (labels). Empty when they carry the same facts. */
@@ -647,8 +729,10 @@ export function productOverview(rows, packs = []) {
     }
     return { id: p.id, label: sourceLabel(p), match, near: match ? null : near };
   });
+  // A pack whose photos have all gone to the labels they carry has no rows left, but it is still a product to show.
+  for (const k of packs) if (!by.has(k.product_key)) by.set(k.product_key, { handle: k.handle || '', product: k.product, productUrl: k.product_url || '', store: k.store, panels: [], parts: 0, anyId: null, review: null });
   return [...by.entries()].map(([key, g]) => {
-    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: (g.panels[0] ?? g.review ?? { id: g.anyId }).id,
+    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: (g.panels[0] ?? g.review ?? { id: g.anyId }).id, isPart: String(key).includes('#'),
       canAssemble: g.parts > 1, review: g.review ? { id: g.review.id, status: g.review.status } : null,
       panels: g.panels.map((p) => ({ id: p.id, label: sourceLabel(p), status: p.status, source: p.source || 'photo', hasNutrition: has.nutrition(p), hasIngredients: has.ingredients(p), hasContains: has.contains(p) })) };
     const pack = packOf.get(key);
@@ -682,6 +766,7 @@ export function buildBatch(rows, packs = []) {
     const withIngredients = g.panels.filter((p) => p.content.ingredients);
     const problems = [];
     if (!g.handle) problems.push('This product has no store handle, so it can’t be matched to a product on the store.');
+    if (g.handle.includes('#')) problems.push('This is one label inside a pack, not a product of its own. Sending a pack’s own labels to the store isn’t built yet.');
     if (withNutrition.length > 1) problems.push(`${withNutrition.length} approved sources carry nutrition facts (${withNutrition.map(sourceLabel).join(', ')}). Reject or delete all but one.`);
     if (withIngredients.length > 1 && new Set(withIngredients.map((p) => p.content.ingredients)).size > 1) problems.push(`${withIngredients.length} approved sources carry different ingredient lists (${withIngredients.map(sourceLabel).join(', ')}). Reopen all but one and clear its ingredients, or reject it.`);
     const base = withNutrition[0] ?? withIngredients[0];
@@ -702,6 +787,7 @@ export function buildBatch(rows, packs = []) {
     for (const it of k.items) {
       const g = packKeys.has(it.key) ? null : by.get(it.key);
       if (!it.handle) problems.push(`${it.product} has no store handle.`);
+      else if (it.handle.includes('#')) problems.push(`${it.product} is one of this pack’s own labels. Sending those to the store isn’t built yet.`);
       else if (!g || !g.panels.some((p) => p.content.nutrients.length)) problems.push(`${it.product} has no approved nutrition facts yet.`);
     }
     return { handle: k.handle, product: k.product, productUrl: k.product_url, pack: true, packKey: k.product_key, items: k.items.map((it) => ({ handle: it.handle, product: it.product })),

@@ -151,3 +151,24 @@ photo is a stray the product is treated as a likely pack and no review is made.
 `read.review.flags` (shown first under "Check first"). `prepareReviews` runs it after a chosen-photo read for
 every product touched that has two or more readings and no review yet; the scan summary carries `reviews` and
 `packs`. `POST /products/assemble` uses the same function. The product page's own text is not yet a source.
+
+## One panel per label (0.9)
+
+A label is a flavour in a pack size. `sortByLabel` (lib) decides where each waiting photo reading belongs,
+from the name Claude read on it (`read.ai.labelName`) and its values:
+
+- stays on its page when the name fits that product best, or no name was read;
+- moves to another product when the name fits it better **and** it is the same label (serving size and
+  servings per container agree, at most one nutrition value differs; an ingredients-only photo must match the
+  ingredient text);
+- otherwise becomes a named part of its page: product `Pack: Name`, handle `pack-handle#name-slug`. Several
+  different names on one page that fit no product are split the same way.
+
+`sortLabels` (routes) applies the moves with `repo.rehome` (pending, unedited rows only), which also records
+`read.home`, the page the photo is on; `sourceLabel` then reads "photo 10 on Never Be Board Pack". A page left
+with nothing of its own and two or more labels is saved as a pack of those labels. It runs in
+`prepareReviews` after every chosen-photo read, before product reviews are built, and from
+`POST /products/sort`. `POST /packs/remove { store, key }` undoes a pack that has no rows of its own.
+
+Named parts cannot be sent to a store yet: `buildBatch` reports a problem for any handle containing `#`.
+The store side needs a per-pack list of named panels and a theme section to show them.

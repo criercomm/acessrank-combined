@@ -130,9 +130,9 @@
     if (p.pack) {
       // A pack shows its items' panels; its own photos are set aside.
       var undo = h('button', { type: 'button', class: 'btn-small', text: 'Stop treating as a pack', 'aria-label': 'Stop treating ' + p.product + ' as a pack' });
-      undo.addEventListener('click', function () { api('DELETE', BASE + '/packs/' + p.likeId).then(function () { setStatus(p.product + ' is no longer a pack. Its own photos count again.', 'success'); return load(); }).catch(fail); });
+      undo.addEventListener('click', function () { (p.likeId ? api('DELETE', BASE + '/packs/' + p.likeId) : api('POST', BASE + '/packs/remove', { store: p.store, key: p.key })).then(function () { setStatus(p.product + ' is no longer a pack. Its own photos count again.', 'success'); return load(); }).catch(fail); });
       return h('li', { class: 'nut-product' }, [name,
-        h('p', { class: 'nut-pack-line', text: 'A pack of ' + p.pack.items.length + ' products. Its page shows each one’s panel. Its own ' + plural(p.pack.setAside, 'photo') + (p.pack.setAside === 1 ? ' is' : ' are') + ' set aside.' }),
+        h('p', { class: 'nut-pack-line', text: 'A pack of ' + p.pack.items.length + ' labels. Its page shows each one’s panel. Its own ' + plural(p.pack.setAside, 'photo') + (p.pack.setAside === 1 ? ' is' : ' are') + ' set aside.' }),
         h('ul', { class: 'nut-pieces' }, p.pack.items.map(function (it) { return h('li', { class: 'nut-piece nut-piece--' + it.state }, [h('span', { class: 'nut-piece-name', text: it.product + ': ' }), h('strong', { text: 'nutrition facts ' + PIECE[it.state].toLowerCase() })]); })),
         h('div', { class: 'nut-add-text' }, [undo])]);
     }
@@ -177,6 +177,19 @@
       h('div', { class: 'nut-add-text' }, [h('label', { for: selId, text: 'Add text for this product,' }), source, add]),
     ]);
   }
+  var sortBtn = root.querySelector('[data-nut-sort]');
+  if (sortBtn) sortBtn.addEventListener('click', function () {
+    if (!storeFilter.value) return;
+    setStatus('Sorting the photos by the label each one carries…', 'busy');
+    api('POST', BASE + '/products/sort', { store: storeFilter.value }).then(function (data) {
+      var s = data.sorted; var did = [];
+      if (s.moved) did.push(plural(s.moved, 'photo') + ' moved to the product whose label ' + (s.moved === 1 ? 'it carries' : 'they carry'));
+      if (s.parts) did.push(plural(s.parts, 'photo') + ' kept as a pack’s own ' + (s.parts === 1 ? 'label' : 'labels'));
+      if (s.packs.length) did.push('set up as packs: ' + s.packs.join('; '));
+      setStatus(did.length ? 'Sorted: ' + did.join('; ') + '.' : 'Nothing to move. Either every photo is already with its label, or the names on the labels haven’t been read yet (read the photos again to get them).', did.length ? 'success' : 'busy');
+      return load();
+    }).catch(fail);
+  });
   function loadProducts() {
     if (!storeFilter.value) { productsBox.hidden = true; productsHint.hidden = false; return Promise.resolve(); }
     return api('GET', BASE + '/products?store=' + encodeURIComponent(storeFilter.value)).then(function (data) {
@@ -279,7 +292,9 @@
           setStatus('Finished: ' + plural(s.total, 'photo') + ' read, ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' left alone because ' + (s.kept === 1 ? 'it was' : 'they were') + ' already edited or reviewed' : '') + '.'
             + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : '') + (s.aiEmpty ? ' Claude returned nothing for ' + plural(s.aiEmpty, 'photo') + '; those are from the free reader only.' : '')
             + (s.reviews ? ' ' + plural(s.reviews, 'product') + ' with more than one label photo ' + (s.reviews === 1 ? 'has' : 'have') + ' been put together as one review each: open them under “By product”.' : '')
-            + (s.packs && s.packs.length ? ' Likely packs, because every label photo names another product: ' + s.packs.join('; ') + '. Set them up under “Is it a pack?”.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
+            + (s.moved ? ' ' + plural(s.moved, 'photo') + ' on pack pages ' + (s.moved === 1 ? 'was' : 'were') + ' moved to the product whose label ' + (s.moved === 1 ? 'it carries' : 'they carry') + '.' : '')
+            + (s.parts ? ' ' + plural(s.parts, 'photo') + ' ' + (s.parts === 1 ? 'is' : 'are') + ' a pack’s own ' + (s.parts === 1 ? 'label' : 'labels') + ' (a different size from the product sold on its own) and ' + (s.parts === 1 ? 'is' : 'are') + ' listed under the pack’s name.' : '')
+            + (s.packs && s.packs.length ? ' Set up as packs: ' + s.packs.join('; ') + '.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
           load().catch(fail);
           return;
         }

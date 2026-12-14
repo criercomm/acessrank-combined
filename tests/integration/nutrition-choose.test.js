@@ -31,6 +31,8 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtu
 let server; let base; let shop; let shopUrl; const asked = [];
 /** What the stand-in answers. mode: 'ok' | 'refused'. */
 let mode = 'ok';
+/** The name the stand-in says is printed on a label. */
+let labelSays = '';
 const claude = async (url, options) => {
   const body = JSON.parse(options.body);
   asked.push({ url, key: options.headers['x-api-key'] ?? options.headers.authorization, tool: body.tools?.[0]?.name ?? '', model: body.model, images: Array.isArray(body.messages[0].content) ? body.messages[0].content.filter((b) => b.type === 'image').length : 0 });
@@ -43,7 +45,7 @@ const claude = async (url, options) => {
     return reply(200, { content: [{ type: 'tool_use', name: 'report_photos', input: { photos: [{ photo: 1, nutrition_facts: false, ingredients: false }, { photo: 2, nutrition_facts: true, ingredients: true }, { photo: 3, nutrition_facts: false, ingredients: false }] } }] });
   }
   return reply(200, { content: [{ type: 'tool_use', name: 'record_label', input: {
-    has_nutrition_facts: true, has_ingredients: true, name_on_label: 'Provence Nicoise', serving_size: '1 can (120g)', servings_per_container: '1', calories: 210,
+    has_nutrition_facts: true, has_ingredients: true, name_on_label: labelSays, serving_size: '1 can (120g)', servings_per_container: '1', calories: 210,
     nutrients: [{ nutrient: 'totalFat', amount: 12, unit: 'g', daily_value: 15 }, { nutrient: 'sodium', amount: 460, unit: 'mg', daily_value: 20 }, { nutrient: 'totalCarbohydrate', amount: 6, unit: 'g', daily_value: 2 }, { nutrient: 'protein', amount: 19, unit: 'g', daily_value: null }, { nutrient: 'not-a-nutrient', amount: 1, unit: 'g' }],
     ingredients: 'Ingredients: Wild tuna, olive oil, potatoes*, sea salt. *Organic', contains: 'Fish (Tuna)', may_contain: 'sesame', hard_to_read: ['Sodium amount'],
   } }] });
@@ -191,11 +193,13 @@ test('with a key: Claude marks the labels, a person corrects the choice, and onl
   assert.equal(panel.content.contains, 'Fish (Tuna)');
   assert.match(panel.readFlags.join('\n'), /hard to read in the photo: Sodium amount/);
   assert.ok(panel.readings.length > 0, "the free reader's text is kept as the second witness");
-  assert.equal(panel.labelName, 'Provence Nicoise');
+  assert.equal(panel.labelName, '', 'no name was read on this label');
   assert.equal(scan.reviews, 0, 'one label photo per product: nothing to put together');
 
   // Read a second photo of the same product: the two are put together as one review, ready to open.
+  labelSays = 'Provence Nicoise';
   const again = await finish(team, 'scan', (await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [0] })).body.scan.id);
+  labelSays = '';
   assert.equal(again.aiError, ''); assert.equal(again.aiEmpty, 0);
   assert.equal(again.saved, 1); assert.equal(again.reviews, 1); assert.deepEqual(again.packs, []);
   const after = (await team.get('/api/portal/nutrition')).body.panels;
@@ -204,7 +208,7 @@ test('with a key: Claude marks the labels, a person corrects the choice, and onl
   const opened = (await team.get(`/api/portal/nutrition/panels/${review.id}`)).body.panel;
   assert.equal(opened.content.calories, 210);
   assert.equal(opened.photos.length, 2);
-  assert.deepEqual(opened.photos.map((ph) => ph.label), ['photo 1 (label says “Provence Nicoise”)', 'photo 2 (label says “Provence Nicoise”)']);
+  assert.deepEqual(opened.photos.map((ph) => ph.label), ['photo 1 (label says “Provence Nicoise”)', 'photo 2']);
   assert.ok(opened.from.nutrition && opened.from.ingredients);
 });
 

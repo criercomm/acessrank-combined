@@ -52,13 +52,22 @@ function pgRepo(store) {
       const where = []; const params = [];
       if (s) { params.push(s); where.push(`store = $${params.length}`); }
       if (status) { params.push(status); where.push(`status = $${params.length}`); }
-      return (await q(`SELECT ${LIST} FROM portal_nutrition_panels ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY store, product, position, created_at LIMIT 500`, params)).rows;
+      return (await q(`SELECT ${LIST}, read->'home' AS home FROM portal_nutrition_panels ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY store, product, position, created_at LIMIT 500`, params)).rows;
     },
     async stores() {
       return (await q(`SELECT store, count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'approved')::int AS approved,
         count(*) FILTER (WHERE status = 'rejected')::int AS rejected FROM portal_nutrition_panels GROUP BY store ORDER BY store`)).rows;
     },
     async get(id) { return (await q('SELECT * FROM portal_nutrition_panels WHERE id = $1', [id])).rows[0] ?? null; },
+    /** Move a reading that is still waiting to the product (or named part of a pack) its label belongs to. `home` remembers where the photo is. */
+    async rehome(id, { product, handle, productUrl, home }) {
+      const { rowCount } = await q(
+        `UPDATE portal_nutrition_panels SET product = $2, handle = $3, product_url = $4, read = COALESCE(read, '{}'::jsonb) || $5::jsonb, updated_at = now()
+         WHERE id = $1 AND status = 'pending' AND edited_by = ''`,
+        [id, product, handle, productUrl, JSON.stringify({ home })],
+      );
+      return rowCount > 0;
+    },
     async saveContent(id, content, note, by, read = null) {
       return (await q(`UPDATE portal_nutrition_panels SET content = $2, note = $3, edited_by = $4, read = COALESCE($5::jsonb, read), updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [id, JSON.stringify(content), note, by, read ? JSON.stringify(read) : null])).rows[0] ?? null;
     },
@@ -117,7 +126,7 @@ function memRepo(store) {
     async removePack(st, key) { return packs.delete(`${st}|${key}`); },
     async markPacksSent(st, keys) { let n = 0; for (const k of keys) { const r = packs.get(`${st}|${k}`); if (r) { r.sent_at = now(); n += 1; } } return n; },
     async list({ store: s = null, status = null } = {}) {
-      return [...db.values()].filter((r) => (!s || r.store === s) && (!status || r.status === status)).sort(order).map((r) => { const c = copy(r); delete c.read; return c; });
+      return [...db.values()].filter((r) => (!s || r.store === s) && (!status || r.status === status)).sort(order).map((r) => { const c = copy(r); c.home = c.read?.home ?? null; delete c.read; return c; });
     },
     async stores() {
       const by = new Map();
@@ -125,6 +134,12 @@ function memRepo(store) {
       return [...by.values()].sort((a, b) => a.store.localeCompare(b.store));
     },
     async get(id) { return copy(db.get(id)); },
+    async rehome(id, { product, handle, productUrl, home }) {
+      const r = db.get(id);
+      if (!r || r.status !== 'pending' || r.edited_by) return false;
+      Object.assign(r, { product, handle, product_url: productUrl, read: { ...(r.read ?? {}), home: structuredClone(home) }, updated_at: now() });
+      return true;
+    },
     async saveContent(id, content, note, by, read = null) {
       const r = db.get(id); if (!r || r.status !== 'pending') return null;
       Object.assign(r, { content: structuredClone(content), note, edited_by: by, updated_at: now() });

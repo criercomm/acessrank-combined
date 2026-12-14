@@ -62,8 +62,9 @@
         </div>
       </div>
       <div data-nut-products hidden>
-        <h3 class="nut-sub" id="nut-products-heading">By product <span class="portal-count" data-nut-products-count></span></h3>
-        <p class="field-hint">Each product's pieces and where they come from. A piece can come from a different photo, from the product page's own text, or be typed in. "Missing" means nothing is held for it yet; nothing is ever guessed.</p>
+        <h3 class="nut-sub" id="nut-products-heading">One panel per label <span class="portal-count" data-nut-products-count></span></h3>
+        <p class="field-hint">Each entry is one label: a product, or one flavour inside a pack when the pack's size has its own label. A variety pack has no panel of its own; it lists the labels it contains. "Missing" means nothing is held yet; nothing is ever guessed.</p>
+        <div class="row-actions"><button class="btn-small" type="button" data-nut-sort>Sort photos by the label they carry</button></div>
         <ul class="nut-list nut-products" data-nut-products-list aria-labelledby="nut-products-heading"></ul>
         <h3 class="nut-sub">Every photo and piece of text</h3>
       </div>
@@ -116,6 +117,19 @@
       <div class="portal-section-head">
         <h2 id="nut-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
+
+      <h3>One panel per label, used wherever that label appears</h3>
+      <p>For stores with variety packs. You enter each label once, and a pack shows the labels it contains.</p>
+      <ul class="walk-about-list">
+        <li><strong>A label is a flavour in a pack size.</strong> Sea Salt crackers in the full-size bag is one label. Sea Salt crackers in a snack-size pouch is another, with its own serving size.</li>
+        <li><strong>Photos go to the label they carry.</strong> Claude reads the name printed on each label. A photo on a pack's page whose name, serving size and values match a product's own label is moved to that product, as one more photo to check against.</li>
+        <li><strong>A pack's own sizes stay with the pack.</strong> If the name matches a product but the serving size or values differ, it is a different label. It is listed as “Pack name: Flavour” with its own panel.</li>
+        <li><strong>The pack is set up for you.</strong> A page left with nothing of its own becomes a pack listing its labels. “Stop treating as a pack” undoes it.</li>
+        <li><strong>It runs after every read,</strong> and on request with “Sort photos by the label they carry”. It only moves readings nobody has edited, approved or rejected.</li>
+        <li><strong>Each photo says where it is.</strong> “Photo 10 on Never Be Board Pack” is a photo on that pack's page, counted for the label it carries.</li>
+        <li><strong>Not built yet:</strong> sending a pack's own labels to the store. Packs of full-size products send as before.</li>
+        <li><strong>Check the sorting.</strong> It goes by the printed name and the numbers, and it has only been proven on made-up data. If a photo is under the wrong label, tell JP.</li>
+      </ul>
 
       <h3>One review per product</h3>
       <p>For products with several label photos. It replaces opening each photo's panel and working out which one to trust.</p>
