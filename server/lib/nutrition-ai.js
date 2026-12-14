@@ -13,7 +13,7 @@ const API = 'https://api.anthropic.com/v1/messages';
 const defaultFetch = (...args) => fetch(...args);
 let doFetch = defaultFetch;
 /** Tests answer in Claude's place, so nothing leaves the machine. */
-export function _setAiFetchForTests(fn) { doFetch = fn || defaultFetch; authStyle = 'key'; }
+export function _setAiFetchForTests(fn) { doFetch = fn || defaultFetch; authStyle = 'key'; unforced.clear(); }
 
 /** The key as stored, minus the stray spaces or quotes a paste into a terminal can leave around it. */
 const apiKey = () => String(process.env.ANTHROPIC_API_KEY || '').trim().replace(/^['"“”‘’]+|['"“”‘’]+$/g, '').trim();
@@ -39,10 +39,19 @@ export const AI_IMAGE_MAX_BYTES = 7 * 1024 * 1024;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Models that refuse a forced tool ("tool_choice: tool" answers 400 on some). For those the tool is offered
+ * with "auto" and the instructions say to answer through it; remembered for the rest of the run.
+ */
+const unforced = new Set();
+
 /** One question, answered through a tool so the reply is always the fields asked for. */
 async function ask({ model, system, content, tool, maxTokens = 1500, timeoutMs = 60000 }) {
   if (!aiEnabled()) throw new Error('Claude is not set up on this server.');
-  const body = JSON.stringify({ model, max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: 'tool', name: tool.name }, messages: [{ role: 'user', content }] });
+  const make = () => (unforced.has(model)
+    ? JSON.stringify({ model, max_tokens: maxTokens + 1500, system: `${system} Always answer by calling the ${tool.name} tool, once, with every field filled in. Do not answer in plain text.`, tools: [tool], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content }] })
+    : JSON.stringify({ model, max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: 'tool', name: tool.name }, messages: [{ role: 'user', content }] }));
+  let body = make();
   let last = 'no answer';
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await sleep(1500 * attempt * attempt);
@@ -59,15 +68,18 @@ async function ask({ model, system, content, tool, maxTokens = 1500, timeoutMs =
     if (!res.ok) {
       const type = String(data?.error?.type || '');
       const said = String(data?.error?.message || '').replace(/\s+/g, ' ').slice(0, 160);
+      if (res.status === 400 && /tool_choice/i.test(said) && !unforced.has(model)) { unforced.add(model); body = make(); last = 'it would not take a forced tool'; attempt--; continue; }
       const why = res.status === 401 ? 'the API key was refused' : res.status === 404 ? `the model "${model}" was not found` : /credit|billing/i.test(said) ? 'the account is out of credit' : `${type || 'error'} ${res.status}${said ? ` (${said})` : ''}`;
       throw new Error(`Claude could not be used: ${why}.`);
     }
     const use = (data.content || []).find((b) => b.type === 'tool_use' && b.name === tool.name);
-    if (!use || typeof use.input !== 'object' || use.input === null) { last = 'it answered in an unexpected form'; continue; }
+    if (!use || typeof use.input !== 'object' || use.input === null) { last = data.stop_reason === 'max_tokens' ? 'its answer was cut short' : 'it answered in an unexpected form'; continue; }
     return use.input;
   }
   throw new Error(`Claude could not be used: ${last}.`);
 }
+
+const CHECK_TOOL = { name: 'report_ok', description: 'Report that the check worked.', input_schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean' } } } };
 
 const imageBlock = ({ buffer, type }) => ({ type: 'image', source: { type: 'base64', media_type: type, data: buffer.toString('base64') } });
 
@@ -179,7 +191,12 @@ export async function checkAi() {
       out.status = res.status; out.ok = res.ok;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) out.error = `${String(data?.error?.type || 'error')}: ${String(data?.error?.message || '').slice(0, 240)}`;
-      else out.limits = { requestsLeft: res.headers?.get?.('anthropic-ratelimit-requests-remaining') ?? null, inputTokensLeft: res.headers?.get?.('anthropic-ratelimit-input-tokens-remaining') ?? null };
+      else {
+        // The plain reply only proves the key and the model. Labels are read through a tool, so try that too.
+        try { await ask({ model, system: 'This is a connection check.', content: [{ type: 'text', text: 'Report ok as true.' }], tool: CHECK_TOOL, maxTokens: 100, timeoutMs: 30000 }); out.tool = unforced.has(model) ? 'auto' : 'forced'; }
+        catch (err) { out.ok = false; out.error = `it answers, but not in the form labels are read in. ${String(err.message).slice(0, 240)}`; }
+      }
+      if (res.ok) out.limits = { requestsLeft: res.headers?.get?.('anthropic-ratelimit-requests-remaining') ?? null, inputTokensLeft: res.headers?.get?.('anthropic-ratelimit-input-tokens-remaining') ?? null };
     } catch (err) { out.error = /timeout|aborted/i.test(String(err.name + err.message)) ? 'no answer within 30 seconds' : `could not connect (${String(err.cause?.code || err.message).slice(0, 80)})`; }
     out.ms = Date.now() - started;
     models.push(out);

@@ -31,6 +31,8 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtu
 let server; let base; let shop; let shopUrl; const asked = [];
 /** What the stand-in answers. mode: 'ok' | 'refused'. */
 let mode = 'ok';
+/** True makes the stand-in refuse a forced tool. */
+let noForce = false;
 /** The name the stand-in says is printed on a label. */
 let labelSays = '';
 const claude = async (url, options) => {
@@ -40,6 +42,9 @@ const claude = async (url, options) => {
   if (mode === 'bearer-only' && !options.headers.authorization) return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
   if (mode === 'refused') return reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
   if (!body.tools) return reply(200, { content: [{ type: 'text', text: 'ok' }] });
+  // Some models refuse a forced tool, as the real service did on the first live read.
+  if (noForce && body.tool_choice?.type !== 'auto') return reply(400, { type: 'error', error: { type: 'invalid_request_error', message: 'tool_choice: type "tool" and "any" are not supported for this model.' } });
+  if (body.tools[0].name === 'report_ok') return reply(200, { content: [{ type: 'tool_use', name: 'report_ok', input: { ok: true } }] });
   if (body.tools[0].name === 'report_photos') {
     // Three photos, in the store's order: a plain photo, a label, and a label the stand-in "misses".
     return reply(200, { content: [{ type: 'tool_use', name: 'report_photos', input: { photos: [{ photo: 1, nutrition_facts: false, ingredients: false }, { photo: 2, nutrition_facts: true, ingredients: true }, { photo: 3, nutrition_facts: false, ingredients: false }] } }] });
@@ -244,9 +249,26 @@ test('"Check Claude" says what each model answered, and why when it fails', asyn
   assert.ok(good.models.every((m) => m.ok), JSON.stringify(good.models));
   assert.equal(good.sentAs, 'Authorization: Bearer');
   assert.deepEqual(good.key, { kind: 'sk-ant-usr', length: 17, tidied: true, spaces: false });
-  assert.deepEqual(asked.map((a) => a.key), ['sk-ant-usr-abc123', 'Bearer sk-ant-usr-abc123', 'Bearer sk-ant-usr-abc123']);
+  assert.deepEqual(asked.map((a) => a.key), ['sk-ant-usr-abc123', ...Array(4).fill('Bearer sk-ant-usr-abc123')]);
+  assert.deepEqual(asked.map((a) => a.tool), ['', '', 'report_ok', '', 'report_ok'], 'each model is also asked through a tool, the way labels are read');
   assert.ok(!JSON.stringify(good).includes('abc123'));
   mode = 'ok'; _setAiFetchForTests(claude);
   delete process.env.ANTHROPIC_API_KEY;
   assert.deepEqual((await team.post('/api/portal/nutrition/ai-check')).body.check, { enabled: false, off: false, models: [] });
+});
+
+test('a model that refuses a forced tool is asked again without forcing, and still reads the label', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real'; mode = 'ok'; noForce = true; _setAiFetchForTests(claude); asked.length = 0;
+  try {
+    const team = await signIn();
+    const check = (await team.post('/api/portal/nutrition/ai-check')).body.check;
+    assert.ok(check.models.every((m) => m.ok && m.tool === 'auto'), JSON.stringify(check.models));
+    const { readLabel } = await import('../../server/lib/nutrition-ai.js');
+    const { readFile } = await import('node:fs/promises');
+    const buffer = await readFile(new URL('../fixtures/nutrition/label-columns.jpg', import.meta.url));
+    asked.length = 0;
+    const out = await readLabel({ buffer, type: 'image/jpeg' }, [{ key: 'totalFat', label: 'Total Fat' }, { key: 'sodium', label: 'Sodium' }]);
+    assert.equal(out.calories, 210);
+    assert.equal(asked.length, 1, 'once a model has refused, it is not forced again');
+  } finally { noForce = false; _setAiFetchForTests(claude); delete process.env.ANTHROPIC_API_KEY; }
 });
