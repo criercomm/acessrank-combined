@@ -89,7 +89,7 @@ function page({ title, body, good, script = '' }) {
   .qv-links { display: flex; gap: 16px; ${good ? '' : 'flex-direction: row-reverse; justify-content: flex-end;'} }
   .qv-links a, .qv-close, .qv-thumb { display: inline-block; min-width: 32px; min-height: 32px; }
   .qv-opt label { display: inline-block; border: 1px solid #333; padding: 8px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
-  ${good ? '.qv-opt input { margin-right: 6px; }' : '.qv-opt input { display: none; }'}
+  ${good ? '.qv-opt input { margin-right: 6px; }' : '.qv-opt input:not([tabindex]) { display: none; }'}
   .pagination a { display: inline-block; min-width: 32px; min-height: 32px; text-align: center; }
 </style></head><body>
 <a class="visually-hidden skip" href="#main">Skip to content</a>
@@ -367,6 +367,36 @@ ${good ? `<!-- Things real stores do that are fine, and once raised false alarms
   });
 }
 
+/** A list whose tiles open the product in place of the list, the way some single-page shop pages work. */
+function shopPage(good) {
+  return page({
+    good, title: 'Shop',
+    body: `<h1>Shop</h1>
+<div id="tiles"><ul class="grid">
+  <li class="card"><a class="view_product" href="/products/provence-tin" data-handle="provence-tin"><img src="/img/provence.png" alt="" width="150" height="150"><span>Provence Tin</span></a> <span>$7.95</span></li>
+</ul></div>
+<div id="detail" hidden><div class="detail-inner" style="min-height:260px;min-width:320px">
+  <h2 id="detail-title" tabindex="-1">Provence Tin</h2>
+  <p>$7.95</p>
+  <fieldset class="qv-opt"><legend>Purchase options</legend>
+    <label for="d-once"><input type="radio" name="d-plan" id="d-once" checked ${good ? '' : 'tabindex="-1"'}> One-time purchase</label>
+    <label for="d-sub"><input type="radio" name="d-plan" id="d-sub" ${good ? '' : 'tabindex="-1"'}> Subscribe and save 10%</label>
+  </fieldset>
+  <p><a class="qv-close" href="/products/provence-tin">View full details</a> <button type="button" class="qv-close" id="detail-back">Back to all tins</button></p>
+</div></div>`,
+    script: `<script>
+(function () {
+  const tiles = document.getElementById('tiles'); const detail = document.getElementById('detail');
+  document.querySelector('.view_product').addEventListener('click', (e) => {
+    e.preventDefault(); tiles.hidden = true; detail.hidden = false; location.hash = '#!/products/provence-tin';
+    if (GOOD) document.getElementById('detail-title').focus();
+  });
+  document.getElementById('detail-back').addEventListener('click', () => { detail.hidden = true; tiles.hidden = false; location.hash = ''; document.querySelector('.view_product').focus(); });
+})();
+</script>`,
+  });
+}
+
 function cartPage(good, items) {
   return page({
     good, title: 'Your cart',
@@ -397,7 +427,8 @@ const OTHER = [
 ];
 const FROM_OTHER = { '/shop/provence-tin/': '/products/provence-tin', '/basket/': '/cart', '/api/basket': '/cart.js', '/api/basket/add-item': '/cart/add.js', '/api/basket/change': '/cart/change.js' };
 
-export async function startWalkStore({ mode = 'broken', platform = 'shopify' } = {}) {
+export async function startWalkStore({ mode = 'broken', platform = 'shopify', quick = 'popup' } = {}) {
+  const inPage = quick === 'inpage'; // products open in place on /pages/shop, with no pop-up
   const good = mode === 'good';
   const other = platform === 'other';
   const items = [];
@@ -413,7 +444,8 @@ export async function startWalkStore({ mode = 'broken', platform = 'shopify' } =
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(other ? OTHER.reduce((t, [a, b]) => t.replaceAll(a, b), h) : h); };
     const cartJson = () => ({ item_count: items.reduce((n, i) => n + i.quantity, 0), items });
-    if (url.pathname === '/') return html(home(good));
+    if (url.pathname === '/') return html(inPage ? home(good).replace(/<button type="button" id="quick-add"[\s\S]*?<\/button> <button type="button" id="qv-open"[\s\S]*?<\/button>/, '<a href="/pages/shop">Shop all tins</a>').replace("document.getElementById('quick-add').addEventListener", "document.getElementById('quick-view').addEventListener").replace("qo.addEventListener('click'", "(qo || document.createElement('i')).addEventListener('click'") : home(good));
+    if (url.pathname === '/pages/shop' && inPage) return html(shopPage(good));
     if (url.pathname.startsWith('/img/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
     if (url.pathname === '/products.json') return json({ products: PRODUCTS });
     if (url.pathname === '/products/provence-tin') return html(product(good));

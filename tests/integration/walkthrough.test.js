@@ -124,6 +124,18 @@ test('each finding says whose code it is in (v0.4.1)', () => {
   assert.deepEqual(broken.owners, { theme: broken.findings.length, app: 0, platform: 0 });
 });
 
+test('a store that opens products in place, with no pop-up, gets the same checks (v0.4.2)', async () => {
+  const out = {};
+  for (const mode of ['broken', 'good']) {
+    const store = await startWalkStore({ mode, quick: 'inpage' });
+    try { out[mode] = await runWalkthrough(store.url); assert.deepEqual(store.cartItems(), []); } finally { await store.close(); }
+    assert.match(out[mode].steps.find((x) => /quick view/.test(x.label)).note, /Opened in the page with "Provence Tin" on \/pages\/shop/);
+  }
+  assert.ok(has(out.broken, 'P02', /Quick view After a product is opened from the list, keyboard focus is left at the top of the page/));
+  assert.ok(has(out.broken, 'P03', /Quick view The "Purchase options" choices can be picked with a mouse, but Tab skips them/));
+  assert.deepEqual(out.good.findings.filter((f) => /Quick view/.test(f.step)).map((f) => `${f.pattern}: ${f.detail}`), []);
+});
+
 test('the fixed store passes', () => {
   assert.deepEqual(good.findings.map((f) => `${f.pattern} ${f.step}: ${f.detail}`), []);
 });

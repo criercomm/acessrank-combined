@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.1';
+export const WALK_VERSION = '0.4.2';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -849,6 +849,11 @@ class Walk {
     }
   }
 
+  /** A marked element's real address and markup, so a finding shows where it is and whose code it is in. */
+  async whereIs(page, sel) {
+    return (await page.evaluate((x) => { const e = document.querySelector(x); return e ? { selector: window.__ar.cssPath(e), html: e.outerHTML.slice(0, 300) } : null; }, sel).catch(() => null)) || { selector: sel, html: '' };
+  }
+
   /** P19: does Tab follow what's on screen? `where` finishes the sentence ("on the home page", "in the quick view"). */
   async order(page, step, scope = null, where = 'on this page') {
     const r = await page.evaluate((sc) => window.__ar.orderCheck(sc), scope).catch(() => null);
@@ -935,7 +940,7 @@ class Walk {
     await this.press(page, 'Enter', 1800);
     const after = await read().catch(() => null);
     if (!after) return true;
-    const el = { body: false, name: before.name, selector: f.f, html: '' };
+    const el = { body: false, name: before.name, ...(await this.whereIs(page, f.f)) };
     if (after.len !== before.len || after.cls !== before.cls) {
       if (!after.state) this.add('P09', step, `The "${before.name.slice(0, 40)}" filter changes which reviews show but doesn't tell a screen reader it's switched on.`, el);
       if (!after.live) this.add('P04', step, `After filtering by "${before.name.slice(0, 40)}", nothing tells a screen reader user how many reviews now show.`, el);
@@ -980,7 +985,7 @@ class Walk {
         const el = document.querySelector(sel);
         return { stayed: window.__arStay === 1, y: scrollY, v: el ? el.value : null, focused: !!el && document.activeElement === el };
       }, s).catch(() => ({ stayed: false }));
-      const el = { body: false, name: before.name, selector: s, html: '' };
+      const el = { body: false, name: before.name, ...(await this.whereIs(page, s)) };
       const label = (before.name || 'unnamed').slice(0, 40);
       if (!after.stayed) {
         this.add('P16', step, `Pressing an arrow key in the "${label}" dropdown loads a new page straight away, before the shopper has chosen.`, el);
@@ -1214,6 +1219,9 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         // Media is allowed (unlike the quick check): aborting a video inside an opening drawer can crash the tab.
         if (['websocket', 'eventsource'].includes(req.resourceType())) return route.abort();
         if (!isAllowedHopSync(req.url())) return route.abort();
+        // Checkout's own code is not needed: the walk never goes there, and stores that preload it the moment an
+        // item is added have crashed the test browser's tab right as the cart drawer opens.
+        if (/\/cdn\/shopifycloud\/checkout-web\//i.test(req.url())) return route.abort();
         // Free level: never reach checkout.
         if (/\/checkouts?\b|\/checkout\b/i.test(new URL(req.url()).pathname) && req.isNavigationRequest()) return route.abort();
         return route.continue();
@@ -1529,8 +1537,10 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           || all.find((el) => pops(el) && opensPopup(el) && /quick[\s-]?(add|buy)/i.test(text(el)));
         // A product card whose link opens an overlay on the same page (a "#!/products/..." address).
         const hashed = all.find((el) => el.tagName === 'A' && /#!?\/products?\//i.test(el.getAttribute('href') || '') && cardOf(el));
-        const pick = named || hashed;
-        return pick ? window.__ar.mark(pick, 'quick-opener') : null;
+        // A product tile the store's own script opens in place (it carries the product's data with it).
+        const inPage = all.find((el) => el.tagName === 'A' && /\/products?\//i.test(el.getAttribute('href') || '') && el.matches('[data-product],[data-handle],[data-product-handle],[data-product-id],[class*="view_product" i],[class*="quick" i]'));
+        const pick = named || hashed || inPage;
+        return pick ? { sel: window.__ar.mark(pick, 'quick-opener'), inPage: !named } : null;
       };
       // Where product lists usually are: this page, then the store's own list pages.
       const places = [url.href];
@@ -1540,14 +1550,14 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
       if (site.platform === 'Shopify' && places.length < 4) places.push(`${origin}/collections/all`);
       const list = await walk.newPage(desk);
       try {
-        let opener = null; let where = '';
+        let opener = null; let where = ''; let inPage = false;
         for (const place of places) {
           if (walk.left() < 45000) break;
           try { await walk.goto(list, place); } catch { continue; }
           await wait(place === url.href ? 1500 : 800);
           await walk.handleSurprises(list, 'Product list');
-          opener = await list.evaluate(findOpener).catch(() => null);
-          if (opener) { where = new URL(place).pathname; break; }
+          const got = await list.evaluate(findOpener).catch(() => null);
+          if (got) { opener = got.sel; inPage = got.inPage; where = new URL(place).pathname; break; }
         }
         if (!opener) return { note: `No quick view found on ${places.length === 1 ? 'the home page' : `the home page or ${places.length - 1} product list${places.length === 2 ? '' : 's'}`}. If products only open on their own pages, there is nothing to test here.` };
         const openerName = await list.evaluate((sel) => window.__ar.name(document.querySelector(sel)), opener).catch(() => '');
@@ -1562,6 +1572,36 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           await walk.options(list, 'Quick view', container);
           return null;
         };
+        if (inPage) {
+          // Some stores swap the product in where the list was, with no pop-up. Press the tile and see what appears.
+          await list.evaluate(() => {
+            window.__arHidden = [...document.querySelectorAll('main *, #MainContent *')].filter((e) => e.children.length && !(e.offsetWidth > 0 && e.offsetHeight > 0));
+          });
+          await walk.tabTo(list, opener, 'Quick view');
+          await walk.press(list, 'Enter', 400);
+          let region = null;
+          for (let i = 0; i < 12 && !region; i++) {
+            await wait(400);
+            if (new URL(list.url()).pathname !== startPath) break;
+            region = await list.evaluate(() => {
+              const shown = (window.__arHidden || []).filter((e) => e.isConnected && e.offsetWidth > 200 && e.offsetHeight > 200 && window.__ar.visible(e));
+              const outer = shown.filter((e) => !shown.some((o) => o !== e && o.contains(e))).sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0];
+              return outer ? window.__ar.mark(outer, 'quick-region') : null;
+            }).catch(() => null);
+          }
+          if (added) { addedToCart = true; if (!region) return { note: `"${openerName.slice(0, 40)}" on ${where} puts the item straight in the cart, so it is not a quick view. The cart is emptied at the end.` }; }
+          if (new URL(list.url()).pathname !== startPath) return { note: `Product tiles on ${where} go to the product's own page, so there is no quick view to test.` };
+          if (!region) return { partial: true, note: `Pressed "${openerName.slice(0, 40)}" on ${where}, but nothing opened that we could test.` };
+          await wait(600);
+          const at = await list.evaluate((sel) => { const box = document.querySelector(sel); const a = document.activeElement; return { inside: !!box && box.contains(a), where: window.__ar.active() }; }, region).catch(() => null);
+          if (at && !at.inside && (at.where.body || !at.where.seen)) {
+            walk.add('P02', 'Quick view', `After a product is opened from the list, keyboard focus is left ${at.where.body ? 'at the top of the page' : `on ${called(at.where)}, which is no longer on screen`}, so a keyboard user has to hunt for the product that just opened.`, await walk.whereIs(list, region).then((w) => ({ body: false, name: 'the product view', ...w })));
+          }
+          await walk.axe(list, 'Quick view (open)', region);
+          await walk.static(list, 'Quick view (open)', region);
+          await during(region);
+          return { note: `Opened in the page with "${openerName.slice(0, 40)}" on ${where}.` };
+        }
         const container = await walk.openAndTest(list, {
           name: 'the quick view', opener, step: 'Quick view', axeState: 'Quick view (open)', during, waitMs: 6000,
           find: () => {

@@ -77,6 +77,16 @@ Carousel duplicates (`slick-cloned`, `swiper-slide-duplicate` and the like) no l
 (`aria-haspopup`, or inside `modal-opener`); otherwise they would put an item in the cart. The budget is
 150 seconds.
 
+## Products opened in place (0.4.2)
+
+If no quick-view button is found, the walk looks for a product tile the store's script opens in place: a link
+to a product carrying `data-product`, `data-handle` or similar, or classed `view_product`. It presses it and
+takes the largest block that was hidden and is now shown as the product view. A tile that simply goes to the
+product page is noted and left. In the view it runs axe, the static checks, tab order, buying choices and the
+repeated-announcement check, and reports P02 when focus is left on the page top or on something no longer on
+screen. Requests for `/cdn/shopifycloud/checkout-web/` are refused: checkout is never visited, and preloading
+it after an add crashed the tab on one client store.
+
 ## What it can't do
 
 It is an automated keyboard walk-through, not human testing. It can't judge whether alt text describes the picture, whether reading order makes sense, whether an announcement says enough, or how a real screen reader behaves. It doesn't read text inside images (nutrition panels) and doesn't enter checkout. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.

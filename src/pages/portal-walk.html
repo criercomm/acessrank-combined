@@ -73,6 +73,9 @@
         <li><strong>“Quick add” is not pressed</strong> unless the button says it opens a pop-up, because it usually puts the item straight in the cart. The empty cart is tested before the quick view, so nothing can fill it first.</li>
         <li><strong>Whose code it is:</strong> each finding now says when it sits in an app's widget (reviews, subscriptions, pop-ups, chat) or in the platform's own parts (Shopify's captcha badge, Shop Pay) instead of the theme. The summary line counts the three. Theme findings are ours to fix; app findings start with the app's settings; platform findings go in the client's list of known limits.</li>
         <li><strong>Carousel copies aren't counted.</strong> A carousel that duplicates its slides used to multiply a finding's count.</li>
+        <li><strong>Products that open in place:</strong> some shop pages swap the product in where the list was, with no pop-up. The walk now presses a product tile, tests what appears (buying choices, thumbnails, tab order, repeated announcements), and reports it when keyboard focus is left behind on the list. The note reads “Opened in the page with…”.</li>
+        <li><strong>Review filters and dropdowns</strong> now show their real address, so they are labelled as the reviews app's when they are.</li>
+        <li><strong>Checkout's own code is no longer loaded.</strong> The walk never goes to checkout, and stores that preload it when an item is added were crashing the test browser as the cart drawer opened. If a store's drawer step still says the page crashed, tell JP.</li>
         <li><strong>To walk a draft theme</strong> on Shopify, use the theme's “Share preview” link as the store address. Untested so far: tell JP how the first one goes.</li>
         <li><strong>It takes a little longer:</strong> about two minutes a store, with a limit of two and a half.</li>
       </ul>
