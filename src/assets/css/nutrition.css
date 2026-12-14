@@ -98,3 +98,14 @@
 .nut-pick-more summary { cursor: pointer; font-size: 14px; color: var(--text-soft); }
 .nut-pick-more ul { margin-top: 10px; }
 .nut-pick-actions { align-items: center; gap: 14px; position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--hairline); }
+
+/* The page has one job in view (check the next label); everything else is folded away below it. */
+.nut-store { max-width: 420px; margin: 0 0 8px; }
+.nut-queue-progress { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+.nut-queue-go { margin: 0; }
+.nut-more { border-top: 1px solid var(--hairline); }
+.nut-review + .nut-more, .nut-queue + .nut-more { margin-top: 40px; }
+.nut-more:last-of-type { border-bottom: 1px solid var(--hairline); }
+.nut-more > summary { cursor: pointer; padding: 14px 0; min-height: 24px; font-weight: 600; font-size: 16px; }
+.nut-more[open] { padding-bottom: 20px; }
+.nut-more > .portal-section { margin-top: 0; }

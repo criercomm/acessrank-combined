@@ -79,7 +79,7 @@
       nutrients = data.nutrients;
       var chosen = storeFilter.value;
       clear(storeFilter);
-      storeFilter.appendChild(h('option', { value: '', text: 'All stores' }));
+      storeFilter.appendChild(h('option', { value: '', text: 'Choose a store' }));
       data.stores.forEach(function (s) {
         storeFilter.appendChild(h('option', { value: s.store, text: host(s.store) + ' (' + s.pending + ' to review, ' + s.approved + ' approved)' }));
       });
@@ -98,7 +98,8 @@
         ]));
       });
       empty.hidden = data.panels.length > 0;
-      empty.textContent = data.stores.length ? 'No panels match these filters.' : 'No panels yet. Enter a store above to find some.';
+      empty.textContent = data.stores.length ? 'No panels match these filters.' : 'No panels yet. Read a store’s photos to find some.';
+      if (!data.stores.length) openMore('read');
       count.textContent = data.panels.length ? '(' + data.panels.length + ')' : '';
       var running = data.scans.filter(function (s) { return s.status === 'running'; })[0];
       if (running && !poll) watch(running);
@@ -145,7 +146,7 @@
     if (p.review || p.canAssemble) {
       reviewBtn = h('button', { type: 'button', class: 'btn-small btn-small--brand', text: p.review ? 'Open the product review' : 'Review all its photos together', 'aria-label': (p.review ? 'Open the product review for ' : 'Review all the photos together for ') + p.product });
       reviewBtn.addEventListener('click', function () {
-        api('POST', BASE + '/products/assemble', { like: p.likeId }).then(function (data) { lastOpener = reviewBtn; render(data.panel, true); }).catch(fail);
+        api('POST', BASE + '/products/assemble', { like: p.likeId }).then(function (data) { lastOpener = reviewBtn; queueMode = false; skipBtn.hidden = true; render(data.panel, true); }).catch(fail);
       });
     }
     var packBox = null;
@@ -198,16 +199,75 @@
     }).catch(fail);
   });
   function loadProducts() {
-    if (!storeFilter.value) { productsBox.hidden = true; productsHint.hidden = false; return Promise.resolve(); }
+    if (!storeFilter.value) { productsBox.hidden = true; productsHint.hidden = false; labels = []; updateQueue(); return Promise.resolve(); }
     return api('GET', BASE + '/products?store=' + encodeURIComponent(storeFilter.value)).then(function (data) {
       clear(productsList);
       data.products.forEach(function (p, n) { productsList.appendChild(productRow(p, n, data.products)); });
       var gaps = data.products.filter(function (p) { return p.pack ? !p.pack.complete : p.nutrition.state !== 'approved' || p.ingredients.state !== 'approved'; }).length;
-      var labels = data.products.filter(function (p) { return !p.pack; }); var openLabels = labels.filter(function (p) { return p.nutrition.state !== 'approved' || p.ingredients.state !== 'approved'; }).length;
-      productsCount.textContent = data.products.length ? '(' + plural(labels.length, 'label') + ' to check for ' + plural(data.products.length, 'page') + (openLabels ? ', ' + openLabels + ' not complete' : ', all complete') + ')' : '';
+      var own = data.products.filter(function (p) { return !p.pack; });
+      productsCount.textContent = data.products.length ? plural(own.length, 'label') + ' to check, shown on ' + plural(data.products.length, 'product page') + '. Pages that use another page’s label come last.' : '';
       productsBox.hidden = !data.products.length; productsHint.hidden = data.products.length > 0;
+      // The queue: labels with a prepared review first, a pack's own labels last.
+      labels = data.products.filter(function (p) { return !p.pack; }).map(function (p, i) { return { p: p, i: i }; })
+        .sort(function (a, b) { return rank(a.p) - rank(b.p) || a.i - b.i; }).map(function (x) { return x.p; });
+      updateQueue();
     });
   }
+
+  /* --- the queue: one label at a time ------------------------------------------------------------------- */
+  var queueBox = root.querySelector('[data-nut-queue]');
+  var queueProgress = root.querySelector('[data-nut-queue-progress]');
+  var queueNext = root.querySelector('[data-nut-queue-next]');
+  var skipBtn = root.querySelector('[data-nut-skip]');
+  var labels = []; var skipped = {}; var queueMode = false; var currentKey = null;
+  function rank(p) { return p.isPart ? 2 : (p.review || p.canAssemble) ? 0 : 1; }
+  function states(p) { return [p.nutrition.state, p.ingredients.state, p.contains.state]; }
+  // Checked: something is approved and nothing is still waiting. Nothing held at all (every reading rejected) needs no check.
+  function isChecked(p) { var st = states(p); return st.indexOf('approved') >= 0 && st.indexOf('pending') < 0 && st.indexOf('conflict') < 0; }
+  function isWaiting(p) { var st = states(p); return st.indexOf('pending') >= 0 || st.indexOf('conflict') >= 0; }
+  function waiting() { return labels.filter(isWaiting); }
+  function updateQueue() {
+    queueBox.hidden = !storeFilter.value;
+    if (!storeFilter.value) return;
+    var left = waiting(); var done = labels.filter(isChecked).length;
+    if (!labels.length) { queueProgress.textContent = 'Nothing has been read for this store yet. Open “Read a store’s photos” below.'; queueNext.hidden = true; return; }
+    queueNext.hidden = !left.length || (queueMode && !!open); // while a label is open, its own buttons move you on
+    queueProgress.textContent = left.length
+      ? done + ' of ' + labels.length + ' labels checked. ' + left.length + ' to go.'
+      : 'Every label for this store is checked (' + done + ' of ' + labels.length + '). Next: open “Send approved labels to the store” below.';
+    queueNext.textContent = done || open ? 'Check the next label' : 'Start checking';
+  }
+  function openNext() {
+    if (dirty && open && !window.confirm('You have changes that aren’t saved. Leave them?')) return;
+    var left = waiting();
+    var pool = left.filter(function (p) { return !skipped[p.key] && p.key !== currentKey; });
+    if (!pool.length && left.length) { skipped = {}; pool = left.filter(function (p) { return p.key !== currentKey; }); if (!pool.length) pool = left; }
+    if (!pool.length) { queueMode = false; review.hidden = true; open = null; dirty = false; skipBtn.hidden = true; updateQueue(); root.querySelector('#nut-queue-heading').focus(); return; }
+    var p = pool[0];
+    var wait = [p.nutrition, p.ingredients, p.contains].filter(function (x) { return x.state === 'pending' || x.state === 'conflict'; })[0];
+    var load1 = (p.review || p.canAssemble) ? api('POST', BASE + '/products/assemble', { like: p.likeId }) : api('GET', BASE + '/panels/' + wait.from[0].id);
+    load1.then(function (data) {
+      queueMode = true; currentKey = p.key; lastOpener = queueNext;
+      render(data.panel, true);
+      var n = labels.filter(isChecked).length + 1;
+      reviewMeta.textContent = 'Label ' + Math.min(n, labels.length) + ' of ' + labels.length + ' · ' + reviewMeta.textContent;
+      skipBtn.hidden = false; updateQueue();
+    }).catch(function (error) { skipped[p.key] = true; fail(error); });
+  }
+  queueNext.addEventListener('click', openNext);
+  skipBtn.addEventListener('click', function () { if (currentKey) skipped[currentKey] = true; openNext(); });
+
+  /* --- the folded-away parts of the page ---------------------------------------------------------------- */
+  function openMore(name) { var d = root.querySelector('[data-nut-more="' + name + '"]'); if (d) d.open = true; return d; }
+  // A link to a heading inside a folded part opens that part first.
+  root.addEventListener('click', function (event) {
+    var a = event.target.closest ? event.target.closest('a[href^="#"]') : null; if (!a) return;
+    var target = document.getElementById(a.getAttribute('href').slice(1)); if (!target) return;
+    for (var el = target; el && el !== root; el = el.parentNode) if (el.tagName === 'DETAILS') el.open = true;
+    if (target.focus) window.setTimeout(function () { target.focus(); }, 0);
+  });
+  function remember(store) { try { window.localStorage.setItem('nut-store', store); } catch (e) { /* the page works without it */ } }
+  function remembered() { try { return window.localStorage.getItem('nut-store') || ''; } catch (e) { return ''; } }
 
   /* --- batches: send every approved panel for one store ------------------------------------------------ */
   var batchStore = root.querySelector('[data-nut-batch-store]');
@@ -272,7 +332,7 @@
   batchSend.addEventListener('click', function () { runBatch('store'); });
   batchFile.addEventListener('click', function () { runBatch('file'); });
 
-  storeFilter.addEventListener('change', function () { load().catch(fail); });
+  storeFilter.addEventListener('change', function () { remember(storeFilter.value); skipped = {}; currentKey = null; if (batchStore && storeFilter.value) { batchStore.value = storeFilter.value; batchBody.hidden = true; } load().catch(fail); });
   statusFilter.addEventListener('change', function () { load().catch(fail); });
   function fail(error) { setStatus(error.message, 'error'); }
 
@@ -452,10 +512,10 @@
   /* --------------------------------------------------------------- review --- */
   function show(id) {
     if (dirty && open && !window.confirm('You have changes that aren’t saved. Leave them?')) return;
-    api('GET', BASE + '/panels/' + id).then(function (data) { render(data.panel, true); }).catch(fail);
+    api('GET', BASE + '/panels/' + id).then(function (data) { queueMode = false; skipBtn.hidden = true; render(data.panel, true); }).catch(fail);
   }
   function close() {
-    review.hidden = true; open = null; dirty = false;
+    review.hidden = true; open = null; dirty = false; queueMode = false; skipBtn.hidden = true; currentKey = null; updateQueue();
     if (lastOpener && document.contains(lastOpener)) lastOpener.focus();
   }
   root.querySelector('[data-nut-close]').addEventListener('click', close);
@@ -474,7 +534,10 @@
   }
   function act(action, body, done) {
     return api('POST', BASE + '/panels/' + open.id + '/' + action, body || {}).then(function (data) {
-      dirty = false; render(data.panel, false); setStatus(done, 'success'); load().catch(fail);
+      dirty = false; render(data.panel, false);
+      var advance = queueMode && (action === 'approve' || action === 'reject');
+      setStatus(advance ? done.replace(/\..*$/, '.') + ' Here is the next label.' : done, 'success');
+      return load().then(function () { if (advance) { currentKey = null; openNext(); } }, fail);
     });
   }
 
@@ -685,5 +748,11 @@
   }
 
   window.addEventListener('beforeunload', function (event) { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-  load().catch(fail);
+  load().then(function (data) {
+    // Open on the store you were last checking, or the only one with labels waiting.
+    var has = function (v) { return data.stores.some(function (s) { return s.store === v; }); };
+    var waitingStores = data.stores.filter(function (s) { return s.pending > 0; });
+    var pick = has(remembered()) ? remembered() : waitingStores.length === 1 ? waitingStores[0].store : '';
+    if (pick && !storeFilter.value) { storeFilter.value = pick; if (batchStore) batchStore.value = pick; return load(); }
+  }).catch(fail);
 }());
