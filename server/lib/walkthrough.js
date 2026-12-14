@@ -734,6 +734,7 @@ const OWNERS = [
   ['platform', 'Shopify', /shop-hcaptcha|shopify-payment-button|shop-pay|shopify-pay|shop-login|ShopifyChat|shopify-chat|shopify-pc__|preview-bar|shopify-accelerated|web-pixel/i],
   ['app', 'Judge.me reviews', /\bjdgm[-_]|judgeme/i],
   ['app', 'Seal Subscriptions', /sealsubs|\bsls-/i],
+  ['app', 'Bold Subscriptions', /\bbsub-|bold-subscriptions|\bBOLD\.Bsub/],
   ['app', 'Recharge subscriptions', /\brc[-_](widget|container|template)|recharge/i],
   ['app', 'Klaviyo', /klaviyo|\bkl-private|needsclick/i],
   ['app', 'Yotpo reviews', /yotpo/i], ['app', 'Loox reviews', /\bloox/i], ['app', 'Stamped reviews', /stamped(-|io)/i], ['app', 'Okendo reviews', /okendo|\boke-/i],
@@ -1439,7 +1440,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         if (!found && candidates.length) found = { url: candidates[0], variant: null, soldOut: true, noButton: true };
       }
       if (!found) return { skipped: true, note: "No product page found. If this site isn't a store, that's expected: the product and cart steps are skipped." };
-      if (found.noButton) { productUrl = new URL(found.url, origin).href; soldOut = true; return { note: "Found product pages, but none of the first few had an add-to-cart button that could be pressed (sold out, or options have to be chosen first), so the cart steps will be skipped." + (listFailed ? ` Products were looked for one by one because ${listFailed}.` : '') }; }
+      if (found.noButton) { productUrl = new URL(found.url, origin).href; soldOut = true; return { note: "Found product pages, but none of the first few had an add-to-cart button that could be pressed (sold out, or options have to be chosen first), so the cart steps will be skipped." + (listFailed ? ` Products were looked for one by one because ${listFailed}.` : '') + (/ 4(29|30)$/.test(listFailed) ? ' That answer means the store is limiting how often we ask, usually after several runs close together. This run is incomplete: wait an hour or more and run it again.' : '') }; }
       productUrl = new URL(found.url, origin).href; variantId = found.variant; soldOut = !!found.soldOut;
       return { note: soldOut ? 'Every product is sold out, so the cart steps will be skipped.' : listFailed ? `Found a product another way, because ${listFailed}.` : '' };
     });
