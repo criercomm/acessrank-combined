@@ -81,6 +81,12 @@ RUN node -e "const fs = require('node:fs'); const executable = require('playwrig
 
 # The base image provides an unprivileged `pwuser`. Running the browser as root
 # is both unnecessary and the reason --no-sandbox is often needed.
+# Real Google Chrome for the keyboard walk-through. Playwright's own Chromium crashes on at least one client
+# store when an item is added to the cart; Chrome does not. If the install fails (Chrome is published for
+# x86-64 only), the build carries on and the walk-through falls back to Chromium.
+RUN (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx --no-install playwright-core install chrome && google-chrome --version) \
+    || echo "Google Chrome was not installed: the walk-through will use Chromium"
+
 RUN chown -R pwuser:pwuser /app
 USER pwuser
 

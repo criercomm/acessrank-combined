@@ -61,7 +61,7 @@
     result.hidden = false;
     root.querySelector('[data-walk-result-title]').textContent = 'Results for ' + host(run.url);
     root.querySelector('[data-walk-result-meta]').textContent = 'Started ' + when(run.startedAt) + ' by ' + run.startedBy
-      + (run.product ? ' · product ' + run.product : '') + (r ? ' · took ' + Math.round(r.durationMs / 1000) + ' seconds' : '');
+      + (run.product ? ' · product ' + run.product : '') + (r ? ' · took ' + Math.round(r.durationMs / 1000) + ' seconds' : '') + (r && r.browser ? ' · tested in ' + r.browser : '');
     var counts = root.querySelector('[data-walk-counts]');
     var findings = root.querySelector('[data-walk-findings]');
     var steps = root.querySelector('[data-walk-steps]');

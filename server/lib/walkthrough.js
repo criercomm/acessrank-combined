@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.3';
+export const WALK_VERSION = '0.4.4';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -677,19 +677,33 @@ function installHelpers() {
  * normally. `npm run walk:crash` shows this for any product page.
  */
 let ownBrowser = null;
+/** Which browser the last walk used, for the result ("Google Chrome" or "Chromium"). */
+let browserName = 'Chromium';
+let chromeMissing = false;
+/**
+ * Real Google Chrome when it is installed, on a laptop and on the server alike: Playwright's own Chromium
+ * builds crash on at least one client store the moment an item is added to the cart, and Chrome does not.
+ * Without Chrome it is the scanner's Chromium (CHROMIUM_PATH) or Playwright's.
+ */
 async function walkBrowser() {
-  if (config.scanner.executablePath) return getBrowser();
   if (ownBrowser?.isConnected()) return ownBrowser;
-  const { chromium } = await import('playwright');
+  // playwright-core is what the server has; a laptop may have the full playwright package instead.
+  const { chromium } = await import('playwright-core').catch(() => import('playwright'));
   const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'];
-  for (const channel of ['chrome', 'chromium']) {
+  for (const channel of chromeMissing ? [] : ['chrome']) {
     try {
       ownBrowser = await chromium.launch({ channel, args });
+      browserName = 'Google Chrome';
+      log.info('walk: using Google Chrome');
       return ownBrowser;
     } catch (err) {
-      log.debug(`walk: ${channel} not available`, { err: err.message.split('\n')[0] });
+      chromeMissing = true; // don't try again on every walk
+      log.info('walk: Google Chrome is not installed, using Chromium', { err: err.message.split('\n')[0].slice(0, 120) });
     }
   }
+  browserName = 'Chromium';
+  if (config.scanner.executablePath) return getBrowser();
+  try { ownBrowser = await chromium.launch({ channel: 'chromium', args }); return ownBrowser; } catch (err) { log.debug('walk: chromium channel not available', { err: err.message.split('\n')[0] }); }
   return getBrowser();
 }
 export async function closeWalkBrowser() {
@@ -1849,6 +1863,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
       level,
       version: WALK_VERSION,
       url: url.href,
+      browser: browserName,
       site,
       durationMs: Date.now() - started,
       steps: walk.steps,

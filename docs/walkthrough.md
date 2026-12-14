@@ -109,7 +109,7 @@ Tests: `tests/integration/portal-walk.test.js`.
 
 ## Known issue
 
-On freshemeals.com (Dawn 15 with Freshé's own drawer scripts) Playwright's own Chromium builds crash right after Add to cart, even with none of the walk-through's settings switched on and with Shopify's checkout preload files blocked. Real Google Chrome is fine. `npm run walk:crash` tests this on any product page. So on a laptop the walk-through uses the installed Google Chrome when there is one. On the server it uses `CHROMIUM_PATH`; if a store crashes there the cart drawer step says so and the rest of the walk carries on.
+On freshemeals.com (Dawn 15 with Freshé's own drawer scripts) Playwright's own Chromium builds crash right after Add to cart, even with none of the walk-through's settings switched on and with Shopify's checkout preload files blocked. Real Google Chrome is fine. `npm run walk:crash` tests this on any product page. So the walk-through uses real Google Chrome wherever it is installed. Since 0.4.4 the server image installs it (`playwright-core install chrome` in the Dockerfile) and the walk prefers it there too; each result's `browser` says which was used. If the install fails at build time the walk falls back to `CHROMIUM_PATH`, and if the tab still crashes the drawer is tested from the header instead (see above). Chrome on the server is unproven against this store until the first run after deploy.
 
 ## Running it on many stores
 

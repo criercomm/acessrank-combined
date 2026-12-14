@@ -78,6 +78,7 @@
         <li><strong>Checkout's own code is no longer loaded.</strong> The walk never goes to checkout, and stores that preload it when an item is added were crashing the test browser as the cart drawer opened. If a store's drawer step still says the page crashed, tell JP.</li>
         <li><strong>When adding to the cart crashes the test browser:</strong> the item is in the cart by then, so the walk opens the cart from the header on a fresh page and tests the drawer there: quantity, suggested items, remove, and whether it holds focus. The step's note says so, and says the one thing it couldn't test: where focus goes right after “Add to cart”.</li>
         <li><strong>Products opened in place:</strong> it now opens the product it is shopping, or one that isn't sold out, because a sold-out product often shows no buying choices.</li>
+        <li><strong>Tested in Google Chrome.</strong> The server now uses real Chrome for the walk, because the test browser it used before crashes on at least one client store when an item is added. The line under the results title says which browser was used. If it says Chromium, Chrome didn't install on the server: tell JP.</li>
         <li><strong>To walk a draft theme</strong> on Shopify, use the theme's “Share preview” link as the store address. Untested so far: tell JP how the first one goes.</li>
         <li><strong>It takes a little longer:</strong> about two minutes a store, with a limit of two and a half.</li>
       </ul>
