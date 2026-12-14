@@ -33,7 +33,7 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [], moved: s.moved || 0, parts: s.parts || 0 });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [], moved: s.moved || 0, same: s.same || 0, parts: s.parts || 0 });
 /**
  * After the chosen photos are read: every product with more than one label photo gets its product review
  * prepared, so the reviewer opens one record per product instead of one per photo. Products whose photos all
@@ -46,17 +46,7 @@ async function prepareReviews(repo, store, panels, scan) {
     // First put every photo with the label it carries, then put each label's photos together.
     const sorted = await sortLabels(repo, st, scan.startedBy);
     scan.moved += sorted.moved; scan.parts += sorted.parts; scan.packs.push(...sorted.packs);
-    const groups = new Map();
-    for (const r of await repo.list({ store: st })) { if (r.status === 'rejected') continue; const k = productKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-    for (const rows of groups.values()) {
-      if (rows.some((r) => r.source === 'assembled')) continue;
-      const parts = rows.filter((r) => r.status !== 'set_aside');
-      if (parts.length < 2) continue;
-      try {
-        const made = await buildReview(repo, parts[0], parts, scan.startedBy, { auto: true });
-        if (made.row) scan.reviews += 1;
-      } catch (err) { log.warn('nutrition: product review could not be prepared', { product: parts[0].product, err: err.message }); }
-    }
+    scan.same = (scan.same || 0) + sorted.same; scan.reviews += await refreshReviews(repo, st, scan.startedBy);
   }
 }
 
@@ -68,21 +58,51 @@ async function prepareReviews(repo, store, panels, scan) {
 async function sortLabels(repo, store, by) {
   const rows = (await Promise.all((await repo.list({ store })).map((r) => repo.get(r.id)))).filter(Boolean);
   const { moves, packs } = sortByLabel(rows);
-  let moved = 0; let parts = 0;
+  let moved = 0; let parts = 0; let same = 0;
   const stuck = new Set(); // pages with a reading that could not be moved (someone has edited or reviewed it)
   for (const m of moves) {
     if (!(await repo.rehome(m.id, { product: m.product, handle: m.handle, productUrl: m.productUrl, home: m.home }))) { if (m.home) stuck.add(m.home.handle || m.home.productUrl || m.home.product); continue; }
-    if (m.kind === 'part') parts += 1; else if (m.kind === 'product') moved += 1;
+    if (m.kind === 'part') parts += 1; else if (m.kind === 'product' && !m.same) moved += 1;
   }
-  const have = new Set((await repo.packs(store)).map((k) => k.product_key));
+  const have = new Map((await repo.packs(store)).map((k) => [k.product_key, k]));
   const made = [];
   for (const k of packs) {
-    if (have.has(k.key) || stuck.has(k.key)) continue;
+    if (stuck.has(k.key)) continue;
+    // A pack already on record is brought up to date when its labels are now filed differently, unless it has been sent.
+    const old = have.get(k.key);
+    if (old && (old.sent_at || JSON.stringify(old.items.map((i) => i.key).sort()) === JSON.stringify(k.items.map((i) => i.key).sort()))) continue;
     await repo.setPack({ store, key: k.key, product: k.product, handle: k.handle || '', productUrl: k.productUrl || '', items: k.items, by });
-    made.push(k.product);
+    if (k.same) same += 1; else if (!old) made.push(k.product);
   }
-  if (moved || parts || made.length) log.info('nutrition labels sorted', { store, moved, parts, packs: made.length, by });
-  return { moved, parts, packs: made };
+  if (moved || parts || same || made.length) log.info('nutrition labels sorted', { store, moved, parts, same, packs: made.length, by });
+  return { moved, parts, same, packs: made };
+}
+
+/**
+ * Prepare one review per label with more than one photo. Reviews prepared automatically that nobody has
+ * opened and changed are made again, because sorting may have given a label more photos or taken some away.
+ * A review a person has edited, approved or rejected is left exactly as it is. Returns how many new ones were prepared.
+ */
+async function refreshReviews(repo, store, by) {
+  let removed = 0;
+  for (const r of await repo.list({ store })) {
+    if (r.source !== 'assembled' || r.status !== 'pending') continue;
+    const full = await repo.get(r.id);
+    // Prepared automatically and never saved by a person (reviews made before this was recorded are judged by their dates).
+    const untouched = full?.read?.review?.auto && !full.read.review.touched && Math.abs(new Date(full.updated_at) - new Date(full.created_at)) < 2000;
+    if (untouched && await repo.remove(r.id)) removed += 1;
+  }
+  const groups = new Map();
+  for (const r of await repo.list({ store })) { if (r.status === 'rejected') continue; const k = productKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  let made = 0;
+  for (const rows of groups.values()) {
+    if (rows.some((r) => r.source === 'assembled')) continue;
+    const parts = rows.filter((r) => r.status !== 'set_aside');
+    if (parts.length < 2) continue;
+    try { if ((await buildReview(repo, parts[0], parts, by, { auto: true })).row) made += 1; }
+    catch (err) { log.warn('nutrition: product review could not be prepared', { product: parts[0].product, err: err.message }); }
+  }
+  return Math.max(0, made - removed); // the ones that are new, not the ones made again
 }
 
 /** Photo lists waiting for a person to choose from (see POST /finds). Kept in memory like scans. */
@@ -270,6 +290,7 @@ nutrition.post('/products/sort', wrap(async (req, res) => {
   const store = batchStore(req.body?.store);
   const repo = nutritionRepo(await getStore());
   const sorted = await sortLabels(repo, store, who(req));
+  sorted.reviews = await refreshReviews(repo, store, who(req));
   res.json({ ok: true, sorted, products: productOverview(await repo.list({ store }), await repo.packs(store)) });
 }));
 
@@ -354,7 +375,7 @@ async function fullView(repo, row) {
   }
   const sib = (await Promise.all((await siblings(repo, row)).map((r) => repo.get(r.id)))).filter(Boolean);
   const named = (l) => l.map((r) => ({ id: r.id, label: sourceLabel(r) + (r.read?.ai?.labelName ? ` (label says “${r.read.ai.labelName}”)` : '') }));
-  return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {}, reviewFlags: row.read?.review?.flags ?? [],
+  return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {}, reviewFlags: row.read?.review?.flags ?? [], agree: row.read?.review?.agree ?? null,
     pieces: { nutrition: named(sib.filter((r) => pieceOf.nutrition(r.content))), ingredients: named(sib.filter((r) => pieceOf.ingredients(r.content))), contains: named(sib.filter((r) => pieceOf.contains(r.content))) } };
 }
 const takePiece = (content, piece, src) => (piece === 'nutrition'
@@ -374,7 +395,7 @@ async function buildReview(repo, like, parts, by, { auto = false } = {}) {
   const picked = chooseSources(parts.map((r) => ({ id: r.id, label: sourceLabel(r), status: r.status, content: r.content, labelName: r.read?.ai?.labelName || '', readers: r.read?.panel?.readers ?? 1 })), { product: like.product, others });
   if (!picked.content) return { row: null, pack: picked.pack };
   const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source: 'assembled', by, content: picked.content,
-    read: { from: picked.from, review: { flags: picked.flags, strays: picked.strays, auto } } });
+    read: { from: picked.from, review: { flags: picked.flags, strays: picked.strays, auto, agree: picked.agree } } });
   return { row, pack: null };
 }
 
@@ -406,7 +427,7 @@ nutrition.post('/panels/:id/take', wrap(async (req, res) => {
   const piece = ['nutrition', 'ingredients', 'contains'].includes(req.body?.piece) ? req.body.piece : null;
   const src = (await siblings(repo, row)).find((r) => r.id === req.body?.from);
   if (!piece || !src || !pieceOf[piece](src.content)) throw new PortalError('That source doesn’t carry this piece.', { code: 'bad_source', status: 400 });
-  const saved = await repo.saveContent(row.id, takePiece(row.content, piece, src.content), row.note, who(req), { ...(row.read ?? {}), from: { ...(row.read?.from ?? {}), [piece]: src.id } });
+  const saved = await repo.saveContent(row.id, takePiece(row.content, piece, src.content), row.note, who(req), { ...(row.read ?? {}), from: { ...(row.read?.from ?? {}), [piece]: src.id }, ...(row.read?.review ? { review: { ...row.read.review, touched: true } } : {}) });
   res.json({ ok: true, panel: await fullView(repo, saved) });
 }));
 
@@ -435,7 +456,8 @@ nutrition.put('/panels/:id', wrap(async (req, res) => {
   let content;
   try { content = cleanContent(req.body?.content); } catch (err) { throw new PortalError(err.message, { code: 'bad_value', field: err.field, status: 400 }); }
   const note = String(req.body?.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
-  const saved = await repo.saveContent(row.id, content, note, who(req));
+  // A product review a person has saved is theirs from then on: sorting never prepares it again.
+  const saved = await repo.saveContent(row.id, content, note, who(req), row.read?.review ? { ...row.read, review: { ...row.read.review, touched: true } } : null);
   if (!saved) throw notFound();
   res.json({ ok: true, panel: await fullView(repo, saved) });
 }));

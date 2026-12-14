@@ -241,10 +241,12 @@ test('one panel per label: pack photos go to the product they name, a pack’s o
 
   const done = await call('POST', `${N}/products/sort`, { store: T });
   assert.equal(done.status, 200);
-  assert.deepEqual(done.body.sorted, { moved: 2, parts: 2, packs: ['Top Seedz Complete Collection'] }, 'the edited reading is left where it is, so the sampler is not yet all sorted');
+  assert.deepEqual(done.body.sorted, { moved: 2, parts: 2, same: 0, packs: ['Top Seedz Complete Collection'], reviews: 2 }, 'the edited reading is left where it is, so the sampler is not yet all sorted');
   const list = done.body.products;
   const by = (name) => list.find((p) => p.product === name);
-  assert.deepEqual(by('Top Seedz Sea Salt Seed Crackers').panels.map((p) => p.label), ['photo 2', 'photo 6 on Top Seedz Complete Collection']);
+  assert.deepEqual(by('Top Seedz Sea Salt Seed Crackers').panels.filter((p) => p.source === 'photo').map((p) => p.label), ['photo 2', 'photo 6 on Top Seedz Complete Collection']);
+  assert.ok(by('Top Seedz Sea Salt Seed Crackers').review, 'a label with two photos gets its review prepared');
+  assert.deepEqual(by('Top Seedz Sea Salt Seed Crackers').usedOn, ['Top Seedz Complete Collection']);
   assert.equal(by('Top Seedz Sea Salt Seed Crackers').canAssemble, true);
   const pack = by('Top Seedz Complete Collection');
   assert.deepEqual(pack.pack.items.map((i) => i.product), ['Top Seedz Sea Salt Seed Crackers', 'Top Seedz Rosemary Seed Crackers']);
@@ -255,7 +257,7 @@ test('one panel per label: pack photos go to the product they name, a pack’s o
   assert.equal((await repo.get(packSea)).read.home.product, 'Top Seedz Complete Collection');
 
   // Running it again changes nothing, and a pack with no rows can still be undone.
-  assert.deepEqual((await call('POST', `${N}/products/sort`, { store: T })).body.sorted, { moved: 0, parts: 0, packs: [] });
+  assert.deepEqual((await call('POST', `${N}/products/sort`, { store: T })).body.sorted, { moved: 0, parts: 0, same: 0, packs: [], reviews: 0 });
   const undone = await call('POST', `${N}/packs/remove`, { store: T, key: 'collection' });
   assert.equal(undone.status, 200);
   assert.ok(!undone.body.products.some((p) => p.product === 'Top Seedz Complete Collection' && p.pack));
@@ -292,4 +294,71 @@ test('a flavour sold as several listings: a pack photo goes to the listing with 
   assert.equal(to('r8').handle, 'six-seed', '"6-Seed" is a name, and the full-size label matches the full-size bag');
   assert.equal(to('r9').kind, 'part', 'a label that matches no listing stays the pack’s own');
   assert.equal(to('r9').product, 'Never Be Board Pack: Rosemary');
+});
+
+test('listings that share a label become one: the plainest keeps it, the others use it, and unnamed pack photos go by their ingredients', async () => {
+  const { sortByLabel } = await import('../../server/lib/nutrition.js');
+  const facts = (servingSize, per, calories, fat, ingredients = '') => ({ servingSize, servingsPerContainer: per, calories, nutrients: [{ key: 'totalFat', label: 'Total Fat', amount: fat, unit: 'g', dailyValue: 15 }, { key: 'sodium', label: 'Sodium', amount: 150, unit: 'mg', dailyValue: 7 }], ingredients, contains: '' });
+  const SEA = 'Ingredients: sunflower seeds*, pumpkin seeds*, sesame seeds*, flax seeds*, sea salt. *Organic';
+  const ROSE = 'Ingredients: sunflower seeds*, pumpkin seeds*, sesame seeds*, flax seeds*, rosemary*, sea salt. *Organic';
+  let n = 0;
+  const row = (product, handle, labelName, content) => ({ id: `r${++n}`, source: 'photo', status: 'pending', product, handle, product_url: `https://shop.test/products/${handle}`, content, read: { ai: { labelName } } });
+  const rows = [
+    row('Top Seedz Sea Salt Roasted Seeds – Gluten-Free, Vegan Snack', 'sea-roasted', 'ROASTED SEEDS SEA SALT', facts('1oz (28g)', 'About 6', 170, 14, SEA)),        // r1
+    row('Top Seedz Sea Salt Roasted Seeds, 6-Pack – Gluten-Free, Vegan', 'sea-roasted-6', '', facts('1 oz (28g)', '6', 170, 14, SEA)),                          // r2: same label, read a little differently
+    row('Top Seedz Sea Salt Seed Crackers Grab & Go Individual Pack – Organic', 'sea-go', '', facts('1 pouch (43g)', '', 230, 17, SEA)),                         // r3
+    row('Top Seedz Sea Salt Seed Crackers Grab & Go Individual Packs, 6-Pack – Organic', 'sea-go-6', '', facts('1 pouch (43g)', '', 230, 17, SEA)),              // r4: same label as r3
+    row('Top Seedz Rosemary Seed Crackers Grab & Go Individual Pack – Organic', 'rose-go', '', facts('1 pouch (43g)', '', 230, 17, ROSE)),                       // r5: same numbers as r3, another flavour
+    row('Top Seedz Sea Salt Seed Crackers, Family Pack – Organic', 'sea-family', '', facts('1 pouch (21g)', '12', 120, 9, SEA)),                                 // r6: another size
+    row('Top Seedz Seed Crackers Grab & Go Variety, 6-Pack – Organic', 'go-variety', '', facts('1 pouch (43g)', '', 230, 17, SEA)),                             // r7: unnamed, on a page of two flavours
+    row('Top Seedz Seed Crackers Grab & Go Variety, 6-Pack – Organic', 'go-variety', '', facts('1 pouch (43g)', '', 230, 17, ROSE)),                            // r8
+  ];
+  const { moves, packs } = sortByLabel(rows);
+  const to = (id) => moves.find((m) => m.id === id);
+  assert.equal(to('r2').handle, 'sea-roasted', 'the six-pack uses the single bag’s label');
+  assert.equal(to('r2').same, true);
+  assert.equal(to('r2').home.handle, 'sea-roasted-6', 'and the photo still says which page it is on');
+  assert.equal(to('r4').handle, 'sea-go');
+  assert.equal(to('r1'), undefined); assert.equal(to('r3'), undefined);
+  assert.equal(to('r5'), undefined, 'the same numbers with other ingredients is another label');
+  assert.equal(to('r6'), undefined, 'another pack size is another label');
+  assert.equal(to('r7').handle, 'sea-go', 'an unnamed photo on a mixed page goes to the label with its ingredients and size');
+  assert.equal(to('r8').handle, 'rose-go');
+  const pack = (key) => packs.find((k) => k.key === key);
+  assert.deepEqual(pack('sea-roasted-6').items.map((i) => i.handle), ['sea-roasted']); assert.equal(pack('sea-roasted-6').same, true);
+  assert.deepEqual(pack('sea-go-6').items.map((i) => i.handle), ['sea-go']);
+  assert.deepEqual(pack('go-variety').items.map((i) => i.handle).sort(), ['rose-go', 'sea-go']); assert.equal(pack('go-variety').same, false);
+  assert.equal(packs.length, 3);
+  // Sorting again from where things now are changes nothing: each photo remembers its page.
+  const after = rows.map((r) => { const m = to(r.id); return m ? { ...r, product: m.product, handle: m.handle, product_url: m.productUrl, read: { ...r.read, home: m.home } } : r; });
+  assert.deepEqual(sortByLabel(after).moves, []);
+});
+
+test('in the portal: a six-pack listing uses the single bag’s label, and the review counts its photo as agreement', async () => {
+  const repo = nutritionRepo(store);
+  const T = 'https://same.example';
+  const bag = { ...facts, servingSize: '1oz (28g)', servingsPerContainer: 'About 6', calories: 170, ingredients: 'Ingredients: Seeds*, maple syrup*, sea salt. *Organic' };
+  const put = (product, handle, n, content, labelName = '') => repo.saveRead({ ...read(product, handle, n, content), store: T, productUrl: `${T}/products/${handle}`, imageUrl: `${T}/img/${handle}-${n}.jpg`, read: { panel: { flags: [], readers: 2 }, readings: [], ai: { labelName } } });
+  await put('Top Seedz Maple Roasted Seeds', 'maple', 2, bag, 'ROASTED SEEDS MAPLE');
+  await put('Top Seedz Maple Roasted Seeds, 6-Pack', 'maple-6', 3, { ...bag, servingSize: '1 oz (28g)', servingsPerContainer: '6' });
+  await put('Top Seedz Cumin Seed Crackers', 'cumin-x', 2, { ...bag, calories: 150, ingredients: 'Ingredients: Seeds*, cumin*. *Organic' });
+
+  const done = await call('POST', `${N}/products/sort`, { store: T });
+  assert.deepEqual(done.body.sorted, { moved: 0, parts: 0, same: 1, packs: [], reviews: 1 });
+  const by = (name) => done.body.products.find((p) => p.product === name);
+  assert.deepEqual(by('Top Seedz Maple Roasted Seeds').usedOn, ['Top Seedz Maple Roasted Seeds, 6-Pack']);
+  assert.equal(by('Top Seedz Maple Roasted Seeds, 6-Pack').pack.same, true);
+  assert.deepEqual(done.body.products.map((p) => !!p.pack), [false, false, true], 'labels to check come first');
+  const review = (await call('GET', `${N}/panels/${by('Top Seedz Maple Roasted Seeds').review.id}`)).body.panel;
+  assert.deepEqual(review.agree, { nutrition: 1, ingredients: 1 });
+  assert.deepEqual(review.photos.map((p) => p.label), ['photo 2 (label says “ROASTED SEEDS MAPLE”)', 'photo 3 on Top Seedz Maple Roasted Seeds, 6-Pack']);
+
+  // A review someone has changed is kept when the store is sorted again; "Give it its own label" undoes the join.
+  await call('PUT', `${N}/panels/${review.id}`, { content: { ...review.content, calories: 171 }, note: '' });
+  const again = await call('POST', `${N}/products/sort`, { store: T });
+  assert.equal(again.body.products.find((p) => p.product === 'Top Seedz Maple Roasted Seeds').review.id, review.id);
+  // The batch names the six-pack as showing the single bag's panel.
+  const batch = (await call('GET', `${N}/batch?store=${encodeURIComponent(T)}`)).body;
+  const six = (batch.products ?? batch.batch?.products ?? []).find((p) => p.handle === 'maple-6');
+  assert.ok(six && six.pack && six.items[0].handle === 'maple', JSON.stringify(batch).slice(0, 300));
 });

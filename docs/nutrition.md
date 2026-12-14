@@ -176,3 +176,13 @@ The store side needs a per-pack list of named panels and a theme section to show
 ## Lighter second reading (0.9.1)
 
 On a chosen-photo read Claude is asked first. When it has read the label, the free reader makes three passes in place of nine (the label twice at 2000 pixels wide, the ingredients block once) and serves only as a second witness for the "Check first" list. When Claude returns nothing or can't be used, the free reader does its full nine passes as before. Models that refuse a forced tool (`tool_choice: tool` answers 400) are asked again with `auto` and an instruction to answer through the tool; "Check Claude" now tests each model through a tool as well as with a plain message.
+
+## One label for several listings (0.10)
+
+`sortByLabel` now also joins listings that carry the same label. Two pages are one label when their titles name the same food once packing words are left out (`titleMatcher().flavour`: "6-Pack", "Family", "Grab", "Individual", "Counter Display", "Wholesale" and the like are ignored) and every reading on one page matches a reading on the other: same serving size and servings per container (compared without spaces or "about"), at most one differing nutrition value, and, where both have one, an ingredient list with exactly the same words. One word separates two flavours, so no ingredient difference is let through.
+
+The page with the shortest title keeps the label. The other page's readings are moved to it (each remembers its own page in `read.home`) and the page is recorded as a pack of one item; `productOverview` marks that `pack.same` and the portal shows "Uses the same label as…". Labels list the pages that use them in `usedOn`.
+
+Unnamed readings on a page of several flavours (one whose readings carry more than one ingredient list, or whose named photos went elsewhere) are filed with the single label that has the same ingredients and, when the photo has nutrition facts, the same facts.
+
+After every sort, product reviews that were prepared automatically and never changed are deleted and prepared again (`refreshReviews`); a review someone has edited, approved or rejected is left alone. A pack already on record is updated when its labels are filed differently, unless it has been sent. Each review records how many other photos agreed with the one used (`read.review.agree`).

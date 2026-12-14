@@ -131,8 +131,12 @@
       // A pack shows its items' panels; its own photos are set aside.
       var undo = h('button', { type: 'button', class: 'btn-small', text: 'Stop treating as a pack', 'aria-label': 'Stop treating ' + p.product + ' as a pack' });
       undo.addEventListener('click', function () { (p.likeId ? api('DELETE', BASE + '/packs/' + p.likeId) : api('POST', BASE + '/packs/remove', { store: p.store, key: p.key })).then(function () { setStatus(p.product + ' is no longer a pack. Its own photos count again.', 'success'); return load(); }).catch(fail); });
+      if (p.pack.same) undo.textContent = 'Give it its own label';
+      if (p.pack.same) undo.setAttribute('aria-label', 'Give ' + p.product + ' its own label');
       return h('li', { class: 'nut-product' }, [name,
-        h('p', { class: 'nut-pack-line', text: 'A pack of ' + p.pack.items.length + ' labels. Its page shows each one’s panel. Its own ' + plural(p.pack.setAside, 'photo') + (p.pack.setAside === 1 ? ' is' : ' are') + ' set aside.' }),
+        h('p', { class: 'nut-pack-line', text: p.pack.same
+          ? 'Uses the same label as ' + p.pack.items[0].product + '. Nothing to check here: approve that label once and this page shows it too.'
+          : 'A pack of ' + p.pack.items.length + ' labels. Its page shows each one’s panel.' + (p.pack.setAside ? ' Its own ' + plural(p.pack.setAside, 'photo') + (p.pack.setAside === 1 ? ' is' : ' are') + ' set aside.' : '') }),
         h('ul', { class: 'nut-pieces' }, p.pack.items.map(function (it) { return h('li', { class: 'nut-piece nut-piece--' + it.state }, [h('span', { class: 'nut-piece-name', text: it.product + ': ' }), h('strong', { text: 'nutrition facts ' + PIECE[it.state].toLowerCase() })]); })),
         h('div', { class: 'nut-add-text' }, [undo])]);
     }
@@ -172,6 +176,7 @@
     return h('li', { class: 'nut-product' }, [
       h('div', { class: 'nut-product-name' }, [p.productUrl ? h('a', { href: p.productUrl, target: '_blank', rel: 'noopener', text: p.product }) : h('strong', { text: p.product }), p.productUrl ? h('span', { class: 'visually-hidden', text: ' (opens the product page in a new tab)' }) : null]),
       h('ul', { class: 'nut-pieces' }, [pieceLine('Nutrition facts', p.nutrition), pieceLine('Ingredients', p.ingredients), pieceLine('Allergen line', p.contains, 'None held')]),
+      p.usedOn && p.usedOn.length ? h('p', { class: 'nut-pack-line', text: 'Also shown on: ' + p.usedOn.join('; ') + '.' }) : null,
       packBox,
       reviewBtn ? h('div', { class: 'nut-add-text' }, [reviewBtn]) : null,
       h('div', { class: 'nut-add-text' }, [h('label', { for: selId, text: 'Add text for this product,' }), source, add]),
@@ -185,7 +190,9 @@
       var s = data.sorted; var did = [];
       if (s.moved) did.push(plural(s.moved, 'photo') + ' moved to the product whose label ' + (s.moved === 1 ? 'it carries' : 'they carry'));
       if (s.parts) did.push(plural(s.parts, 'photo') + ' kept as a pack’s own ' + (s.parts === 1 ? 'label' : 'labels'));
+      if (s.same) did.push(plural(s.same, 'listing') + ' now ' + (s.same === 1 ? 'uses' : 'use') + ' another listing’s label, so that label is checked once');
       if (s.packs.length) did.push('set up as packs: ' + s.packs.join('; '));
+      if (s.reviews) did.push(plural(s.reviews, 'product review') + ' prepared');
       setStatus(did.length ? 'Sorted: ' + did.join('; ') + '.' : 'Nothing to move. Either every photo is already with its label, or the names on the labels haven’t been read yet (read the photos again to get them).', did.length ? 'success' : 'busy');
       return load();
     }).catch(fail);
@@ -196,7 +203,8 @@
       clear(productsList);
       data.products.forEach(function (p, n) { productsList.appendChild(productRow(p, n, data.products)); });
       var gaps = data.products.filter(function (p) { return p.pack ? !p.pack.complete : p.nutrition.state !== 'approved' || p.ingredients.state !== 'approved'; }).length;
-      productsCount.textContent = data.products.length ? '(' + data.products.length + (gaps ? ', ' + gaps + ' not complete' : ', all complete') + ')' : '';
+      var labels = data.products.filter(function (p) { return !p.pack; }); var openLabels = labels.filter(function (p) { return p.nutrition.state !== 'approved' || p.ingredients.state !== 'approved'; }).length;
+      productsCount.textContent = data.products.length ? '(' + plural(labels.length, 'label') + ' to check for ' + plural(data.products.length, 'page') + (openLabels ? ', ' + openLabels + ' not complete' : ', all complete') + ')' : '';
       productsBox.hidden = !data.products.length; productsHint.hidden = data.products.length > 0;
     });
   }
@@ -294,6 +302,7 @@
             + (s.reviews ? ' ' + plural(s.reviews, 'product') + ' with more than one label photo ' + (s.reviews === 1 ? 'has' : 'have') + ' been put together as one review each: open them under “By product”.' : '')
             + (s.moved ? ' ' + plural(s.moved, 'photo') + ' on pack pages ' + (s.moved === 1 ? 'was' : 'were') + ' moved to the product whose label ' + (s.moved === 1 ? 'it carries' : 'they carry') + '.' : '')
             + (s.parts ? ' ' + plural(s.parts, 'photo') + ' ' + (s.parts === 1 ? 'is' : 'are') + ' a pack’s own ' + (s.parts === 1 ? 'label' : 'labels') + ' (a different size from the product sold on its own) and ' + (s.parts === 1 ? 'is' : 'are') + ' listed under the pack’s name.' : '')
+            + (s.same ? ' ' + plural(s.same, 'listing') + ' ' + (s.same === 1 ? 'uses' : 'use') + ' another listing’s label, so that label is checked once.' : '')
             + (s.packs && s.packs.length ? ' Set up as packs: ' + s.packs.join('; ') + '.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
           load().catch(fail);
           return;
@@ -510,7 +519,7 @@
     var c = panel.content; var k = panel.checks;
     var fromPhoto = panel.source === 'photo'; var whole = panel.source === 'assembled';
     reviewTitle.textContent = panel.product + (!fromPhoto ? ', ' + panel.label : panel.position > 1 ? ', photo ' + panel.position : '');
-    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? (panel.readers === 2 ? 'read by Claude and the free reader' : 'read by the free reader only, confidence ' + panel.ocrConfidence + '%') + (panel.labelName ? ', label says “' + panel.labelName + '”' : '') : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
+    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? (panel.readers === 2 ? 'read by Claude and the free reader' : 'read by the free reader only, confidence ' + panel.ocrConfidence + '%') + (panel.labelName ? ', label says “' + panel.labelName + '”' : '') : whole ? 'all of this product’s photos, reviewed as one' + (panel.agree && (panel.agree.nutrition || panel.agree.ingredients) ? ' (' + [panel.agree.nutrition ? plural(panel.agree.nutrition, 'other photo') + ' gave the same nutrition values' : null, panel.agree.ingredients ? plural(panel.agree.ingredients, 'other photo') + ' gave the same ingredients' : null].filter(Boolean).join(', ') + '; still compare with one photo)' : '') : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
 
     clear(photoBox);
     photoBox.classList.toggle('nut-photo--many', whole);

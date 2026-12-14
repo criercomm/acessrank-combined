@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.9.1';
+export const NUTRITION_VERSION = '0.10.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -461,7 +461,12 @@ function titleMatcher(titles) {
   for (const t of titles) for (const w of words(t)) seenIn.set(w, (seenIn.get(w) || 0) + 1);
   if (titles.length >= 3) for (const [w, n] of seenIn) if (n / titles.length >= 0.6) common.add(w);
   const key = (t) => words(t).filter((w) => !common.has(w));
-  return (label, title) => { const k = key(title); return key(label).filter((w) => k.includes(w)).length; };
+  const score = (label, title) => { const k = key(title); return key(label).filter((w) => k.includes(w)).length; };
+  // What a title says about the food itself, with the words about how it is packed left out: two listings of
+  // one flavour ("Sea Salt Roasted Seeds" and "Sea Salt Roasted Seeds, 6-Pack") come out the same.
+  const FORMAT = new Set(['grab', 'individual', 'family', 'counter', 'display', 'wholesale', 'case', 'bulk', 'single', 'multipack', 'bundle', 'collection', 'complete', 'home', 'copy']);
+  score.flavour = (title) => words(title).filter((w) => !FORMAT.has(w) && !/^\d/.test(w) || /^\d+-(?!pack|count|oz|ct|pk)/.test(w)).sort().join(' ');
+  return score;
 }
 
 /**
@@ -491,6 +496,12 @@ export function sortByLabel(rows) {
   const name = (r) => String(r.read?.ai?.labelName || '').trim();
   const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const plain = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // Serving sizes as printed, without the differences a reader introduces ("1oz" and "1 oz", "About 6" and "6").
+  const tight = (t) => String(t || '').toLowerCase().replace(/about|approx(imately)?\.?|servings?/g, '').replace(/[^a-z0-9]+/g, '');
+  // Two ingredient lists are the same list only when they have the same words. One word is all that separates
+  // two flavours ("rosemary"), so no difference is let through; a misread keeps a photo where it is.
+  const ingWords = (t) => plain(String(t || '').replace(/may contain[\s\S]*$/i, '').replace(/^\s*ingredients?\s*:?/i, '')).split(' ').filter(Boolean).sort().join(' ');
+  const sameIngredients = (a, b) => { const x = ingWords(a); return x.length > 0 && x === ingWords(b); };
   // The other pages a label's name fits better than its own: the best fit first, and every page that fits
   // equally well. A flavour is often sold as several listings (one bag, a six-pack, a display box), so the
   // name alone can't say which; the caller takes the one that carries the same label. Plainest title first.
@@ -500,28 +511,71 @@ export function sortByLabel(rows) {
     const fits = [...pages.values()].filter((p) => p.key !== page.key).map((p) => ({ p, n: score(n, p.product) })).filter((x) => x.n >= 1 && x.n > own).sort((a, b) => b.n - a.n || a.p.product.length - b.p.product.length);
     return fits.filter((x) => x.n === fits[0].n).map((x) => x.p);
   };
-  const better = (r, page) => betterAll(r, page)[0] ?? null;
   const sameLabel = (r, target) => {
-    const own = target.rows.filter((t) => !better(t, target));
+    const own = ownRows(target);
+    // Different flavours often share every number, so when both sides have an ingredient list it must agree too.
+    const lists = own.filter((t) => t.content.ingredients);
+    const ingredientsAgree = !r.content.ingredients || !lists.length || lists.some((t) => sameIngredients(t.content.ingredients, r.content.ingredients));
     if (r.content.nutrients.length) {
-      return own.some((t) => t.content.nutrients.length && factDiffs(r.content, t.content).filter((d) => d !== 'Serving size').length <= 1
-        && (!r.content.servingSize || !t.content.servingSize || plain(r.content.servingSize) === plain(t.content.servingSize))
-        && (!r.content.servingsPerContainer || !t.content.servingsPerContainer || plain(r.content.servingsPerContainer) === plain(t.content.servingsPerContainer)));
+      return ingredientsAgree && own.some((t) => t.content.nutrients.length && factDiffs(r.content, t.content).filter((d) => d !== 'Serving size').length <= 1
+        && (!r.content.servingSize || !t.content.servingSize || tight(r.content.servingSize) === tight(t.content.servingSize))
+        && (!r.content.servingsPerContainer || !t.content.servingsPerContainer || tight(r.content.servingsPerContainer) === tight(t.content.servingsPerContainer)));
     }
-    return !!r.content.ingredients && own.some((t) => plain(t.content.ingredients) === plain(r.content.ingredients));
+    return !!r.content.ingredients && lists.some((t) => sameIngredients(t.content.ingredients, r.content.ingredients));
   };
+  // A page's own readings: the ones whose printed name doesn't point at another product.
+  function ownRows(page) { return page.rows.filter((t) => !betterAll(t, page).length); }
+  // A page showing more than one ingredient list is a page of several flavours, whatever its photos are called.
+  const mixedMemo = new Map();
+  const mixed = (page) => {
+    if (!mixedMemo.has(page.key)) { const lists = ownRows(page).map((t) => t.content.ingredients).filter(Boolean); mixedMemo.set(page.key, lists.some((a) => !sameIngredients(a, lists[0]))); }
+    return mixedMemo.get(page.key);
+  };
+  /*
+   * Listings that carry the same label. A flavour is often sold as several listings (one bag, a six-pack of
+   * that bag). When two titles name the same food and every reading of one matches the other's label, they are
+   * one label: the plainest title keeps it, and the other listing uses it, like a pack of one.
+   */
+  const canon = new Map();
+  const inOrder = [...pages.values()].sort((a, b) => a.product.length - b.product.length || a.product.localeCompare(b.product));
+  for (const b of inOrder) {
+    canon.set(b.key, b);
+    const f = score.flavour(b.product); const mine = ownRows(b);
+    if (!f || !mine.length || mine.length !== b.rows.length || mixed(b)) continue;
+    for (const a of inOrder) {
+      if (a === b) break;
+      if (canon.get(a.key) !== a || score.flavour(a.product) !== f || mixed(a)) continue;
+      if (mine.every((r) => sameLabel(r, a))) { canon.set(b.key, a); break; }
+    }
+  }
   const moves = []; const packs = [];
   for (const page of pages.values()) {
     const placed = page.rows.map((r) => {
       const fits = betterAll(r, page);
       const target = fits.find((t) => sameLabel(r, t));
-      if (target) return { r, kind: 'product', to: target };
+      if (target) return { r, kind: 'product', to: canon.get(target.key) };
       if (fits.length) return { r, kind: 'part', name: name(r) };
       return { r, kind: 'home', name: name(r) };
     });
     // Several different names on one page that fit no other product: each is still its own label.
     const names = new Set(placed.filter((x) => x.kind !== 'product' && x.name).map((x) => plain(x.name)));
     if (names.size >= 2) for (const x of placed) if (x.kind === 'home' && x.name && score(x.name, page.product) === 0) x.kind = 'part';
+    // A page of several flavours whose photos carry no name: the ingredient list says which flavour each is.
+    // It goes to the one label that has the same ingredients (and, when the photo has them, the same facts).
+    if (placed.some((x) => x.kind !== 'home') || mixed(page)) {
+      for (const x of placed) {
+        if (x.kind !== 'home' || x.name || !x.r.content.ingredients) continue;
+        const hits = new Set();
+        for (const p of pages.values()) {
+          if (canon.get(p.key).key === canon.get(page.key).key || mixed(p)) continue;
+          if (ownRows(p).some((t) => t.content.ingredients && sameIngredients(t.content.ingredients, x.r.content.ingredients)) && (!x.r.content.nutrients.length || sameLabel(x.r, p))) hits.add(canon.get(p.key));
+        }
+        if (hits.size === 1) { x.kind = 'product'; x.to = [...hits][0]; }
+      }
+    }
+    // A listing that uses another listing's label: its readings go there, as more photos of the same label.
+    const same = canon.get(page.key) !== page;
+    if (same) for (const x of placed) if (x.kind === 'home') { x.kind = 'product'; x.to = canon.get(page.key); x.same = true; }
     const items = new Map();
     for (const x of placed) {
       const home = { product: page.product, handle: page.handle, productUrl: page.productUrl };
@@ -531,11 +585,12 @@ export function sortByLabel(rows) {
       if (dest) { items.set(keyOf(dest), { key: keyOf(dest), handle: dest.handle, product: dest.product }); }
       const want = dest ?? home;
       if (keyOf({ product: x.r.product, handle: x.r.handle || '', productUrl: x.r.product_url || '' }) !== keyOf(want) || x.r.product !== want.product) {
-        moves.push({ id: x.r.id, ...want, home: dest ? home : null, kind: dest ? x.kind : 'home' });
+        moves.push({ id: x.r.id, ...want, home: dest ? home : null, kind: dest ? x.kind : 'home', ...(x.same ? { same: true } : {}) });
       }
     }
     // Nothing of its own left, and at least two labels: the page is a pack of them.
-    if (placed.length && placed.every((x) => x.kind !== 'home') && items.size >= 2) packs.push({ key: page.key, product: page.product, handle: page.handle, productUrl: page.productUrl, items: [...items.values()] });
+    // The same goes for a listing that uses one other listing's label.
+    if (placed.length && placed.every((x) => x.kind !== 'home') && (items.size >= 2 || (same && items.size === 1))) packs.push({ key: page.key, product: page.product, handle: page.handle, productUrl: page.productUrl, items: [...items.values()], same: same && items.size === 1 });
   }
   return { moves, packs };
 }
@@ -570,6 +625,9 @@ export function chooseSources(parts, { product = '', others = [] } = {}) {
   const c = i && i.content.contains ? i : rank('contains', (r) => r.content.contains.length)[0] ?? null;
   const content = { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: '', contains: '' };
   const flags = [];
+  // How many other photos of this label were read separately and came out the same. Agreement between
+  // separate photos is good evidence; it is not a check against the label, which a person still makes.
+  const agree = { nutrition: 0, ingredients: 0 };
   if (n) {
     Object.assign(content, { servingSize: n.content.servingSize, servingsPerContainer: n.content.servingsPerContainer, calories: n.content.calories, nutrients: structuredClone(n.content.nutrients) });
     for (const field of ['servingsPerContainer', 'servingSize']) {
@@ -580,6 +638,7 @@ export function chooseSources(parts, { product = '', others = [] } = {}) {
     let told = 0;
     for (const r of nut.slice(1)) {
       const d = factDiffs(n.content, r.content).filter((x) => x !== 'Serving size' || (n.content.servingSize && r.content.servingSize));
+      if (!d.length) agree.nutrition += 1;
       if (!d.length || told >= 3) continue;
       told += 1;
       flags.push(`${cap(r.label)} disagrees with ${n.label} on ${d.slice(0, 5).join(', ')}${d.length > 5 ? ` and ${d.length - 5} more` : ''}. ${cap(n.label)} is the one used here${n.status === 'approved' ? ' because it was approved' : n.readers === 2 && r.readers !== 2 ? ' because Claude read it' : ''}. Check those lines against both photos; they may be different labels.`);
@@ -589,13 +648,14 @@ export function chooseSources(parts, { product = '', others = [] } = {}) {
     content.ingredients = i.content.ingredients;
     const plain = (t) => String(t).toLowerCase().replace(/may contain.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
     const differ = ing.slice(1).filter((r) => plain(r.content.ingredients) !== plain(i.content.ingredients));
+    agree.ingredients = ing.length - 1 - differ.length;
     if (differ.length) flags.push(`${differ.slice(0, 3).map((r) => cap(r.label)).join(' and ')} ${differ.length === 1 ? 'gives' : 'give'} a different ingredient list from ${i.label}, which is the one used here. Compare them word by word.`);
   }
   if (c) content.contains = c.content.contains;
   if (strays.length) flags.push(`Left out: ${strays.map((x) => `${x.label} (its label says “${x.name}”)`).join(', ')}. ${strays.length === 1 ? 'It looks' : 'They look'} like another product's label. If that's wrong, choose ${strays.length === 1 ? 'it' : 'one'} as a source below.`);
   if (!n && mine.length) flags.push('No photo of this product gave nutrition facts.');
   if (!i && mine.length) flags.push('No photo of this product gave an ingredient list. Check the photos, and the pack itself if the client can send one.');
-  return { content, from: { nutrition: n?.id ?? null, ingredients: i?.id ?? null, contains: c?.id ?? null }, flags, strays, pack: null };
+  return { content, from: { nutrition: n?.id ?? null, ingredients: i?.id ?? null, contains: c?.id ?? null }, flags, strays, pack: null, agree };
 }
 const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 
@@ -680,7 +740,7 @@ export const productKey = (r) => r.handle || r.product_url || r.product;
 /** Which nutrition values differ between two panels (labels). Empty when they carry the same facts. */
 export function factDiffs(a, b) {
   const out = [];
-  const norm = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = (v) => String(v ?? '').replace(/\s+/g, '').toLowerCase(); // "1oz (28g)" and "1 oz (28g)" are the same serving
   if ((a.calories ?? null) !== (b.calories ?? null)) out.push('Calories');
   if (norm(a.servingSize) !== norm(b.servingSize)) out.push('Serving size');
   for (const n of NUTRIENTS) {
@@ -736,8 +796,11 @@ export function productOverview(rows, packs = []) {
   });
   // A pack whose photos have all gone to the labels they carry has no rows left, but it is still a product to show.
   for (const k of packs) if (!by.has(k.product_key)) by.set(k.product_key, { handle: k.handle || '', product: k.product, productUrl: k.product_url || '', store: k.store, panels: [], parts: 0, anyId: null, review: null });
+  // Where each label is used besides its own page: the listings that share it and the packs that contain it.
+  const usedOn = new Map();
+  for (const k of packs) for (const it of k.items) { if (!usedOn.has(it.key)) usedOn.set(it.key, []); usedOn.get(it.key).push(k.product); }
   return [...by.entries()].map(([key, g]) => {
-    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: (g.panels[0] ?? g.review ?? { id: g.anyId }).id, isPart: String(key).includes('#'),
+    const base = { key, handle: g.handle, product: g.product, productUrl: g.productUrl, store: g.store, likeId: (g.panels[0] ?? g.review ?? { id: g.anyId }).id, isPart: String(key).includes('#'), usedOn: packOf.has(key) ? [] : (usedOn.get(key) ?? []),
       canAssemble: g.parts > 1, review: g.review ? { id: g.review.id, status: g.review.status } : null,
       panels: g.panels.map((p) => ({ id: p.id, label: sourceLabel(p), status: p.status, source: p.source || 'photo', hasNutrition: has.nutrition(p), hasIngredients: has.ingredients(p), hasContains: has.contains(p) })) };
     const pack = packOf.get(key);
@@ -745,7 +808,9 @@ export function productOverview(rows, packs = []) {
       // A pack shows its items' panels. Its own photos are set aside, so they can't conflict.
       const items = pack.items.map((it) => { const o = by.get(it.key); return { key: it.key, product: it.product, state: o && !packOf.has(it.key) ? piece(o, 'nutrition').state : 'missing' }; });
       const none = { state: 'pack', from: [] };
-      return { ...base, pack: { items, setAside: g.panels.length, complete: items.every((i) => i.state === 'approved') }, nutrition: none, ingredients: none, contains: none };
+      // A listing that uses one other listing's label (a six-pack of one bag) is a pack of one.
+      const same = items.length === 1 && !String(items[0].key).includes('#');
+      return { ...base, pack: { items, same, setAside: g.panels.length, complete: items.every((i) => i.state === 'approved') }, nutrition: none, ingredients: none, contains: none };
     }
     if (g.review) {
       // Reviewed as one product: every piece comes from the assembled record.
@@ -754,7 +819,7 @@ export function productOverview(rows, packs = []) {
     }
     const several = facts(g).length > 1;
     return { ...base, nutrition: piece(g, 'nutrition'), ingredients: piece(g, 'ingredients'), contains: piece(g, 'contains'), suggest: several ? suggest(key, g) : null };
-  }).sort((a, b) => a.product.localeCompare(b.product));
+  }).sort((a, b) => (a.pack ? 1 : 0) - (b.pack ? 1 : 0) || a.product.localeCompare(b.product)); // labels to check first, then the pages that only use them
 }
 
 export function buildBatch(rows, packs = []) {
