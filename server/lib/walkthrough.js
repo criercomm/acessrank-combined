@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.2';
+export const WALK_VERSION = '0.4.3';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -1501,17 +1501,19 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
     };
     // The cart opened from the header before anything is in it. An empty drawer has few controls, and some
     // themes switch their focus handling off when there is nothing in the cart.
+    /** The control in the header that opens the cart: a button first, a link to the cart as a second choice. */
+    const findCartIcon = () => {
+      const ok = (el) => el && window.__ar.visible(el);
+      const sure = [...document.querySelectorAll('#cart-icon-bubble, header [aria-controls*="cart" i], header button[class*="cart" i], header button[id*="cart" i], header button[aria-label*="cart" i], header button[aria-label*="bag" i], header a[href*="cart"][aria-haspopup], header a[href*="cart"][role="button"], header [class*="cart" i] button')].find(ok);
+      const maybe = sure || [...document.querySelectorAll('header a[href$="/cart"], header a[href*="/cart"], header a[href*="basket"]')].find(ok);
+      return maybe ? window.__ar.mark(maybe, 'cart-icon-empty') : null;
+    };
     await walk.step('Cart drawer when the cart is empty', async () => {
       const page = await walk.newPage(desk);
       try {
         await walk.goto(page, productUrl || url.href); await wait(1200);
         await walk.handleSurprises(page, 'Empty cart drawer');
-        const icon = await page.evaluate(() => {
-          const ok = (el) => el && window.__ar.visible(el);
-          const sure = [...document.querySelectorAll('#cart-icon-bubble, header [aria-controls*="cart" i], header button[class*="cart" i], header button[id*="cart" i], header button[aria-label*="cart" i], header button[aria-label*="bag" i], header a[href*="cart"][aria-haspopup], header a[href*="cart"][role="button"], header [class*="cart" i] button')].find(ok);
-          const maybe = sure || [...document.querySelectorAll('header a[href$="/cart"], header a[href*="/cart"], header a[href*="basket"]')].find(ok);
-          return maybe ? window.__ar.mark(maybe, 'cart-icon-empty') : null;
-        }).catch(() => null);
+        const icon = await page.evaluate(findCartIcon).catch(() => null);
         if (!icon) return { note: 'No cart button found in the header.' };
         const startPath = new URL(page.url()).pathname;
         const container = await walk.openAndTest(page, { name: 'the empty cart drawer', opener: icon, step: 'Empty cart drawer', axeState: 'Cart drawer (opened empty)', waitMs: 4000, find: findDrawer });
@@ -1525,7 +1527,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
     // Many stores let a shopper open a product from a list without leaving the page. It is a second product
     // page in a pop-up, usually built by a different app or section, and it gets its own keyboard test.
     await walk.step('Product list: open a product in quick view', async () => {
-      const findOpener = () => {
+      const findOpener = (wanted) => {
         const cardOf = (el) => el.closest('li,article,[class*="card" i],[class*="product-item" i],[class*="grid__item" i],[class*="product" i]');
         const all = [...document.querySelectorAll('main button, main a, main [role="button"], [class*="collection" i] button, [class*="collection" i] a')].filter((el) => window.__ar.visible(el) && !el.disabled && !el.closest('header,footer,nav'));
         const pops = (el) => el.tagName !== 'A' || el.matches('[aria-haspopup],[role="button"]') || /^(#|javascript:)/i.test(el.getAttribute('href') || '') || /#!?\/products?\//i.test(el.getAttribute('href') || '');
@@ -1538,7 +1540,10 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
         // A product card whose link opens an overlay on the same page (a "#!/products/..." address).
         const hashed = all.find((el) => el.tagName === 'A' && /#!?\/products?\//i.test(el.getAttribute('href') || '') && cardOf(el));
         // A product tile the store's own script opens in place (it carries the product's data with it).
-        const inPage = all.find((el) => el.tagName === 'A' && /\/products?\//i.test(el.getAttribute('href') || '') && el.matches('[data-product],[data-handle],[data-product-handle],[data-product-id],[class*="view_product" i],[class*="quick" i]'));
+        const tiles = all.filter((el) => el.tagName === 'A' && /\/products?\//i.test(el.getAttribute('href') || '') && el.matches('[data-product],[data-handle],[data-product-handle],[data-product-id],[class*="view_product" i],[class*="quick" i]'));
+        // The product the walk is shopping if it's listed, else one that isn't sold out: a sold-out product often shows no buying choices.
+        const soldOut = (el) => { const card = el.parentElement && el.parentElement.closest('li,article,div'); return !!card && (/sold[\s_-]?out|unavailable/i.test(card.innerText || '') || !!card.querySelector('[class*="sold" i]')); };
+        const inPage = tiles.find((el) => wanted && new URL(el.href, location.href).pathname.replace(/\/$/, '') === wanted) || tiles.find((el) => !soldOut(el)) || tiles[0];
         const pick = named || hashed || inPage;
         return pick ? { sel: window.__ar.mark(pick, 'quick-opener'), inPage: !named } : null;
       };
@@ -1556,7 +1561,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           try { await walk.goto(list, place); } catch { continue; }
           await wait(place === url.href ? 1500 : 800);
           await walk.handleSurprises(list, 'Product list');
-          const got = await list.evaluate(findOpener).catch(() => null);
+          const got = await list.evaluate(findOpener, productUrl ? new URL(productUrl).pathname.replace(/\/$/, '') : '').catch(() => null);
           if (got) { opener = got.sel; inPage = got.inPage; where = new URL(place).pathname; break; }
         }
         if (!opener) return { note: `No quick view found on ${places.length === 1 ? 'the home page' : `the home page or ${places.length - 1} product list${places.length === 2 ? '' : 's'}`}. If products only open on their own pages, there is nothing to test here.` };
@@ -1653,31 +1658,35 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           return { name: window.__ar.name(b), form: f ? (f.getAttribute('action') || '') : 'no form', variant: f && f.querySelector('[name="id"]') ? f.querySelector('[name="id"]').value : 'none' };
         }, add).catch(() => ({}));
         // Inside the open drawer: change the quantity, remove the item, then check the empty drawer.
-        const during = async (container) => {
-          await walk.static(prod, 'Header with an item in the cart', HEADER); // e.g. a cart link whose hidden label leaves out the count
-          const btn = (re) => prod.evaluate(({ c, src }) => {
+        const duringOn = (pg) => async (container) => {
+          await walk.static(pg, 'Header with an item in the cart', HEADER); // e.g. a cart link whose hidden label leaves out the count
+          const btn = (re) => pg.evaluate(({ c, src }) => {
             const r = new RegExp(src, 'i');
             const b = [...document.querySelector(c).querySelectorAll('button,a,[role="button"]')].find((x) => window.__ar.visible(x) && (r.test(window.__ar.name(x)) || r.test(x.name || '')));
             return b ? window.__ar.mark(b, 'drawer-' + src.slice(0, 6) + Date.now()) : null;
           }, { c: container, src: re });
           const plus = await btn('increase|^plus$|^\\+$');
-          if (plus) await walk.pressAndCheck(prod, { selector: plus, step: 'Cart drawer: change quantity', what: 'changing the quantity in the cart' });
+          if (plus) await walk.pressAndCheck(pg, { selector: plus, step: 'Cart drawer: change quantity', what: 'changing the quantity in the cart' });
           // A suggested item ("You may also like"): if the store refuses it, the shopper must be told.
-          const up = await prod.evaluate((c) => {
+          const up = await pg.evaluate((c) => {
             const box = document.querySelector(c);
             const b = [...box.querySelectorAll('button,[role="button"]')].find((x) => window.__ar.visible(x) && !x.dataset.action
               && !/quantity|increase|decrease|remove|delete|close|check ?out|view cart|continue/i.test(window.__ar.name(x))
               && (x.closest('[class*="upsell" i],[class*="recommend" i],[class*="complementary" i],[class*="also" i],[class*="cross-sell" i],[class*="suggest" i]') || /^(add|\+)(\s|$)/i.test(window.__ar.name(x))));
             return b ? window.__ar.mark(b, 'upsell') : null;
           }, container).catch(() => null);
-          if (up) await walk.upsellCheck(prod, up);
+          if (up) await walk.upsellCheck(pg, up);
           const remove = await btn('remove|delete');
           if (!remove) return null;
-          await walk.pressAndCheck(prod, { selector: remove, step: 'Cart drawer: remove item', what: 'removing an item from the cart' });
-          if (await prod.evaluate((s) => window.__ar.isOpen(s), container)) await walk.axe(prod, 'Cart drawer (empty)', container);
+          await walk.pressAndCheck(pg, { selector: remove, step: 'Cart drawer: remove item', what: 'removing an item from the cart' });
+          if (await pg.evaluate((s) => window.__ar.isOpen(s), container)) await walk.axe(pg, 'Cart drawer (empty)', container);
           return 'the empty cart drawer';
         };
-        let container = await walk.openAndTest(prod, {
+        const during = duringOn(prod);
+        // Tests only: behave as if the tab crashed on the add, to exercise the fall-back below.
+        const forced = config.security.allowPrivateTargets && process.env.WALK_FORCE_DRAWER_FALLBACK === '1'; // never in production
+        if (forced) { await prod.evaluate(async (id) => { await fetch('/cart/add.js', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, quantity: 1 }) }); }, variantId).catch(() => {}); await wait(300); crashed = true; await prod.close().catch(() => {}); }
+        let container = forced ? null : await walk.openAndTest(prod, {
           name: 'the cart drawer', opener: add, step: 'Cart drawer', axeState: 'Cart drawer (open)', during, waitMs: 8000, find: findDrawer,
         });
         // The add counts if the store said OK to the request; on Shopify, reading the cart back is a fallback;
@@ -1718,6 +1727,19 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
           }).catch((e) => `couldn't read the page (${e.message.split('\n')[0].slice(0, 60)})`);
           await walk.static(prod, 'Header with an item in the cart', HEADER).catch(() => {});
           if (crashed) {
+            // The item is in the cart. Open the cart from the header on a fresh page and test the drawer there:
+            // everything but the moment right after pressing "Add to cart" is still covered.
+            const again = await walk.newPage(desk);
+            try {
+              await walk.goto(again, productUrl); await wait(1000);
+              await walk.handleSurprises(again, 'Product page');
+              const icon2 = await again.evaluate(findCartIcon).catch(() => null);
+              const startPath = new URL(again.url()).pathname;
+              const c2 = icon2 ? await walk.openAndTest(again, { name: 'the cart drawer', opener: icon2, step: 'Cart drawer', axeState: 'Cart drawer (open)', during: duringOn(again), waitMs: 5000, find: findDrawer }) : null;
+              if (c2 && new URL(again.url()).pathname === startPath) {
+                return { partial: true, note: 'Pressing "Add to cart" added the item and then crashed the test browser\'s tab. The drawer was opened from the cart button in the header instead and tested there with the item in it. Not tested: where keyboard focus goes right after "Add to cart" is pressed.' };
+              }
+            } catch (err) { log.debug('walk: drawer fallback failed', { err: err.message }); } finally { await again.close().catch(() => {}); }
             return { partial: true, note: `The item was added, then the store's page crashed the test browser, so the cart drawer wasn't tested. Last things the page loaded: ${lastLoads.join(', ') || 'none'}${pageErrors.length ? `. Page errors: ${pageErrors.join(' | ')}` : ''}.` };
           }
           return { partial: true, note: `The item was added, but no cart drawer opened that we could test. Now on ${new URL(prod.url()).pathname}; ${state}.` };

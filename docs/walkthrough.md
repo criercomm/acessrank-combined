@@ -87,6 +87,14 @@ repeated-announcement check, and reports P02 when focus is left on the page top 
 screen. Requests for `/cdn/shopifycloud/checkout-web/` are refused: checkout is never visited, and preloading
 it after an add crashed the tab on one client store.
 
+## When the add crashes the tab (0.4.3)
+
+On one client store the tab crashes just after `/cart/add` answers, on every run, with or without checkout's
+code. The cause is not known. Since the item is in the cart by then, the walk opens a fresh page, opens the
+cart from the header (`findCartIcon`) and runs the same drawer tests there. The step is marked as a note and
+names what was not tested: focus right after "Add to cart". `WALK_FORCE_DRAWER_FALLBACK=1` (tests only)
+makes the walk behave as if the tab had crashed.
+
 ## What it can't do
 
 It is an automated keyboard walk-through, not human testing. It can't judge whether alt text describes the picture, whether reading order makes sense, whether an announcement says enough, or how a real screen reader behaves. It doesn't read text inside images (nutrition panels) and doesn't enter checkout. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.

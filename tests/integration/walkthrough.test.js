@@ -136,6 +136,20 @@ test('a store that opens products in place, with no pop-up, gets the same checks
   assert.deepEqual(out.good.findings.filter((f) => /Quick view/.test(f.step)).map((f) => `${f.pattern}: ${f.detail}`), []);
 });
 
+test('if adding to the cart crashes the tab, the drawer is still tested from the header (v0.4.3)', async () => {
+  const store = await startWalkStore({ mode: 'broken' });
+  process.env.WALK_FORCE_DRAWER_FALLBACK = '1';
+  let r;
+  try { r = await runWalkthrough(store.url); } finally { delete process.env.WALK_FORCE_DRAWER_FALLBACK; }
+  assert.deepEqual(store.cartItems(), []);
+  await store.close();
+  const step = r.steps.find((x) => /Add to cart/.test(x.label));
+  assert.equal(step.status, 'note');
+  assert.match(step.note, /opened from the cart button in the header instead and tested there/);
+  assert.ok(has(r, 'P02', /Cart drawer: remove item/));
+  assert.ok(has(r, 'P01', /While the cart drawer is open, Tab moves out/));
+});
+
 test('the fixed store passes', () => {
   assert.deepEqual(good.findings.map((f) => `${f.pattern} ${f.step}: ${f.detail}`), []);
 });
