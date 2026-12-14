@@ -104,6 +104,7 @@ const readTool = (nutrients) => ({
     properties: {
       has_nutrition_facts: { type: 'boolean' },
       has_ingredients: { type: 'boolean' },
+      name_on_label: { type: 'string', description: 'The product or flavour name printed on the pack or label in this photo, for example "Sea Salt Seed Crackers". Copy it as printed. Empty if no name is visible.' },
       serving_size: { type: 'string', description: 'As printed, for example "1 oz (28g)". Empty if not printed or not legible.' },
       servings_per_container: { type: 'string', description: 'As printed, for example "About 6". Empty if not printed or not legible.' },
       calories: { type: ['number', 'null'], description: 'Calories per serving. null if not legible.' },
@@ -151,6 +152,7 @@ export async function readLabel(image, nutrients) {
   }).filter(Boolean);
   return {
     facts: out.has_nutrition_facts === true, ingredientsFound: out.has_ingredients === true,
+    labelName: clean(out.name_on_label, 80),
     servingSize: clean(out.serving_size, 80), servingsPerContainer: clean(out.servings_per_container, 40), calories: number(out.calories, 5000),
     nutrients: rows, ingredients: clean(out.ingredients).replace(/^ingredients\s*[:.]\s*/i, ''), contains: clean(out.contains, 300).replace(/^contains\s*[:.]\s*/i, ''),
     mayContain: clean(out.may_contain, 300).replace(/^may\s+contain\s*[:.]?\s*/i, ''),

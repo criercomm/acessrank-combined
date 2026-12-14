@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.7.0';
+export const NUTRITION_VERSION = '0.8.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
@@ -447,6 +447,73 @@ export function mergeAi(panel, ai) {
   const merged = { ...panel, flags, readers: 2, found: { nutrition: content.nutrients.length >= 3, ingredients: !!content.ingredients } };
   return { content, panel: merged };
 }
+
+/**
+ * One product, several label photos: decide which photo each piece should come from, and say where the photos
+ * disagree. `parts` are the product's readings ({ id, label, status, content, labelName, readers });
+ * `product` is its title and `others` the titles of the store's other products.
+ *
+ * A photo whose printed name fits another product better than this one is a "stray" (a pack's photos show
+ * its flavours' labels) and is left out. If every photo is a stray, the product is a pack: nothing is put
+ * together and `pack` lists the names found.
+ *
+ * Order of trust for a piece: a reading a person approved, then one Claude read, then the fullest. This only
+ * decides what the reviewer starts from. Returns { content, from, flags, strays, pack }.
+ */
+export function chooseSources(parts, { product = '', others = [] } = {}) {
+  const STOP = new Set(['the', 'and', 'with', 'for', 'organic', 'gluten', 'free', 'vegan', 'non', 'gmo', 'pack', 'packs', 'box', 'bag', 'count', 'size', 'new', 'original', 'natural', 'premium']);
+  const words = (t) => [...new Set((String(t || '').toLowerCase().match(/[a-zà-ſ]+/g) || []).map((w) => w.replace(/(es|s)$/, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
+  // Words most of the store's products share (the brand, "crackers") say nothing about which product a label is.
+  const titles = [product, ...others];
+  const common = new Set(); const seenIn = new Map();
+  for (const t of titles) for (const w of words(t)) seenIn.set(w, (seenIn.get(w) || 0) + 1);
+  if (titles.length >= 3) for (const [w, n] of seenIn) if (n / titles.length >= 0.6) common.add(w);
+  const key = (t) => words(t).filter((w) => !common.has(w));
+  const score = (label, title) => { const k = key(title); return key(label).filter((w) => k.includes(w)).length; };
+  const strays = []; const mine = [];
+  for (const p of parts) {
+    const other = p.labelName ? others.map((t) => ({ t, n: score(p.labelName, t) })).sort((a, b) => b.n - a.n)[0] : null;
+    if (other && other.n >= 1 && other.n > score(p.labelName, product)) strays.push({ id: p.id, label: p.label, name: p.labelName, product: other.t });
+    else mine.push(p);
+  }
+  if (!mine.length && strays.length) return { content: null, from: {}, flags: [], strays, pack: [...new Set(strays.map((x) => x.product))] };
+
+  const has = { nutrition: (c) => c.nutrients.length > 0, ingredients: (c) => !!c.ingredients, contains: (c) => !!c.contains };
+  const rank = (kind, weight) => mine.filter((r) => has[kind](r.content)).sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1) || (b.readers === 2 ? 1 : 0) - (a.readers === 2 ? 1 : 0) || weight(b) - weight(a));
+  const sound = (r) => { const k = checkContent(r.content).counts; return (k.ok || 0) * 2 + r.content.nutrients.length - (k.doubt || 0) * 3 + (r.content.calories !== null ? 1 : 0); };
+  const nut = rank('nutrition', sound); const ing = rank('ingredients', (r) => r.content.ingredients.length);
+  const n = nut[0] ?? null; const i = ing[0] ?? null;
+  const c = i && i.content.contains ? i : rank('contains', (r) => r.content.contains.length)[0] ?? null;
+  const content = { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: '', contains: '' };
+  const flags = [];
+  if (n) {
+    Object.assign(content, { servingSize: n.content.servingSize, servingsPerContainer: n.content.servingsPerContainer, calories: n.content.calories, nutrients: structuredClone(n.content.nutrients) });
+    for (const field of ['servingsPerContainer', 'servingSize']) {
+      if (content[field]) continue;
+      const donor = nut.find((r) => r.content[field]);
+      if (donor) { content[field] = donor.content[field]; flags.push(`${field === 'servingSize' ? 'Serving size' : 'Servings per container'} is missing on ${n.label}, so it was taken from ${donor.label}. Check it belongs to the same label.`); }
+    }
+    let told = 0;
+    for (const r of nut.slice(1)) {
+      const d = factDiffs(n.content, r.content).filter((x) => x !== 'Serving size' || (n.content.servingSize && r.content.servingSize));
+      if (!d.length || told >= 3) continue;
+      told += 1;
+      flags.push(`${cap(r.label)} disagrees with ${n.label} on ${d.slice(0, 5).join(', ')}${d.length > 5 ? ` and ${d.length - 5} more` : ''}. ${cap(n.label)} is the one used here${n.status === 'approved' ? ' because it was approved' : n.readers === 2 && r.readers !== 2 ? ' because Claude read it' : ''}. Check those lines against both photos; they may be different labels.`);
+    }
+  }
+  if (i) {
+    content.ingredients = i.content.ingredients;
+    const plain = (t) => String(t).toLowerCase().replace(/may contain.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const differ = ing.slice(1).filter((r) => plain(r.content.ingredients) !== plain(i.content.ingredients));
+    if (differ.length) flags.push(`${differ.slice(0, 3).map((r) => cap(r.label)).join(' and ')} ${differ.length === 1 ? 'gives' : 'give'} a different ingredient list from ${i.label}, which is the one used here. Compare them word by word.`);
+  }
+  if (c) content.contains = c.content.contains;
+  if (strays.length) flags.push(`Left out: ${strays.map((x) => `${x.label} (its label says “${x.name}”)`).join(', ')}. ${strays.length === 1 ? 'It looks' : 'They look'} like another product's label. If that's wrong, choose ${strays.length === 1 ? 'it' : 'one'} as a source below.`);
+  if (!n && mine.length) flags.push('No photo of this product gave nutrition facts.');
+  if (!i && mine.length) flags.push('No photo of this product gave an ingredient list. Check the photos, and the pack itself if the client can send one.');
+  return { content, from: { nutrition: n?.id ?? null, ingredients: i?.id ?? null, contains: c?.id ?? null }, flags, strays, pack: null };
+}
+const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 
 /* ================================================= content a person edits === */
 

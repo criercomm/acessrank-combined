@@ -136,3 +136,18 @@ Lists and scans are held in the server's memory, so the app must run as one mach
 
 Tests: `tests/integration/nutrition-choose.test.js` plays Claude with a stand-in. It has not been run
 against the real API from the test environment, which cannot reach it.
+
+## One review per product (0.8)
+
+`chooseSources` (lib) decides, for a product with several readings, which reading each piece comes from and
+where they disagree. Trust order: approved, then read by Claude (`read.panel.readers === 2`), then the
+fullest/most self-consistent. It lists disagreements between photos on the nutrition lines and the ingredient
+list, fills a missing serving size or servings-per-container from another photo (and says so), and leaves out
+"strays": photos whose printed name (`read.ai.labelName`, from Claude's reading) matches another product's
+title better than this one's. Words most of the store's titles share are ignored in that comparison. If every
+photo is a stray the product is treated as a likely pack and no review is made.
+
+`buildReview` (routes) wraps it and stores the result as the product's `assembled` row, with the flags in
+`read.review.flags` (shown first under "Check first"). `prepareReviews` runs it after a chosen-photo read for
+every product touched that has two or more readings and no review yet; the scan summary carries `reviews` and
+`packs`. `POST /products/assemble` uses the same function. The product page's own text is not yet a source.

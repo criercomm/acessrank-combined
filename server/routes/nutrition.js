@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, findLabelPhotos, readPhotos, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, findLabelPhotos, readPhotos, chooseSources, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 import { aiEnabled, checkAi } from '../lib/nutrition-ai.js';
 
@@ -33,7 +33,30 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
-const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0 });
+const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [] });
+/**
+ * After the chosen photos are read: every product with more than one label photo gets its product review
+ * prepared, so the reviewer opens one record per product instead of one per photo. Products whose photos all
+ * name other products are reported as likely packs. Nothing is approved here.
+ */
+async function prepareReviews(repo, store, panels, scan) {
+  scan.reviews = 0; scan.packs = [];
+  const stores = [...new Set(panels.map((p) => new URL(p.productUrl).origin))];
+  const all = (await Promise.all(stores.map((st) => repo.list({ store: st })))).flat();
+  const touched = new Set(panels.map((p) => productKey({ product: p.product, handle: p.handle, product_url: p.productUrl })));
+  const groups = new Map();
+  for (const r of all) { if (r.status === 'rejected') continue; const k = productKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  for (const [k, rows] of groups) {
+    if (!touched.has(k) || rows.some((r) => r.source === 'assembled')) continue;
+    const parts = rows.filter((r) => r.source !== 'assembled' && r.status !== 'set_aside');
+    if (parts.length < 2) continue;
+    try {
+      const made = await buildReview(repo, parts[0], parts, scan.startedBy, { auto: true });
+      if (made.row) scan.reviews += 1; else scan.packs.push(parts[0].product);
+    } catch (err) { log.warn('nutrition: product review could not be prepared', { product: parts[0].product, err: err.message }); }
+  }
+}
+
 /** Photo lists waiting for a person to choose from (see POST /finds). Kept in memory like scans. */
 const finds = new Map();
 const findSummary = (f, { full = false } = {}) => ({
@@ -78,7 +101,7 @@ function view(row, { full = false } = {}) {
     hasNutrition: row.content.nutrients.length > 0, hasIngredients: !!row.content.ingredients,
     sentAt: row.sent_at ?? null, sentBy: row.sent_by ?? '', sentHow: row.sent_how ?? '',
   };
-  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url, block: row.read?.panel?.block ?? null, readers: row.read?.panel?.readers ?? 1 });
+  if (full) Object.assign(out, { content: row.content, checks, readFlags: row.read?.panel?.flags ?? [], readings: row.read?.readings ?? [], imageUrl: row.image_url, block: row.read?.panel?.block ?? null, readers: row.read?.panel?.readers ?? 1, labelName: row.read?.ai?.labelName ?? '' });
   return out;
 }
 
@@ -130,7 +153,8 @@ nutrition.post('/scans', wrap(async (req, res) => {
       if (id) scan.saved += 1; else scan.kept += 1; // kept: already edited or reviewed, so left alone
     },
   })
-    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; scan.unread = (r.unread || []).slice(0, 40); scan.aiError = r.aiError || ''; scan.aiEmpty = r.aiEmpty || 0; })
+    .then((r) => { scan.status = 'done'; scan.total = r.imagesChecked; scan.photos = r.imagesTotal; scan.pageOnly = r.pageOnly; scan.platform = r.platform; scan.noProductsFound = r.noProductsFound; scan.products = r.products; scan.productsDone = r.productsDone; scan.productsWithout = r.productsWithout.slice(0, 60); scan.stopped = r.stopped; scan.unread = (r.unread || []).slice(0, 40); scan.aiError = r.aiError || ''; scan.aiEmpty = r.aiEmpty || 0;
+      return r.chosen ? prepareReviews(repo, r.store, r.panels, scan) : null; })
     .catch((err) => {
       scan.status = 'failed';
       const raw = String(err.message || err).split('\n')[0];
@@ -284,14 +308,31 @@ async function fullView(repo, row) {
     }
     return v;
   }
-  const sib = await siblings(repo, row);
-  const named = (l) => l.map((r) => ({ id: r.id, label: sourceLabel(r) }));
-  return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {},
+  const sib = (await Promise.all((await siblings(repo, row)).map((r) => repo.get(r.id)))).filter(Boolean);
+  const named = (l) => l.map((r) => ({ id: r.id, label: sourceLabel(r) + (r.read?.ai?.labelName ? ` (label says “${r.read.ai.labelName}”)` : '') }));
+  return { ...v, photos: named(sib.filter((r) => (r.source || 'photo') === 'photo')), from: row.read?.from ?? {}, reviewFlags: row.read?.review?.flags ?? [],
     pieces: { nutrition: named(sib.filter((r) => pieceOf.nutrition(r.content))), ingredients: named(sib.filter((r) => pieceOf.ingredients(r.content))), contains: named(sib.filter((r) => pieceOf.contains(r.content))) } };
 }
 const takePiece = (content, piece, src) => (piece === 'nutrition'
   ? { ...content, servingSize: src.servingSize, servingsPerContainer: src.servingsPerContainer, calories: src.calories, nutrients: structuredClone(src.nutrients) }
   : { ...content, [piece]: src[piece] });
+
+/**
+ * Put one product's readings together as a single record to review (see chooseSources): each piece from the
+ * photo that best carries it, disagreements between photos listed, photos of other products' labels left out.
+ * Returns { row } or, when every photo names another product, { row: null, pack: [names] }.
+ */
+async function buildReview(repo, like, parts, by, { auto = false } = {}) {
+  const all = await repo.list({ store: like.store });
+  const others = [...new Map(all.filter((r) => productKey(r) !== productKey(like)).map((r) => [productKey(r), r.product])).values()];
+  // The list leaves out each reading's details (who read it, the name on the label); fetch them in full.
+  parts = (await Promise.all(parts.map((r) => repo.get(r.id)))).filter(Boolean);
+  const picked = chooseSources(parts.map((r) => ({ id: r.id, label: sourceLabel(r), status: r.status, content: r.content, labelName: r.read?.ai?.labelName || '', readers: r.read?.panel?.readers ?? 1 })), { product: like.product, others });
+  if (!picked.content) return { row: null, pack: picked.pack };
+  const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source: 'assembled', by, content: picked.content,
+    read: { from: picked.from, review: { flags: picked.flags, strays: picked.strays, auto } } });
+  return { row, pack: null };
+}
 
 /**
  * Start (or reopen) the review of a product as one record. Each piece is taken from the photo or text that
@@ -306,16 +347,9 @@ nutrition.post('/products/assemble', wrap(async (req, res) => {
   if (existing) return res.json({ ok: true, panel: await fullView(repo, await repo.get(existing.id)) });
   const parts = all.filter((r) => r.source !== 'assembled');
   if (!parts.length) throw new PortalError('This product has no photos or text to review.', { code: 'nothing', status: 409 });
-  const best = (kind, weight) => parts.filter((r) => pieceOf[kind](r.content)).sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1) || weight(b) - weight(a))[0] ?? null;
-  const n = best('nutrition', (r) => r.content.nutrients.length);
-  const i = best('ingredients', (r) => r.content.ingredients.length);
-  const c = i && i.content.contains ? i : best('contains', (r) => r.content.contains.length);
-  let content = { servingSize: '', servingsPerContainer: '', calories: null, nutrients: [], ingredients: '', contains: '' };
-  if (n) content = takePiece(content, 'nutrition', n.content);
-  if (i) content = takePiece(content, 'ingredients', i.content);
-  if (c) content = takePiece(content, 'contains', c.content);
-  const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source: 'assembled', by: who(req), content,
-    read: { from: { nutrition: n?.id ?? null, ingredients: i?.id ?? null, contains: c?.id ?? null } } });
+  const made = await buildReview(repo, like, parts, who(req));
+  if (!made.row) throw new PortalError(`Every label photo of this product names another product (${made.pack.slice(0, 4).join(', ')}), so it looks like a pack. Set it up under “Is it a pack?” instead.`, { code: 'pack', status: 409 });
+  const row = made.row;
   log.info('nutrition product review started', { id: row.id, store: row.store, product: row.product, by: who(req) });
   res.status(201).json({ ok: true, panel: await fullView(repo, row) });
 }));

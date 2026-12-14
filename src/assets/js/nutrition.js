@@ -277,7 +277,9 @@
         if (s.status === 'failed') { setStatus('The scan of ' + host(s.url) + ' stopped: ' + (s.error || 'unknown error') + '.', 'error'); return; }
         if (s.chosen) {
           setStatus('Finished: ' + plural(s.total, 'photo') + ' read, ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' left alone because ' + (s.kept === 1 ? 'it was' : 'they were') + ' already edited or reviewed' : '') + '.'
-            + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : '') + (s.aiEmpty ? ' Claude returned nothing for ' + plural(s.aiEmpty, 'photo') + '; those are from the free reader only.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
+            + (s.unread.length ? ' Nothing could be read from: ' + s.unread.join('; ') + '.' : '') + (s.aiError ? ' ' + s.aiError + ' Those photos were read by the free reader only.' : '') + (s.aiEmpty ? ' Claude returned nothing for ' + plural(s.aiEmpty, 'photo') + '; those are from the free reader only.' : '')
+            + (s.reviews ? ' ' + plural(s.reviews, 'product') + ' with more than one label photo ' + (s.reviews === 1 ? 'has' : 'have') + ' been put together as one review each: open them under “By product”.' : '')
+            + (s.packs && s.packs.length ? ' Likely packs, because every label photo names another product: ' + s.packs.join('; ') + '. Set them up under “Is it a pack?”.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
           load().catch(fail);
           return;
         }
@@ -493,7 +495,7 @@
     var c = panel.content; var k = panel.checks;
     var fromPhoto = panel.source === 'photo'; var whole = panel.source === 'assembled';
     reviewTitle.textContent = panel.product + (!fromPhoto ? ', ' + panel.label : panel.position > 1 ? ', photo ' + panel.position : '');
-    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? (panel.readers === 2 ? 'read by Claude and the free reader' : 'read by the free reader only, confidence ' + panel.ocrConfidence + '%') : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
+    reviewMeta.textContent = [STATUS[panel.status] + (locked ? ' by ' + panel.reviewedBy + ', ' + when(panel.reviewedAt) : ''), host(panel.store), fromPhoto ? (panel.readers === 2 ? 'read by Claude and the free reader' : 'read by the free reader only, confidence ' + panel.ocrConfidence + '%') + (panel.labelName ? ', label says “' + panel.labelName + '”' : '') : whole ? 'all of this product’s photos, reviewed as one' : 'entered by hand, not read from a photo', panel.editedBy ? 'last edited by ' + panel.editedBy : 'not edited yet'].join(' · ');
 
     clear(photoBox);
     photoBox.classList.toggle('nut-photo--many', whole);
@@ -534,7 +536,7 @@
     if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
 
     clear(fields);
-    var flags = k.flags.concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read|free reader alone/.test(f); }));
+    var flags = (panel.reviewFlags || []).concat(k.flags).concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read|free reader alone/.test(f); }));
     if (flags.length) {
       fields.appendChild(h('h3', { text: 'Check first' }));
       fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));

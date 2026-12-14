@@ -23,7 +23,7 @@ delete process.env.ANTHROPIC_API_KEY;
 const app = (await import('../../server/app.js')).default;
 const { MemoryStore, _setStoreForTests } = await import('../../server/lib/store.js');
 const { SESSION_COOKIE } = await import('../../server/lib/portal.js');
-const { closeOcr, mergeAi, parsePanel } = await import('../../server/lib/nutrition.js');
+const { closeOcr, mergeAi, parsePanel, chooseSources } = await import('../../server/lib/nutrition.js');
 const { _setAiFetchForTests, aiEnabled } = await import('../../server/lib/nutrition-ai.js');
 const { closeBrowser } = await import('../../server/lib/browser.js');
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'nutrition');
@@ -43,7 +43,7 @@ const claude = async (url, options) => {
     return reply(200, { content: [{ type: 'tool_use', name: 'report_photos', input: { photos: [{ photo: 1, nutrition_facts: false, ingredients: false }, { photo: 2, nutrition_facts: true, ingredients: true }, { photo: 3, nutrition_facts: false, ingredients: false }] } }] });
   }
   return reply(200, { content: [{ type: 'tool_use', name: 'record_label', input: {
-    has_nutrition_facts: true, has_ingredients: true, serving_size: '1 can (120g)', servings_per_container: '1', calories: 210,
+    has_nutrition_facts: true, has_ingredients: true, name_on_label: 'Provence Nicoise', serving_size: '1 can (120g)', servings_per_container: '1', calories: 210,
     nutrients: [{ nutrient: 'totalFat', amount: 12, unit: 'g', daily_value: 15 }, { nutrient: 'sodium', amount: 460, unit: 'mg', daily_value: 20 }, { nutrient: 'totalCarbohydrate', amount: 6, unit: 'g', daily_value: 2 }, { nutrient: 'protein', amount: 19, unit: 'g', daily_value: null }, { nutrient: 'not-a-nutrient', amount: 1, unit: 'g' }],
     ingredients: 'Ingredients: Wild tuna, olive oil, potatoes*, sea salt. *Organic', contains: 'Fish (Tuna)', may_contain: 'sesame', hard_to_read: ['Sodium amount'],
   } }] });
@@ -110,6 +110,35 @@ test('two readings are put together: Claude first, the free reader as a second o
   assert.doesNotMatch(flags, /Total Fat|Calories \(/, 'values both readers agree on are not flagged');
 });
 
+test('several photos of one product: each piece from the best photo, disagreements listed, other labels left out', () => {
+  const row = (k, a, d) => ({ key: k, amount: a, unit: k === 'sodium' ? 'mg' : 'g', lessThan: false, dailyValue: d });
+  const facts = (sodium, extra = {}) => ({ servingSize: '1 oz (28g)', servingsPerContainer: '', calories: 160, nutrients: [row('totalFat', 13, 17), row('sodium', sodium, sodium === 140 ? 6 : 5), row('totalCarbohydrate', 7, 3), row('protein', 7, null)], ingredients: '', contains: '', ...extra });
+  const parts = [
+    { id: 'a', label: 'photo 2', status: 'pending', readers: 1, labelName: '', content: facts(140, { ingredients: 'Sunflower Seeds, Ohve Oil' }) },
+    { id: 'b', label: 'photo 3', status: 'pending', readers: 2, labelName: 'Sea Salt Seed Crackers', content: facts(110) },
+    { id: 'c', label: 'photo 5', status: 'pending', readers: 2, labelName: 'Sea Salt Crackers', content: { ...facts(110, { servingsPerContainer: 'About 5', ingredients: 'Sunflower Seeds, Olive Oil, Sea Salt', contains: 'Sesame' }), nutrients: [] } },
+    { id: 'd', label: 'photo 8', status: 'pending', readers: 2, labelName: 'Rosemary Seed Crackers', content: facts(105, { ingredients: 'Seeds, Rosemary' }) },
+  ];
+  const others = ['Top Seedz Rosemary Seed Crackers', 'Top Seedz Cumin Seed Crackers', 'Top Seedz Never Be Board Pack'];
+  const r = chooseSources(parts, { product: 'Top Seedz Sea Salt Seed Crackers', others });
+  assert.deepEqual(r.from, { nutrition: 'b', ingredients: 'c', contains: 'c' }, "Claude's readings are preferred over the free reader's");
+  assert.equal(r.content.nutrients.find((x) => x.key === 'sodium').amount, 110);
+  assert.equal(r.content.ingredients, 'Sunflower Seeds, Olive Oil, Sea Salt');
+  assert.equal(r.content.servingsPerContainer, '', 'photo 5 has no nutrition lines, so it cannot lend its servings');
+  assert.deepEqual(r.strays.map((x) => [x.id, x.product]), [['d', 'Top Seedz Rosemary Seed Crackers']]);
+  const flags = r.flags.join('\n');
+  assert.match(flags, /Photo 2 disagrees with photo 3 on Sodium\. Photo 3 is the one used here because Claude read it/);
+  assert.match(flags, /Photo 2 gives a different ingredient list from photo 5/);
+  assert.match(flags, /Left out: photo 8 \(its label says “Rosemary Seed Crackers”\)/);
+  // An approved reading outranks everything.
+  const approved = chooseSources(parts.map((p) => (p.id === 'a' ? { ...p, status: 'approved' } : p)), { product: 'Top Seedz Sea Salt Seed Crackers', others });
+  assert.equal(approved.from.nutrition, 'a'); assert.equal(approved.from.ingredients, 'a');
+  // A pack: every photo names another product.
+  const pack = chooseSources([parts[3], { ...parts[1], id: 'e', labelName: 'Cumin Seed Crackers' }], { product: 'Top Seedz Never Be Board Pack', others: ['Top Seedz Rosemary Seed Crackers', 'Top Seedz Cumin Seed Crackers', 'Top Seedz Sea Salt Seed Crackers'] });
+  assert.equal(pack.content, null);
+  assert.deepEqual(pack.pack, ['Top Seedz Rosemary Seed Crackers', 'Top Seedz Cumin Seed Crackers']);
+});
+
 test('without a key: photos are listed and marked from their file names only', async () => {
   assert.equal(aiEnabled(), false);
   const team = await signIn();
@@ -162,6 +191,21 @@ test('with a key: Claude marks the labels, a person corrects the choice, and onl
   assert.equal(panel.content.contains, 'Fish (Tuna)');
   assert.match(panel.readFlags.join('\n'), /hard to read in the photo: Sodium amount/);
   assert.ok(panel.readings.length > 0, "the free reader's text is kept as the second witness");
+  assert.equal(panel.labelName, 'Provence Nicoise');
+  assert.equal(scan.reviews, 0, 'one label photo per product: nothing to put together');
+
+  // Read a second photo of the same product: the two are put together as one review, ready to open.
+  const again = await finish(team, 'scan', (await team.post('/api/portal/nutrition/scans', { find: find.id, photos: [0] })).body.scan.id);
+  assert.equal(again.aiError, ''); assert.equal(again.aiEmpty, 0);
+  assert.equal(again.saved, 1); assert.equal(again.reviews, 1); assert.deepEqual(again.packs, []);
+  const after = (await team.get('/api/portal/nutrition')).body.panels;
+  const review = after.find((p) => p.source === 'assembled');
+  assert.equal(review.product, 'Provence Nicoise'); assert.equal(review.status, 'pending');
+  const opened = (await team.get(`/api/portal/nutrition/panels/${review.id}`)).body.panel;
+  assert.equal(opened.content.calories, 210);
+  assert.equal(opened.photos.length, 2);
+  assert.deepEqual(opened.photos.map((ph) => ph.label), ['photo 1 (label says “Provence Nicoise”)', 'photo 2 (label says “Provence Nicoise”)']);
+  assert.ok(opened.from.nutrition && opened.from.ingredients);
 });
 
 test('if Claude refuses the key, the work carries on with the free reader and says so', async () => {
