@@ -218,6 +218,21 @@ const config = Object.freeze({
     },
   },
 
+  /**
+   * Prospecting (/portal/prospects). The mailboxes on its toggle, and the Microsoft 365 app that lets
+   * each owner send and receive from the portal. Without the three MS_ secrets everything but sending works.
+   */
+  prospecting: {
+    people: [
+      { email: 'jp@accessrank.ai', name: 'JP Lincoln', first: 'JP', title: 'Co-Founder & CEO', phone: '(310) 408-1881' },
+      { email: 'carlos@accessrank.ai', name: 'Carlos Marruffo', first: 'Carlos', title: 'Co-Founder & CTO', phone: '' },
+    ],
+    microsoft: { tenantId: env.MS_TENANT_ID || '', clientId: env.MS_CLIENT_ID || '', clientSecret: env.MS_CLIENT_SECRET || '' },
+    /** How often mailboxes are read and approved email goes out. PROSPECTING_SCHEDULER=off stops both on a machine. */
+    tickSeconds: int(env.PROSPECTING_TICK_SECONDS, 120),
+    schedulerEnabled: (env.PROSPECTING_SCHEDULER || 'on').toLowerCase() !== 'off',
+  },
+
   analytics: {
     /** Cookieless analytics only — a cookie banner would be required otherwise. */
     plausibleDomain: env.PLAUSIBLE_DOMAIN || '',

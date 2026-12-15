@@ -4,6 +4,7 @@ import { getStore } from './lib/store.js';
 import { closeBrowser } from './lib/browser.js';
 import app from './app.js';
 import { startSocialScheduler, stopSocialScheduler } from './lib/social-publish.js';
+import { startProspectingScheduler, stopProspectingScheduler } from './lib/crm-graph.js';
 
 /**
  * Production entry point: validate configuration, listen, and shut down cleanly.
@@ -37,6 +38,8 @@ getStore().catch((err) => {
 // The posting engine's scheduler: once a minute, post anything approved and due. Each due version
 // is claimed in the database first, so a second machine can never post it twice.
 startSocialScheduler(getStore);
+// Prospecting: file replies, draft due follow-ups, and send what a person approved.
+startProspectingScheduler(getStore);
 
 let shuttingDown = false;
 
@@ -47,6 +50,7 @@ async function shutdown(signal) {
 
   // Stop accepting connections, then release Chromium and the connection pool.
   stopSocialScheduler();
+  stopProspectingScheduler();
   await new Promise((resolve) => server.close(resolve));
   await closeBrowser();
   const store = await getStore().catch(() => null);

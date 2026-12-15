@@ -1019,10 +1019,10 @@ export const portalPageGate = wrap(async (req, res, next) => {
   if (req.path === '/admin' || req.path === '/admin/') {
     return res.redirect(302, isStaff(session) ? '/portal/approvals' : '/portal');
   }
-  const staffPage = /^\/(approvals|clients|client|vpat|repository|operators|social|social-post|blog|walk|nutrition|reports)(\/|$)/.test(req.path);
+  const staffPage = /^\/(approvals|clients|client|vpat|repository|operators|social|social-post|blog|walk|nutrition|reports|prospects)(\/|$)/.test(req.path);
   if (staffPage && !isStaff(session)) return res.redirect(302, '/portal');
-  // Repository and Operators are for master operators; everyone else lands on Approvals.
-  if (/^\/(repository|operators)(\/|$)/.test(req.path) && !session.isMaster) {
+  // Repository, Prospects and Operators are for master operators; everyone else lands on Approvals.
+  if (/^\/(repository|operators|prospects)(\/|$)/.test(req.path) && !session.isMaster) {
     return res.redirect(302, '/portal/approvals');
   }
   // Staff open the client page only to look at it as a client does: /portal?as=<client id>.
