@@ -43,7 +43,7 @@
 .crm-grid .is-wide { grid-column: 1 / -1; }
 .crm-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 48px; padding: 6px 0; }
 .crm-bulk select { width: auto; min-width: 150px; }
-.crm-scroll { overflow-x: auto; }
+.crm-scroll { position: relative; overflow-x: auto; }
 .crm-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .crm-table :is(th, td) { text-align: left; vertical-align: top; padding: 11px 14px 11px 0; border-top: 1px solid var(--hairline); }
 .crm-table thead th { font-size: 13px; font-weight: 600; color: var(--text-muted); border-top: 0; white-space: nowrap; padding-top: 4px; padding-bottom: 8px; }
@@ -53,6 +53,31 @@
 .crm-table input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; }
 .crm-table small { display: block; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
 .crm-view .crm-table select { width: 152px; min-height: 34px; padding: 4px 8px; font-size: 13.5px; }
+/* The prospect list: the notes get whatever width the other columns leave. */
+.crm-table--list { font-size: 14px; }
+.crm-table--list .crm-c-tick { width: 30px; }
+.crm-table--list .crm-c-company { width: 17%; min-width: 130px; }
+.crm-table--list .crm-c-contact { width: 14%; min-width: 110px; }
+.crm-table--list .crm-c-email { width: 16%; min-width: 150px; overflow-wrap: anywhere; }
+.crm-table--list :is(.crm-c-website, .crm-c-location, .crm-c-category, .crm-c-next, .crm-c-source) { min-width: 120px; overflow-wrap: anywhere; }
+.crm-table--list :is(.crm-c-phone, .crm-c-last) { min-width: 104px; }
+.crm-view .crm-table--list select { width: 112px; }
+.crm-view .crm-table--list .crm-c-owner select { width: 92px; }
+.crm-table--list td a:not(.crm-name) { color: var(--brand-text); }
+.crm-table--list .crm-c-notes { min-width: 230px; line-height: 1.5; }
+/* Choosing the columns. */
+.crm-listbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 20px; }
+.crm-listbar .crm-bulk { flex: 1; min-width: 0; }
+.crm-columns { position: relative; flex: none; padding: 6px 0; }
+.crm-columns > summary { list-style: none; cursor: pointer; gap: 8px; }
+.crm-columns > summary::-webkit-details-marker { display: none; }
+.crm-columns > fieldset { position: absolute; z-index: 20; top: 100%; right: 0; width: 340px; max-width: calc(100vw - 40px); margin: 0; padding: 14px 18px 16px; border: 1px solid var(--hairline-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+.crm-columns legend { float: left; width: 100%; padding: 0; font-size: 15px; font-weight: 700; }
+.crm-columns-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 6px 0 8px; }
+.crm-note { overflow-wrap: anywhere; white-space: pre-line; color: var(--text-soft); }
+.crm-note.is-short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: normal; }
+.crm-note a { color: var(--brand-text); }
+.crm-c-notes .link-button { font-size: 13px; }
 .crm-name { display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--text); text-align: left; text-decoration: none; cursor: pointer; }
 .crm-name:hover { text-decoration: underline; color: var(--brand-text); }
 .crm-tag { display: inline-block; margin-left: 7px; padding: 1px 7px; border: 1px solid var(--hairline-strong); border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.5; color: var(--text-muted); white-space: nowrap; }
@@ -136,6 +161,19 @@
   .crm-filters, .crm-grid, .crm-two, .crm-start, .crm-claude-row { grid-template-columns: 1fr; }
   .crm-claude-row .row-actions { flex-wrap: wrap; }
   .crm-time > li { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* On a narrow screen each prospect becomes a short stack, so the notes can be read without scrolling sideways. */
+@media (max-width: 1020px) {
+  .crm-table--list, .crm-table--list tbody { display: block; }
+  .crm-table--list thead tr { display: block; }
+  .crm-table--list thead th:not(:first-child) { display: none; }
+  .crm-table--list tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr); padding: 12px 0; border-top: 1px solid var(--hairline); }
+  .crm-table--list tbody tr > :is(th, td):nth-child(n), .crm-table--list tbody tr:last-child > * { width: auto; min-width: 0; border: 0; padding: 2px 0; grid-column: 2; }
+  .crm-table--list tbody tr > td.crm-c-tick:nth-child(n) { grid-column: 1; grid-row: 1; }
+  .crm-table--list tbody td[data-label]::before { content: attr(data-label) ': '; font-size: 13px; color: var(--text-muted); }
+  .crm-table--list tbody td small { display: inline; }
+  .crm-table--list tbody td[data-label="Contact"] span + small::before { content: ', '; }
 }
 
 .crm-head .portal-head-text { flex: 1 1 320px; }

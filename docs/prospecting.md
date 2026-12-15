@@ -7,7 +7,7 @@ else gets "not found", like the Repository.
 
 | Tab | What it does |
 | --- | --- |
-| Prospects | The list: stage, last contact, next step, owner, priority. Import, export, bulk pitch. Each name opens a record with email, notes and history. |
+| Prospects | The list: company, contact, email, stage, assigned to (both changeable in place) and notes, which come from the Background or Notes column of a CSV. Filters cover follow-up and priority; an overdue next step shows under the company. The Columns button picks which fields show (website, location, priority, last contact and others), and each browser remembers its own choice. Import, export, bulk pitch. Each name opens a record with email, notes and history. |
 | Pitches | First emails and follow-ups, with fields that fill themselves in, and both signatures. |
 | Outbox | Every draft. Nothing is sent until a person opens it and presses Send; then it goes out at once. |
 | Sent | Every email that has gone out, newest first (the latest 300), with how and when it was sent and whether they replied. |

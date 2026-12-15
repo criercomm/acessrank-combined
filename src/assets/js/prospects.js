@@ -154,6 +154,49 @@
       return ra - rb || a.priority.localeCompare(b.priority) || a.company.localeCompare(b.company);
     });
   }
+  /** Background as written, with web addresses shortened to readable links. Text only; nothing in it is treated as markup. */
+  function noted(text) {
+    var out = h('div', { class: 'crm-note' }); var re = /https?:\/\/[^\s<>"|]+/g; var at = 0; var m;
+    while ((m = re.exec(text))) {
+      var url = m[0].replace(/[.,;:)\]]+$/, ''); out.appendChild(document.createTextNode(text.slice(at, m.index)));
+      var name = site(url); out.appendChild(link(name.length > 34 ? name.slice(0, 32) + '…' : name, url)); at = m.index + url.length; re.lastIndex = at;
+    }
+    out.appendChild(document.createTextNode(text.slice(at))); return out;
+  }
+  function notesCell(p, label) {
+    if (!p.background) return h('small', { text: 'None' });
+    var text = noted(p.background); if (p.background.length <= 150) return text;
+    text.classList.add('is-short'); text.id = 'crm-note-' + p.id;
+    var more = h('button', { type: 'button', class: 'link-button', text: 'More', 'aria-expanded': 'false', 'aria-controls': text.id, 'aria-label': 'More notes on ' + label, on: { click: function () {
+      var open = text.classList.toggle('is-short') === false; more.textContent = open ? 'Less' : 'More'; more.setAttribute('aria-expanded', String(open)); more.setAttribute('aria-label', (open ? 'Fewer' : 'More') + ' notes on ' + label);
+    } } });
+    // A link cut off by the fold must not take keyboard focus where nobody can see it.
+    text.addEventListener('focusin', function () { if (text.classList.contains('is-short')) more.click(); });
+    return [text, more];
+  }
+  /* Which columns the list shows. Company always stays, since it opens the prospect. Remembered in this browser. */
+  var COLUMNS = [['contact', 'Contact'], ['email', 'Email'], ['stage', 'Stage'], ['owner', 'Assigned to'], ['website', 'Website'], ['phone', 'Phone'], ['location', 'Location'], ['category', 'Sells'], ['platform', 'Platform'], ['priority', 'Priority'], ['last', 'Last contact'], ['next', 'Next step'], ['source', 'Source'], ['notes', 'Notes']];
+  var USUAL = ['contact', 'email', 'stage', 'owner', 'notes'];
+  var COLS_KEY = 'accessrank-crm-columns';
+  var colsNow = null;           // the same choice, for a browser that won't store it
+  function columns() {
+    var saved = colsNow === null ? recall(COLS_KEY) : colsNow; if (saved === null) return USUAL.slice();
+    var on = saved.split(','); return COLUMNS.map(function (c) { return c[0]; }).filter(function (k) { return on.indexOf(k) >= 0; });
+  }
+  function columnName(k) { return COLUMNS.filter(function (c) { return c[0] === k; })[0][1]; }
+  function columnPicker(changed) {
+    var count = h('span', { class: 'crm-n' }); var boxes = COLUMNS.map(function (c) { return h('input', { type: 'checkbox', value: c[0] }); });
+    function show() { var on = columns(); boxes.forEach(function (b) { b.checked = on.indexOf(b.value) >= 0; }); count.textContent = String(on.length + 1); }
+    function keep(keys) { colsNow = keys.join(','); remember(COLS_KEY, colsNow); show(); changed(); }
+    boxes.forEach(function (b) { b.addEventListener('change', function () { keep(boxes.filter(function (x) { return x.checked; }).map(function (x) { return x.value; })); }); });
+    var box = h('details', { class: 'crm-columns' }, [h('summary', { class: 'btn-small' }, ['Columns ', count]),
+      h('fieldset', {}, [h('legend', { text: 'Show in the list' }), h('p', { class: 'crm-muted', text: 'Company always shows.' }), h('div', { class: 'crm-columns-list' }, boxes.map(function (b, i) { return h('label', { class: 'crm-check' }, [b, COLUMNS[i][1]]); })),
+        h('button', { type: 'button', class: 'link-button', text: 'Back to the usual columns', on: { click: function () { keep(USUAL.slice()); } } })])]);
+    box.addEventListener('keydown', function (e) { if (e.key === 'Escape' && box.open) { box.open = false; box.querySelector('summary').focus(); } });
+    box.addEventListener('focusout', function (e) { if (e.relatedTarget && !box.contains(e.relatedTarget)) box.open = false; });
+    show(); return box;
+  }
+  document.addEventListener('click', function (e) { var open = view.querySelector('.crm-columns[open]'); if (open && !open.contains(e.target)) open.open = false; });
   function listView() {
     var tools = h('div', { class: 'crm-tools', hidden: true });
     function toggleTool(name, make) { return function () { if (tools.getAttribute('data-open') === name && !tools.hidden) { tools.hidden = true; return; } clear(tools).appendChild(make()); tools.setAttribute('data-open', name); tools.hidden = false; var f = tools.querySelector('input,select'); if (f) f.focus(); }; }
@@ -180,7 +223,7 @@
       field('Priority', pickFilter('priority', [['', 'Any'], ['A', 'A'], ['B', 'B'], ['C', 'C']])),
     ]));
     var bulk = h('div', { class: 'crm-bulk' }); var panel = h('div', { class: 'crm-tools', hidden: true }); var table = h('div', { class: 'crm-scroll' });
-    view.appendChild(bulk); view.appendChild(panel); view.appendChild(table);
+    view.appendChild(h('div', { class: 'crm-listbar' }, [bulk, columnPicker(function () { rows(); })])); view.appendChild(panel); view.appendChild(table);
 
     function chosen() { return Object.keys(ticked).filter(function (id) { return prospect(id); }); }
     function drawBulk() {
@@ -196,25 +239,34 @@
       function change(c) { api('POST', '/bulk', Object.assign({ ids: chosen() }, c)).then(function (d) { ticked = {}; return refresh(plural(d.changed, 'prospect') + ' updated.'); }, oops); }
     }
     function rows() {
-      var list = shown(); clear(table);
+      var list = shown(); var cols = columns(); clear(table);
       if (!list.length) { drawBulk(); table.appendChild(h('p', { class: 'crm-text', text: 'No prospects match.' })); return; }
       var all = h('input', { type: 'checkbox', 'aria-label': 'Tick every prospect shown', on: { change: function () { list.forEach(function (p) { if (all.checked) ticked[p.id] = true; else delete ticked[p.id]; }); rows(); } } });
       all.checked = list.every(function (p) { return ticked[p.id]; });
-      table.appendChild(h('table', { class: 'crm-table' }, [
-        h('thead', {}, h('tr', {}, [h('th', { scope: 'col' }, all)].concat(['Company', 'Stage', 'Last contact', 'Next step', 'Owner', 'Priority'].map(function (t) { return h('th', { scope: 'col', text: t }); })))),
+      table.appendChild(h('table', { class: 'crm-table crm-table--list' }, [
+        h('thead', {}, h('tr', {}, [h('th', { scope: 'col', class: 'crm-c-tick' }, all), h('th', { scope: 'col', class: 'crm-c-company', text: 'Company' })].concat(cols.map(function (k) { return h('th', { scope: 'col', class: 'crm-c-' + k, text: columnName(k) }); })))),
         h('tbody', {}, list.map(function (p) {
           var label = p.company + (p.contactName ? ', ' + p.contactName : ''); var due = dueState(p);
           var check = h('input', { type: 'checkbox', 'aria-label': 'Tick ' + label, on: { change: function () { if (check.checked) ticked[p.id] = true; else delete ticked[p.id]; drawBulk(); } } }); check.checked = Boolean(ticked[p.id]);
           var stage = select(D.stages, p.stage, { 'aria-label': 'Stage for ' + label });
           stage.addEventListener('change', function () { api('PUT', '/' + p.id, { stage: stage.value }).then(function (d) { Object.assign(p, d.prospect); drawTabs('list'); say(label + ' moved to ' + stageName(p.stage) + '.'); }, function (e) { stage.value = p.stage; oops(e); }); });
-          return h('tr', {}, [h('td', {}, check),
-            h('th', { scope: 'row' }, [h('a', { class: 'crm-name', href: '#p-' + p.id, text: p.company }), p.doNotContact ? h('span', { class: 'crm-tag is-bad', text: 'Do not contact' }) : null, p.sample ? h('span', { class: 'crm-tag', text: 'Sample' }) : null, h('small', { text: [p.contactName || 'No contact yet', p.contactTitle].filter(Boolean).join(', ') })]),
-            h('td', {}, stage),
-            h('td', {}, p.lastContactAt ? [shortDate(p.lastContactAt), h('small', { text: [p.lastContactHow, p.lastContactBy].filter(Boolean).join(', ') })] : h('small', { text: 'Never' })),
-            h('td', {}, p.nextStep || p.nextStepOn ? [p.nextStep || 'Follow up', p.nextStepOn ? h('small', { class: due === 'overdue' ? 'crm-bad' : '', text: (due === 'overdue' ? 'Overdue, ' : due === 'today' ? 'Today, ' : 'By ') + shortDate(p.nextStepOn) }) : null] : h('small', { text: 'None set' })),
-            h('td', { text: first(p.owner) || '' }, p.owner ? null : h('small', { text: 'Nobody' })), h('td', { text: p.priority })]);
+          var owner = select([['', 'Nobody']].concat(D.people.map(function (x) { return [x.email, x.first]; })), p.owner, { 'aria-label': 'Assigned to, for ' + label });
+          owner.addEventListener('change', function () { api('PUT', '/' + p.id, { owner: owner.value }).then(function (d) { Object.assign(p, d.prospect); drawTabs('list'); rows(); say(label + (p.owner ? ' assigned to ' + first(p.owner) : ' is no longer assigned to anyone') + '.'); }, function (e) { owner.value = p.owner; oops(e); }); });
+          var none = function (t) { return h('small', { text: t || 'None' }); };
+          var cell = {
+            contact: function () { return p.contactName ? [h('span', { text: p.contactName }), p.contactTitle ? h('small', { text: p.contactTitle }) : null] : none('None yet'); },
+            email: function () { return p.email || none('None yet'); }, stage: function () { return stage; }, owner: function () { return owner; }, notes: function () { return notesCell(p, label); },
+            website: function () { return p.website ? link(site(p.website), p.website) : none(); }, phone: function () { return p.phone || none(); }, location: function () { return p.location || none(); }, category: function () { return p.category || none(); }, platform: function () { return p.platform || none(); }, priority: function () { return p.priority || none(); }, source: function () { return p.source || none(); },
+            last: function () { return p.lastContactAt ? [h('span', { text: shortDate(p.lastContactAt) }), h('small', { text: [p.lastContactHow, p.lastContactBy].filter(Boolean).join(', ') })] : none('Never'); },
+            next: function () { return p.nextStep || p.nextStepOn ? [h('span', { text: p.nextStep || 'Follow up' }), p.nextStepOn ? h('small', { text: shortDate(p.nextStepOn) }) : null] : none(); },
+          };
+          return h('tr', {}, [h('td', { class: 'crm-c-tick' }, check),
+            h('th', { scope: 'row', class: 'crm-c-company', 'data-label': 'Company' }, [h('a', { class: 'crm-name', href: '#p-' + p.id, text: p.company }), p.doNotContact ? h('span', { class: 'crm-tag is-bad', text: 'Do not contact' }) : null, p.sample ? h('span', { class: 'crm-tag', text: 'Sample' }) : null,
+              due === 'overdue' || due === 'today' ? h('small', { class: due === 'overdue' ? 'crm-bad' : '', text: (p.nextStep || 'Follow up') + (due === 'overdue' ? ', overdue since ' + shortDate(p.nextStepOn) : ', due today') }) : null])].concat(cols.map(function (k) { return h('td', { class: 'crm-c-' + k, 'data-label': columnName(k) }, cell[k]()); })));
         })),
       ]));
+      // Stacked on phones, a table's own meaning is dropped by some browsers; these put it back.
+      var t = table.firstChild; t.setAttribute('role', 'table'); [['thead,tbody', 'rowgroup'], ['tr', 'row'], ['thead th', 'columnheader'], ['tbody th', 'rowheader'], ['td', 'cell']].forEach(function (x) { Array.prototype.forEach.call(t.querySelectorAll(x[0]), function (n) { n.setAttribute('role', x[1]); }); });
       drawBulk();
     }
     rows();
