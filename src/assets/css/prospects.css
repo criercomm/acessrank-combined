@@ -117,6 +117,8 @@
 .crm-mail > summary small { display: block; font-size: 13.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crm-mail-state { font-size: 13px; color: var(--text-muted); text-align: right; }
 .crm-mail-body { padding: 4px 0 22px; }
+.crm-about { margin: 12px 0 18px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.crm-about .crm-pre { margin: 10px 0 14px; }
 .crm-mail-body .crm-written { margin: 16px 0 18px; }
 .crm-steps { margin: 0 0 14px; padding-left: 22px; font-size: 14.5px; line-height: 1.6; color: var(--text-soft); }
 .crm-steps li { margin: 0 0 6px; }

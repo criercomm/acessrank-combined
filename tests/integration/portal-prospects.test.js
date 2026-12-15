@@ -172,19 +172,21 @@ test('sending: gaps stop it, only the mailbox’s owner can, and it goes out onc
   const p = await add(jp, {}); const e = good(await carlos.post(`/${p.id}/draft`, { mailbox: JP })).email;
   good(await carlos.put(`/emails/${e.id}`, { subject: 'Hello', body: 'Hi Pat,\n\n[ADD FACT: their score]' })); assert.match((await jp.post(`/emails/${e.id}/send`)).body.error, /Fill in or remove \[ADD FACT/);
   good(await carlos.put(`/emails/${e.id}`, { body: 'Hi Pat,\n\nSee [our site](https://accessrank.ai).' }));
-  const no = await carlos.post(`/emails/${e.id}/send`); assert.equal(no.status, 403); assert.match(no.body.error, /Only JP can send/); assert.equal((await carlos.post(`/emails/${e.id}/approve`)).status, 403);
+  const no = await carlos.post(`/emails/${e.id}/send`); assert.equal(no.status, 403); assert.match(no.body.error, /Only JP can send/);
   outlook.failNextSend = true; assert.equal((await jp.post(`/emails/${e.id}/send`)).status, 502); assert.match((await find(p.id)).emails[0].error, /mailbox is full/);
   const two = await Promise.all([jp.post(`/emails/${e.id}/send`), jp.post(`/emails/${e.id}/send`)]); assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
   const out = outlook.sent.filter((m) => !m.test); assert.equal(out.length, 1); assert.equal(out[0].toRecipients[0].emailAddress.address, 'pat@realstore.com'); assert.match(out[0].body.content, /JP Lincoln/);
   const d = await find(p.id); assert.deepEqual([d.prospect.stage, d.prospect.tries, d.prospect.lastContactBy], ['pitched', 1, 'JP Lincoln']); assert.ok(d.prospect.followUpAt);
 });
 
-test('approved email waits for office hours and the daily limit; an edit needs approving again', async () => {
-  const p = await add(jp, { company: 'Queue Co', email: 'q@queueco.com', website: 'queueco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email;
-  good(await jp.put(`/emails/${e.id}`, { subject: 'S', body: 'Body' })); good(await jp.post(`/emails/${e.id}/approve`)); assert.equal(good(await carlos.put(`/emails/${e.id}`, { body: 'Changed' })).email.status, 'draft'); good(await jp.post(`/emails/${e.id}/approve`));
-  assert.deepEqual(await crm.nextToSend(store, new Date('2027-01-13T03:00:00Z')), []); assert.deepEqual(await crm.nextToSend(store, new Date('2027-01-16T16:00:00Z')), [], 'not on a Saturday');
-  assert.deepEqual(await crm.nextToSend(store, OFFICE_HOURS), [e.id]);
-  const r = await graph.tick(store, OFFICE_HOURS); assert.equal(r.sent, 1); assert.equal((await find(p.id)).emails[0].status, 'sent');
+test('Send goes out at once, at any hour and past the guide; nothing else ever sends', async () => {
+  const p = await add(jp, { company: 'Queue Co', email: 'q@queueco.com', website: 'queueco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${e.id}`, { subject: 'S', body: 'Body' }));
+  // One approved under the old queue is an ordinary draft now, and the scheduler leaves it alone even in office hours.
+  await crmRepo(store).update('emails', e.id, { status: 'queued' }); const before = outlook.sent.length;
+  assert.equal(good(await jp.get()).outbox.find((x) => x.id === e.id).status, 'draft'); await graph.tick(store, OFFICE_HOURS); assert.equal(outlook.sent.length, before);
+  assert.equal((await jp.post(`/emails/${e.id}/approve`)).status, 404);
+  good(await jp.put('/settings', { daily: 1, weekly: 1 })); good(await jp.post(`/emails/${e.id}/send`)); assert.equal(outlook.sent.length, before + 1); assert.equal((await find(p.id)).emails[0].status, 'sent');
+  const pace = good(await jp.get()).pace[JP]; assert.ok(pace.today >= 1 && pace.daily === 1); good(await jp.put('/settings', { daily: 20, weekly: 70 }));
 });
 
 test('a follow-up is drafted when due, joins the thread, and is never sent on its own', async () => {
@@ -198,7 +200,7 @@ test('a follow-up is drafted when due, joins the thread, and is never sent on it
 test('replies: only prospects’ mail is read and filed; a reply cancels what was queued', async () => {
   const p = (await jp.get()).body.prospects.find((x) => x.company === 'Real Store'); const thread = outlook.sent.find((x) => x.subject === 'Hello').conversationId;
   const priv = arrives(JP, 'friend@personal.com', 'Dinner', 'private words'); arrives(JP, 'assistant@realstore.com', 'Re: Hello', 'Pat asked me to set up a call.', { conversationId: thread, name: 'Sam Assistant' });
-  const draft = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${draft.id}`, { subject: 'again', body: 'again' })); good(await jp.post(`/emails/${draft.id}/approve`));
+  const draft = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${draft.id}`, { subject: 'again', body: 'again' })); await crmRepo(store).update('emails', draft.id, { status: 'queued' });
   outlook.calls.length = 0; assert.equal(good(await jp.post('/mailbox/check')).filed >= 1, true); assert.ok(!outlook.calls.some((c) => c.path.includes(priv)), 'a stranger’s message is never opened');
   const o = good(await carlos.get()); const r = o.replies.find((e) => e.fromEmail === 'assistant@realstore.com'); assert.equal(r.body, 'Pat asked me to set up a call.'); assert.equal(r.readAt, null); assert.ok(!JSON.stringify(o).includes('private words'));
   const d = await find(p.id); assert.equal(d.prospect.stage, 'talking'); assert.equal(d.prospect.followUpAt, null); assert.equal(d.emails.find((e) => e.id === draft.id).status, 'draft', 'taken back out of the queue');
@@ -227,10 +229,10 @@ test('the Sent tab lists what went out, newest first, and never drafts or incomi
   assert.ok(o.sent.every((x) => x.direction === 'out' && x.status === 'sent')); assert.deepEqual(o.sent.map((x) => x.sentAt), o.sent.map((x) => x.sentAt).sort().reverse());
 });
 
-test('a mailbox Microsoft has signed out asks to be reconnected and holds its queue', async () => {
+test('a mailbox Microsoft has signed out asks to be reconnected, and its drafts stay put', async () => {
   graph._setGraphFetchForTests(async () => json({ error: 'invalid_grant' }, 400));
-  const p = await add(jp, { company: 'Held Co', email: 'h@heldco.com', website: 'heldco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${e.id}`, { subject: 'S', body: 'B' })); good(await jp.post(`/emails/${e.id}/approve`));
-  const r = await graph.tick(store, OFFICE_HOURS); assert.equal(r.sent, 0); assert.match(good(await jp.get()).mailboxes[0].error, /new sign-in/); assert.equal((await find(p.id)).emails[0].status, 'queued');
+  const p = await add(jp, { company: 'Held Co', email: 'h@heldco.com', website: 'heldco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${e.id}`, { subject: 'S', body: 'B' }));
+  await graph.tick(store, OFFICE_HOURS); assert.match(good(await jp.get()).mailboxes[0].error, /new sign-in/); assert.equal((await find(p.id)).emails[0].status, 'draft');
 });
 
 test('Claude: suggestions only, given the facts, and drafts for several at once', async () => {

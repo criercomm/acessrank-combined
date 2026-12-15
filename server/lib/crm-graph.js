@@ -3,7 +3,7 @@ import config from './config.js';
 import { log } from './logger.js';
 import { PortalError } from './portal.js';
 import { crmRepo } from './crm-repo.js';
-import { people, fileMessage, sendEmail, runFollowUps, nextToSend, releaseStuck } from './crm.js';
+import { people, fileMessage, sendEmail, runFollowUps, releaseStuck } from './crm.js';
 
 /**
  * Microsoft 365 for prospecting: sign a mailbox in, send from it, and file replies.
@@ -197,28 +197,23 @@ export async function syncMailbox(store, mailbox) {
 
 /* ------------------------------------------------------------ scheduler --- */
 
-/** Every couple of minutes: read the mailboxes, draft due follow-ups, then send what a person approved. */
+/** Every couple of minutes: read the mailboxes, then draft follow-ups that are due. It never sends anything. */
 export async function tick(store, now = new Date()) {
   await releaseStuck(store, now);
-  // Read first: someone who has just replied or asked us to stop must not get the next email.
-  const unread = new Set();
+  // Read first: someone who has just replied or asked us to stop must not get a follow-up drafted.
   for (const b of await crmRepo(store).listKeys('mailboxes')) {
     if (!b.connected_by) continue;
-    try { await syncMailbox(store, b.mailbox); } catch (err) { unread.add(b.mailbox); log.warn('prospecting mailbox check failed', { mailbox: b.mailbox, err: err.message }); }
+    try { await syncMailbox(store, b.mailbox); } catch (err) { log.warn('prospecting mailbox check failed', { mailbox: b.mailbox, err: err.message }); }
   }
-  const drafted = await runFollowUps(store, now); let sent = 0;
-  for (const id of await nextToSend(store, now)) {
-    const e = await crmRepo(store).get('emails', id); if (!e || unread.has(e.mailbox)) continue;
-    try { await sendEmail(store, null, id, deliverWith(store)); sent++; } catch (err) { log.warn('prospecting send failed', { emailId: id, err: err.message }); }
-  }
-  return { drafted, sent };
+  const drafted = await runFollowUps(store, now);
+  return { drafted };
 }
 let timer = null; let running = false;
 export function startProspectingScheduler(getStore) {
   if (timer || !config.prospecting.schedulerEnabled) return;
   const run = async () => {
     if (running) return; running = true;
-    try { const r = await tick(await getStore()); if (r.drafted || r.sent) log.info('prospecting scheduler ran', r); }
+    try { const r = await tick(await getStore()); if (r.drafted) log.info('prospecting scheduler ran', r); }
     catch (err) { log.error('prospecting scheduler error', { err: err.message }); } finally { running = false; }
   };
   timer = setInterval(run, Math.max(30, config.prospecting.tickSeconds) * 1000); timer.unref?.();

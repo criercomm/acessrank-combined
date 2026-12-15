@@ -5,12 +5,13 @@ import { crmRepo } from './crm-repo.js';
 /**
  * Prospecting: the rules behind /portal/prospects.
  *
- * Ported from the Maybe portal's Prospecting mode (prospect list, pitch library, sending pace,
- * follow-ups a person approves, replies, opt-outs) and extended with the CRM parts: stages, owners,
+ * Ported from the Maybe portal's Prospecting mode (prospect list, pitch library, sending counts,
+ * follow-ups a person sends, replies, opt-outs) and extended with the CRM parts: stages, owners,
  * notes and calls, last contact, next step. Email itself is in crm-graph.js; Claude is in crm-ai.js.
  *
  * Three rules hold everywhere:
- *   - Nothing is emailed without a person pressing Send or Approve on that exact email.
+ *   - Nothing is emailed without a person pressing Send on that exact email. It goes out then, at any hour;
+ *     there is no queue and no schedule.
  *   - Only the person who connected a mailbox can send from it. Everyone can read and draft.
  *   - An address that asked us to stop is never emailed again, however it comes back.
  */
@@ -28,7 +29,7 @@ export const TAGS = [
   ['{{my_name}}', 'Sender’s full name'], ['{{my_first_name}}', 'Sender’s first name'], ['{{my_role}}', 'Sender’s role at Accessrank'],
 ];
 
-const OPEN = ['draft', 'queued', 'failed'];
+const OPEN = ['draft', 'queued', 'failed']; // 'queued' is left from when approved email waited its turn (until Dec 2026); it is an ordinary draft now
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'aol.com', 'me.com', 'proton.me', 'protonmail.com']);
 const DAY = 86_400_000;
@@ -196,7 +197,7 @@ const prospectOut = (p) => ({
 });
 const pitchOut = (p) => ({ id: p.id, name: p.name, kind: p.kind, useFor: p.use_for, owner: p.owner, subject: p.subject, body: p.body, updatedAt: iso(p.updated_at), updatedBy: p.updated_by || p.created_by });
 export const emailOut = (e) => ({
-  id: e.id, prospectId: e.prospect_id, mailbox: e.mailbox, direction: e.direction, kind: e.kind, status: e.status, tryNumber: e.try_number, pitchId: e.pitch_id, replyToId: e.reply_to_id,
+  id: e.id, prospectId: e.prospect_id, mailbox: e.mailbox, direction: e.direction, kind: e.kind, status: e.status === 'queued' ? 'draft' : e.status, tryNumber: e.try_number, pitchId: e.pitch_id, replyToId: e.reply_to_id,
   fromEmail: e.from_email, fromName: e.from_name, toEmail: e.to_email, subject: e.subject, body: e.body, error: e.error, writtenBy: e.written_by, approvedBy: e.approved_by, via: e.via,
   sentAt: iso(e.sent_at), readAt: iso(e.read_at), createdAt: iso(e.created_at), updatedAt: iso(e.updated_at), webLink: e.web_link, gaps: OPEN.includes(e.status) ? gaps(e) : [],
 });
@@ -226,7 +227,7 @@ export async function overview(store, session) {
   const mine = people().find((p) => p.email === session.email || (session.name && line(session.name).toLowerCase() === p.name.toLowerCase())) ?? boxes.find((b) => b.mine);
   return {
     me: { email: session.email, name: session.name, mailbox: mine?.email ?? mine?.mailbox ?? '' },
-    people: people(), stages: STAGES, noteKinds: NOTE_KINDS, tags: TAGS, settings: { ...settings, footer: footerText(settings), window: WINDOW_LABEL },
+    people: people(), stages: STAGES, noteKinds: NOTE_KINDS, tags: TAGS, settings: { ...settings, footer: footerText(settings) },
     prospects: prospects.map(prospectOut), pitches: pitches.map((p) => ({ ...pitchOut(p), used: uses[p.id] ?? 0 })),
     outbox: emails.filter((e) => e.direction === 'out' && [...OPEN, 'sending'].includes(e.status)).map(emailOut),
     sent: emails.filter((e) => e.direction === 'out' && e.status === 'sent').sort((a, b) => new Date(b.sent_at) - new Date(a.sent_at)).slice(0, SENT_SHOWN).map(emailOut),
@@ -551,7 +552,6 @@ export async function editEmail(store, session, id, input) {
   if (input.body !== undefined) f.body = block(input.body);
   if (input.mailbox !== undefined && email.kind === 'pitch') { f.mailbox = cleanMailbox(input.mailbox); f.from_email = f.mailbox; }
   const changed = ['subject', 'body', 'mailbox'].some((k) => f[k] !== undefined && f[k] !== email[k]);
-  // Approval covers the exact words: an edit puts the email back to draft.
   if (changed && email.status === 'queued') { f.status = 'draft'; f.approved_by = ''; }
   if (email.status === 'failed') f.status = 'draft';
   if (prospect && email.kind !== 'reply') f.to_email = prospect.email;
@@ -580,17 +580,6 @@ async function mayUse(store, session, email) {
   if (!box?.connected_by) throw bad(`${email.mailbox} isn’t connected to Microsoft yet. Connect it under Setup, or use Open in Outlook.`, 'not_connected', undefined, 409);
   if (!ownsMailbox(box, session)) throw bad(`Only ${name} can send from ${email.mailbox}. Your changes are saved for ${name} to send.`, 'not_yours', undefined, 403);
 }
-export async function approveEmail(store, session, id) {
-  const { repo, email, prospect } = await emailAndProspect(store, id);
-  const why = await blocked(store, email, prospect); if (why) throw bad(why, 'blocked', undefined, 409);
-  await mayUse(store, session, email);
-  const row = await repo.claimEmail(id, ['draft', 'failed'], 'queued'); if (!row) throw bad('That email is already on its way.', 'already_sent', undefined, 409);
-  return emailOut(await repo.update('emails', id, { approved_by: who(session) }));
-}
-export async function unqueueEmail(store, id) {
-  const row = await crmRepo(store).claimEmail(id, ['queued'], 'draft'); if (!row) throw bad('That email is already on its way.', 'already_sent', undefined, 409);
-  return emailOut(await crmRepo(store).update('emails', id, { approved_by: '' }));
-}
 
 /**
  * Send one email now. `deliver(email, rendered, thread)` is the mail connector; it returns the
@@ -599,8 +588,8 @@ export async function unqueueEmail(store, id) {
 export async function sendEmail(store, session, id, deliver) {
   const { repo, email, prospect } = await emailAndProspect(store, id);
   const why = await blocked(store, email, prospect); if (why) throw bad(why, 'blocked', undefined, 409);
-  if (session) await mayUse(store, session, email);
-  const claimed = await repo.claimEmail(id, session ? OPEN : ['queued'], 'sending');
+  await mayUse(store, session, email);
+  const claimed = await repo.claimEmail(id, OPEN, 'sending');
   if (!claimed) throw bad('That email is already on its way.', 'already_sent', undefined, 409);
   try {
     const history = await repo.list('emails', { prospect_id: prospect.id, mailbox: email.mailbox });
@@ -667,30 +656,17 @@ export async function runFollowUps(store, now = new Date()) {
 
 /* ================================================================= pace === */
 
-// Sending hours follow the stores' working day on the East Coast, as in the Maybe portal.
-const TZ = 'America/New_York'; const OPENS = 8; const CLOSES = 17;
-export const WINDOW_LABEL = 'Monday to Friday, 8 am to 5 pm Eastern';
+// Days and weeks are counted on the East Coast, where most of the stores are.
+const TZ = 'America/New_York';
 function eastern(date) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23', weekday: 'short' }).formatToParts(date).map((x) => [x.type, x.value]));
   return { wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), h: +p.hour, sinceMidnight: (+p.hour * 3600 + +p.minute * 60 + +p.second) * 1000 };
 }
+/** How many pitches and follow-ups a mailbox has sent, beside the numbers set as a guide. Nothing is held back by them. */
 export function pace(emails, mailbox, settings, now = new Date()) {
   const e = eastern(now); const midnight = now.getTime() - e.sinceMidnight; const monday = midnight - ((e.wd + 6) % 7) * DAY;
   const sent = emails.filter((x) => x.mailbox === mailbox && x.status === 'sent' && x.via === 'portal' && x.kind !== 'reply').map((x) => new Date(x.sent_at).getTime());
-  return { today: sent.filter((t) => t >= midnight).length, week: sent.filter((t) => t >= monday).length, daily: settings.daily, weekly: settings.weekly, waiting: emails.filter((x) => x.mailbox === mailbox && x.status === 'queued').length, last: sent.length ? Math.max(...sent) : 0, open: e.wd >= 1 && e.wd <= 5 && e.h >= OPENS && e.h < CLOSES };
-}
-/** The next approved email each mailbox may send right now: within hours, limits, and spaced across the day. */
-export async function nextToSend(store, now = new Date()) {
-  const repo = crmRepo(store); const [emails, settings] = await Promise.all([repo.list('emails', { direction: 'out' }), getSettings(store)]);
-  const out = [];
-  for (const { email: mailbox } of people()) {
-    const p = pace(emails, mailbox, settings, now);
-    if (!p.waiting || !p.open || p.today >= p.daily || p.week >= p.weekly) continue;
-    if (p.last && now.getTime() - p.last < ((CLOSES - OPENS) * 3_600_000) / p.daily) continue;
-    const queued = emails.filter((e) => e.mailbox === mailbox && e.status === 'queued').sort((a, b) => (b.kind === 'followup') - (a.kind === 'followup') || new Date(a.updated_at) - new Date(b.updated_at));
-    out.push(queued[0].id);
-  }
-  return out;
+  return { today: sent.filter((t) => t >= midnight).length, week: sent.filter((t) => t >= monday).length, daily: settings.daily, weekly: settings.weekly };
 }
 /** An email left "sending" by a restart may or may not have gone out; say so rather than send it twice. */
 export async function releaseStuck(store, now = new Date()) {

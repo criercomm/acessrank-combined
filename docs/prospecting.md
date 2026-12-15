@@ -9,21 +9,27 @@ else gets "not found", like the Repository.
 | --- | --- |
 | Prospects | The list: stage, last contact, next step, owner, priority. Import, export, bulk pitch. Each name opens a record with email, notes and history. |
 | Pitches | First emails and follow-ups, with fields that fill themselves in, and both signatures. |
-| Outbox | Every draft. Nothing is sent until a person approves it or presses Send now. |
+| Outbox | Every draft. Nothing is sent until a person opens it and presses Send; then it goes out at once. |
 | Sent | Every email that has gone out, newest first (the latest 300), with how and when it was sent and whether they replied. |
 | Replies | Mail from prospects, filed automatically once a mailbox is connected. |
-| Setup | Microsoft mailboxes, sending limits, the footer's postal address. |
+| Setup | Microsoft mailboxes, sending guide, the footer's postal address. |
 
 The jp@ / carlos@ / Both switch filters every tab. It never hides anything: both people can read and edit everything.
+
+## A batch of drafts for review
+
+Drafts arrive in the Outbox from Pitch ticked, from the follow-up drafter, or from Claude in a chat working in a signed-in portal.
+"Review drafts one by one" shows one at a time with who it goes to, our background on them, and any earlier contact with the
+company. Send or Delete brings up the next; Skip for now leaves it in the Outbox. Nothing is sent by the batch itself.
 
 ## Rules the code enforces
 
 - Only the person who signed a mailbox in to Microsoft can send from it. The other can write and edit drafts for them.
-- Approval covers the exact words. Editing an approved email puts it back to draft.
 - An email with a `{{tag}}` or `[BRACKET]` left in it can't be sent.
 - A reply that asks us to stop marks the address do not contact for both mailboxes, for good. Deleting or re-importing the prospect doesn't undo it.
-- Approved email goes out Monday to Friday, 8 am to 5 pm Eastern, 20 a day and 70 a week per mailbox (editable), spread across the day.
-- Follow-ups are drafted 4 days after an email with no reply, up to 3 emails in all (editable), and wait for approval.
+- One click on Send sends that email immediately, at any hour. There is no queue, schedule or sending window (removed Dec 2026). Anything left in the old queue shows as a draft.
+- 20 a day and 70 a week per mailbox (editable) are a guide. The Outbox says when they are passed; nothing is held back.
+- Follow-ups are drafted 4 days after an email with no reply, up to 3 emails in all (editable), and wait for someone to press Send.
 - Sample prospects (`.example` addresses) can never be emailed.
 
 ## Turning on Microsoft sending and replies
@@ -46,7 +52,7 @@ When the client secret expires or is replaced, set the new one and have both peo
 ## Settings
 
 - `ANTHROPIC_API_KEY`: the same key as the Nutrition tab. `PROSPECTING_AI=off` turns Claude off here; `PROSPECTING_AI_MODEL` changes the model.
-- `PROSPECTING_SCHEDULER=off` stops mailbox checks and queued sending on a machine. `PROSPECTING_TICK_SECONDS` (default 120) sets how often they run.
+- `PROSPECTING_SCHEDULER=off` stops mailbox checks and follow-up drafting on a machine. `PROSPECTING_TICK_SECONDS` (default 120) sets how often they run.
 - The two mailboxes on the switch are in `server/lib/config.js`, `prospecting.people`.
 
 ## Files

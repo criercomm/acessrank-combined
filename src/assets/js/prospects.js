@@ -19,6 +19,7 @@
   var openPitch = null;         // pitch id, or 'new'
   var unsaved = [];             // { dirty(), save() } for each form on screen, so one save never loses another's typing
   var noteDrafts = {};          // prospect id -> a note typed but not saved yet
+  var reviewing = null;         // going through the Outbox one draft at a time: { skipped: {} }
   var drawn = 0;                // bumps on each draw, so a late answer never overwrites a newer screen
 
   /* ------------------------------------------------------------ helpers --- */
@@ -115,7 +116,7 @@
     D.people.map(function (p) { return [p.email, p.email]; }).concat([['both', 'Both']]).forEach(function (o) {
       f.appendChild(h('label', {}, [h('input', { type: 'radio', name: 'crm-who', value: o[0], checked: who === o[0], on: { change: function () {
         if (!mayLeave()) { drawSwitch(); return; }
-        who = o[0]; remember('ar-crm-who', who); ticked = {}; say(''); draw(true);
+        who = o[0]; remember('ar-crm-who', who); ticked = {}; reviewing = null; say(''); draw(true);
       } } }), h('span', { text: o[1] })]));
     });
   }
@@ -128,7 +129,7 @@
     });
   }
   function draw(keepFocus) {
-    var r = route(); drawn++; unsaved = []; drawTabs(r.view); clear(view);
+    var r = route(); drawn++; unsaved = []; if (r.view !== 'outbox') reviewing = null; drawTabs(r.view); clear(view);
     ({ list: listView, record: recordView, pitches: pitchesView, outbox: outboxView, sent: sentView, replies: repliesView, setup: setupView })[r.view](r.id);
     if (!keepFocus) { var head = view.querySelector('h2'); if (head && document.activeElement === document.body) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); } }
   }
@@ -251,11 +252,11 @@
     var pitch = select(D.pitches.filter(function (p) { return p.kind === 'pitch'; }).map(function (p) { return [p.id, p.name]; }), ''); var from = select(people(), me());
     var intro = h('input', { type: 'checkbox' }); intro.checked = D.ai; intro.disabled = !D.ai; var list = ids.slice(0, 25);
     return h('div', {}, [
-      h('p', { class: 'crm-text', text: 'This writes one email for each ticked prospect and puts it in the Outbox. Nothing is sent until you read and approve it.' + (ids.length > 25 ? ' 25 are drafted at a time, so this takes the first 25 of ' + ids.length + '.' : '') }),
+      h('p', { class: 'crm-text', text: 'This writes one email for each ticked prospect and puts it in the Outbox. Nothing is sent until you open it and press Send.' + (ids.length > 25 ? ' 25 are drafted at a time, so this takes the first 25 of ' + ids.length + '.' : '') }),
       h('div', { class: 'crm-two' }, [field('Pitch', pitch), field('From', from)]),
       h('p', {}, h('label', { class: 'crm-check' }, [intro, D.ai ? 'Have Claude write a custom intro for each one' : 'Claude intros need the Claude key on the server'])),
       btn('Write ' + plural(list.length, 'draft'), function (b) { working(b, intro.checked ? 'Claude is writing…' : 'Writing…', function () { return api('POST', '/bulk-draft', { ids: list, pitchId: pitch.value, mailbox: from.value, intros: intro.checked }).then(function (d) {
-        var r = d.result; ticked = {}; return load().then(function () { if (who !== 'both') { who = from.value; drawSwitch(); } go('#outbox', plural(r.drafted, 'draft') + ' in the Outbox.' + (r.introsFailed ? ' Claude couldn’t write ' + plural(r.introsFailed, 'intro') + ', so those use the plain pitch.' : '') + (r.skipped.length ? ' Skipped: ' + r.skipped.join('; ') + '.' : '')); });
+        var r = d.result; ticked = {}; return load().then(function () { if (who !== 'both') { who = from.value; drawSwitch(); } reviewing = null; go('#outbox', plural(r.drafted, 'draft') + ' in the Outbox.' + (r.introsFailed ? ' Claude couldn’t write ' + plural(r.introsFailed, 'intro') + ', so those use the plain pitch.' : '') + (r.skipped.length ? ' Skipped: ' + r.skipped.join('; ') + '.' : '')); });
       }); }); }, 'btn-small--brand')]);
   }
 
@@ -285,7 +286,7 @@
 
     /* email */
     var mail = h('section', { class: 'crm-block', 'aria-label': 'Email' }); main.appendChild(mail);
-    var openOnes = d.emails.filter(function (e) { return ['draft', 'queued', 'failed', 'sending'].indexOf(e.status) >= 0; });
+    var openOnes = d.emails.filter(function (e) { return ['draft', 'failed', 'sending'].indexOf(e.status) >= 0; });
     if (p.doNotContact) { mail.appendChild(h('h3', { text: 'Email' })); mail.appendChild(h('p', { class: 'crm-text', text: 'This person asked not to be contacted, so emails are off for them on both mailboxes.' })); }
     else if (openOnes.length) openOnes.forEach(function (e) { mail.appendChild(h('h3', { text: e.kind === 'reply' ? 'Your reply' : e.kind === 'followup' ? 'Follow-up' : 'Email' })); mail.appendChild(composer(e, p, again)); });
     else {
@@ -415,9 +416,8 @@
     var actions = h('div', { class: 'crm-actions' });
     if (locked) actions.appendChild(h('p', { class: 'crm-muted', text: 'Sending now…' }));
     else {
-      if (e.status === 'queued') { actions.appendChild(h('span', { class: 'crm-muted', text: 'Approved by ' + e.approvedBy + '. It goes out in turn, ' + D.settings.window + '.' })); actions.appendChild(btn('Take it back', act('Taking back…', '/unqueue', 'Back in drafts.'))); }
-      else if (canSend) actions.appendChild(btn('Approve and queue', act('Approving…', '/approve', 'Approved. It goes out in turn, ' + D.settings.window + '.'), 'btn-small--brand'));
-      if (canSend) actions.appendChild(sure('Send now', 'Send to ' + e.toEmail + '?', act('Sending…', '/send', 'Sent to ' + e.toEmail + '.')));
+      // One click sends, there and then. The server takes the email once, so a double click can't send it twice.
+      if (canSend) actions.appendChild(btn('Send', act('Sending…', '/send', 'Sent to ' + e.toEmail + '.'), 'btn-small--brand'));
       actions.appendChild(btn('Save draft', function (b) { working(b, 'Saving…', function () { return save().then(function () { say('Draft saved.'); pv.update(); }); }); }));
       actions.appendChild(pv.button);
       var byHand = [outlook, copy, sure('I sent it', 'Sent it yourself?', act('Recording…', '/mark-sent', 'Recorded as sent.'))];
@@ -439,13 +439,38 @@
     var d = h('details', { class: 'crm-mail' }, [h('summary', {}, [h('span', {}, [h('b', { text: p.company + (p.contactName ? ', ' + p.contactName : '') }), h('small', { text: e.subject || '(no subject)' })]), h('span', { class: 'crm-mail-state' }, state)])]);
     d.addEventListener('toggle', function () { if (d.open && d.children.length === 1) d.appendChild(h('div', { class: 'crm-mail-body' }, body(p))); }); return d;
   }
+  /** What a person needs beside a draft to judge it: who it goes to, what we know, and whether we've been in touch. */
+  function aboutProspect(p) {
+    var same = D.prospects.filter(function (o) { return o.id !== p.id && p.website && site(o.website) === site(p.website) && o.lastContactAt; })[0];
+    return h('div', { class: 'crm-about' }, [
+      h('p', { class: 'crm-text' }, [h('strong', { text: [p.contactName, p.contactTitle].filter(Boolean).join(', ') || 'No contact name' }), '  ·  ' + (p.email || 'no email address yet'), p.website ? '  ·  ' : '', p.website ? link(site(p.website), p.website) : '']),
+      same ? h('p', { class: 'crm-notice', text: (same.lastContactBy || 'Someone') + ' was already in touch with ' + (same.contactName || same.email || 'someone else') + ' at this company on ' + shortDate(same.lastContactAt) + '.' }) : null,
+      h('p', { class: 'crm-muted', text: 'Last contact: ' + (p.lastContactAt ? shortDate(p.lastContactAt) + ', ' + [p.lastContactHow, p.lastContactBy].filter(Boolean).join(', ') : 'never') + '. Emails sent: ' + p.tries + '.' }),
+      p.background ? h('p', { class: 'crm-pre crm-text', text: p.background }) : null]);
+  }
+  /** One draft at a time. Send or delete brings up the next; Skip leaves it in the Outbox. */
+  function reviewView(list) {
+    var left = list.filter(function (e) { return e.status !== 'sending' && !reviewing.skipped[e.id]; }); var skippedN = Object.keys(reviewing.skipped).length;
+    var stop = btn('Back to the Outbox', function () { if (!mayLeave()) return; reviewing = null; draw(); });
+    if (!left.length) {
+      reviewing = null; view.appendChild(h('h2', { text: 'That’s all of them' }));
+      view.appendChild(h('p', { class: 'crm-text', text: skippedN ? plural(skippedN, 'draft') + ' you skipped ' + (skippedN === 1 ? 'is' : 'are') + ' still in the Outbox.' : 'No drafts are waiting.' })); view.appendChild(stop); return;
+    }
+    var e = left[0]; var p = prospect(e.prospectId) || { company: 'Deleted prospect', tries: 0 };
+    view.appendChild(h('div', { class: 'crm-top' }, [h('h2', { text: p.company }), h('div', { class: 'row-actions' }, [
+      btn('Skip for now', function () { if (!mayLeave()) return; reviewing.skipped[e.id] = true; draw(); say(''); window.scrollTo(0, 0); }), stop])]));
+    view.appendChild(h('p', { class: 'crm-muted', text: plural(left.length, 'draft') + ' to review. ' + (e.kind === 'followup' ? 'Follow-up' : e.kind === 'reply' ? 'Reply' : 'Pitch') + ' from ' + first(e.mailbox) + '.' }));
+    view.appendChild(aboutProspect(p)); view.appendChild(composer(e, p, function (m) { return refresh(m).then(function () { window.scrollTo(0, 0); }); }));
+  }
   function outboxView() {
     var list = D.outbox.filter(function (e) { return mine(e.mailbox); });
-    view.appendChild(h('h2', { text: 'Outbox' }));
-    view.appendChild(h('p', { class: 'crm-text', text: 'Drafts wait here until someone reads and approves them. Follow-ups are drafted for you ' + plural(D.settings.followUpDays, 'day') + ' after an email with no reply, up to ' + plural(D.settings.maxTries, 'email') + ' in all.' }));
-    D.people.filter(function (p) { return mine(p.email); }).forEach(function (p) { var s = D.pace[p.email]; view.appendChild(h('p', { class: 'crm-muted', text: p.email + ': ' + s.today + ' of ' + s.daily + ' sent today, ' + s.week + ' of ' + s.weekly + ' this week' + (s.waiting ? ', ' + s.waiting + ' approved and waiting' : '') + '.' })); });
-    [['Needs a look', function (e) { return e.status !== 'queued' && e.status !== 'sending'; }], ['Approved', function (e) { return e.status === 'queued' || e.status === 'sending'; }]].forEach(function (g) {
-      var rows = list.filter(g[1]); if (!rows.length && g[0] === 'Approved') return;
+    if (reviewing) { reviewView(list); return; }
+    var ready = list.filter(function (e) { return e.status !== 'sending'; }).length;
+    view.appendChild(h('div', { class: 'crm-top' }, [h('h2', { text: 'Outbox' }), ready ? btn('Review ' + plural(ready, 'draft') + (ready > 1 ? ' one by one' : ''), function () { if (!mayLeave()) return; reviewing = { skipped: {} }; say(''); draw(); window.scrollTo(0, 0); }, 'btn-small--brand') : null]));
+    view.appendChild(h('p', { class: 'crm-text', text: 'Drafts wait here until you open one and press Send. It goes out straight away, at any hour. Follow-ups are drafted for you ' + plural(D.settings.followUpDays, 'day') + ' after an email with no reply, up to ' + plural(D.settings.maxTries, 'email') + ' in all.' }));
+    D.people.filter(function (p) { return mine(p.email); }).forEach(function (p) { var s = D.pace[p.email]; view.appendChild(h('p', { class: 'crm-muted', text: p.email + ': ' + s.today + ' sent today, ' + s.week + ' this week.' + (s.today >= s.daily || s.week >= s.weekly ? ' That’s past the guide of ' + s.daily + ' a day and ' + s.weekly + ' a week. You can still send, but a lot of cold email in a short time can land in spam.' : '') })); });
+    [['Drafts', function (e) { return e.status !== 'sending'; }], ['Sending now', function (e) { return e.status === 'sending'; }]].forEach(function (g) {
+      var rows = list.filter(g[1]); if (!rows.length && g[0] === 'Sending now') return;
       var s = h('section', { class: 'portal-section' }, h('h3', { text: g[0] + (rows.length ? ' (' + rows.length + ')' : '') }));
       if (!rows.length) s.appendChild(h('p', { class: 'crm-text', text: 'Nothing waiting. Tick prospects on the Prospects tab and press Pitch ticked to write some.' }));
       rows.forEach(function (e) { s.appendChild(mailRow(e, [(e.kind === 'followup' ? 'Follow-up' : e.kind === 'reply' ? 'Reply' : 'Pitch') + ' from ' + first(e.mailbox), e.status === 'failed' ? h('span', { class: 'crm-tag is-bad', text: 'Didn’t send' }) : e.gaps.length ? h('span', { class: 'crm-tag', text: 'Needs filling in' }) : null], function (p) { return composer(e, p, refresh); })); });
@@ -552,8 +577,8 @@
     });
     view.appendChild(m);
     var s = D.settings; var address = input(s.address); var daily = input(s.daily, { type: 'number', min: 1, max: 100 }); var weekly = input(s.weekly, { type: 'number', min: 1, max: 400 }); var days = input(s.followUpDays, { type: 'number', min: 1, max: 30 }); var tries = input(s.maxTries, { type: 'number', min: 1, max: 6 });
-    view.appendChild(h('section', { class: 'portal-section', 'aria-labelledby': 'crm-send' }, [h('h3', { id: 'crm-send', text: 'Sending' }), h('p', { class: 'crm-text', text: 'Approved email goes out ' + s.window + ', spread across the day. Send now skips the hours and the limits.' }),
-      h('div', { class: 'crm-four' }, [field('Emails a day, each', daily), field('Emails a week, each', weekly), field('Days before a follow-up', days), field('Emails in all', tries)]),
+    view.appendChild(h('section', { class: 'portal-section', 'aria-labelledby': 'crm-send' }, [h('h3', { id: 'crm-send', text: 'Sending' }), h('p', { class: 'crm-text', text: 'An email goes out the moment you press Send, at any hour. The daily and weekly numbers are only a guide: the Outbox tells you when you pass them, because a lot of cold email in a short time can land in spam.' }),
+      h('div', { class: 'crm-four' }, [field('Guide: emails a day, each', daily), field('Guide: emails a week, each', weekly), field('Days before a follow-up', days), field('Emails in all', tries)]),
       s.address ? null : h('p', { class: 'crm-notice', text: 'There’s no postal address in the footer yet. US law (CAN-SPAM) requires one on sales email. A PO box or a business mailbox service counts, so it needn’t be a home address.' }),
       field('Postal address for the footer', address, 'It appears as: ' + s.footer),
       btn('Save', function (b) { working(b, 'Saving…', function () { return api('PUT', '/settings', { address: address.value, daily: daily.value, weekly: weekly.value, followUpDays: days.value, maxTries: tries.value }).then(function () { return refresh('Saved.'); }); }); }, 'btn-small--brand')]));

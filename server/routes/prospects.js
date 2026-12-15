@@ -89,7 +89,7 @@ prospects.put('/pitches/:id', wrap(async (req, res) => ok(res, { pitch: await cr
 prospects.delete('/pitches/:id', wrap(async (req, res) => { await crm.deletePitch(await getStore(), req.params.id); ok(res); }));
 prospects.put('/signatures/:mailbox', wrap(async (req, res) => ok(res, { signature: await crm.saveSignature(await getStore(), req.portal, req.params.mailbox, req.body ?? {}) })));
 prospects.get('/signatures/:mailbox/preview', wrap(async (req, res) => sendPreview(res, crm.signatureHtml(await crm.getSignature(await getStore(), req.params.mailbox)))));
-prospects.put('/settings', wrap(async (req, res) => { const s = await crm.saveSettings(await getStore(), req.portal, req.body ?? {}); ok(res, { settings: { ...s, footer: crm.footerText(s), window: crm.WINDOW_LABEL } }); }));
+prospects.put('/settings', wrap(async (req, res) => { const s = await crm.saveSettings(await getStore(), req.portal, req.body ?? {}); ok(res, { settings: { ...s, footer: crm.footerText(s) } }); }));
 
 /* ---- previews ---- */
 /** An email on a page of its own. Mail needs inline styles, which the site's policy forbids, so it gets a policy that allows those and nothing that runs. */
@@ -119,8 +119,6 @@ prospects.get('/emails/:id/render', wrap(async (req, res) => {
   const store = await getStore(); const e = await crmRepo(store).get('emails', req.params.id); if (!e) throw new PortalError('That email no longer exists.', { code: 'not_found', status: 404 });
   const why = await crm.blocked(store, e, await crmRepo(store).get('prospects', e.prospect_id)); ok(res, { ...(await crm.renderEmail(store, e)), to: e.to_email, blocked: why });
 }));
-prospects.post('/emails/:id/approve', wrap(async (req, res) => ok(res, { email: await crm.approveEmail(await getStore(), req.portal, req.params.id) })));
-prospects.post('/emails/:id/unqueue', wrap(async (req, res) => ok(res, { email: await crm.unqueueEmail(await getStore(), req.params.id) })));
 prospects.post('/emails/:id/send', wrap(async (req, res) => { const store = await getStore(); const email = await crm.sendEmail(store, req.portal, req.params.id, deliverWith(store)); log.info('prospecting email sent', { emailId: email.id, mailbox: email.mailbox, by: req.portal.email }); ok(res, { email }); }));
 prospects.post('/emails/:id/mark-sent', wrap(async (req, res) => ok(res, { email: await crm.markSentByHand(await getStore(), req.portal, req.params.id) })));
 prospects.post('/emails/:id/reply', wrap(async (req, res) => ok(res, { email: await crm.draftReply(await getStore(), req.portal, req.params.id) })));
