@@ -33,6 +33,13 @@ const notFound = () => new PortalError('That panel is no longer here.', { code: 
 
 /* --- scans: one at a time (reading photos is heavy), progress kept in memory --------------------------- */
 const scans = new Map();
+/** When this server started. A list or scan that began before that was lost in a restart, so the page is told at once. */
+const STARTED = Date.now();
+function lost(req, what) {
+  const began = Date.parse(String(req.query.began ?? ''));
+  if (Number.isFinite(began) && began < STARTED) return new PortalError(what, { code: 'restarted', status: 410 });
+  return null;
+}
 const scanSummary = (s) => ({ id: s.id, url: s.url, product: s.product, status: s.status, startedAt: s.startedAt, finishedAt: s.finishedAt || null, startedBy: s.startedBy, done: s.done, total: s.total, found: s.found, saved: s.saved, kept: s.kept, pageOnly: !!s.pageOnly, platform: s.platform || '', noProductsFound: !!s.noProductsFound, products: s.products || 0, productsDone: s.productsDone || 0, productName: s.productName || '', productsWithout: s.productsWithout || [], stopped: s.stopped || '', photos: s.photos || 0, error: s.error || null, chosen: !!s.chosen, unread: s.unread || [], aiError: s.aiError || '', aiEmpty: s.aiEmpty || 0, reviews: s.reviews || 0, packs: s.packs || [], moved: s.moved || 0, same: s.same || 0, parts: s.parts || 0 });
 /**
  * After the chosen photos are read: every product with more than one label photo gets its product review
@@ -244,7 +251,7 @@ nutrition.post('/finds', wrap(async (req, res) => {
 
 nutrition.get('/finds/:id', wrap(async (req, res) => {
   const find = finds.get(String(req.params.id));
-  if (!find) throw new PortalError('That list of photos is no longer here.', { code: 'not_found', status: 404 });
+  if (!find) throw lost(req, 'The site restarted while the photos were being listed, usually because an update went live, so the list was lost. Nothing was saved or changed. Press “Find the label photos” to start again.') ?? new PortalError('That list of photos is no longer here.', { code: 'not_found', status: 404 });
   res.json({ ok: true, find: findSummary(find, { full: find.status === 'done' }) });
 }));
 
@@ -266,7 +273,7 @@ nutrition.post('/ai-check', wrap(async (req, res) => {
 
 nutrition.get('/scans/:id', wrap(async (req, res) => {
   const scan = scans.get(String(req.params.id));
-  if (!scan) throw new PortalError('That scan is no longer here.', { code: 'not_found', status: 404 });
+  if (!scan) throw lost(req, 'The site restarted while the photos were being read, usually because an update went live, so the reading stopped. Labels read before that are saved. Find the label photos and read them again to finish.') ?? new PortalError('That scan is no longer here.', { code: 'not_found', status: 404 });
   res.json({ ok: true, scan: scanSummary(scan) });
 }));
 
@@ -392,7 +399,7 @@ async function buildReview(repo, like, parts, by, { auto = false } = {}) {
   const others = [...new Map(all.filter((r) => productKey(r) !== productKey(like)).map((r) => [productKey(r), r.product])).values()];
   // The list leaves out each reading's details (who read it, the name on the label); fetch them in full.
   parts = (await Promise.all(parts.map((r) => repo.get(r.id)))).filter(Boolean);
-  const picked = chooseSources(parts.map((r) => ({ id: r.id, label: sourceLabel(r), status: r.status, content: r.content, labelName: r.read?.ai?.labelName || '', readers: r.read?.panel?.readers ?? 1 })), { product: like.product, others });
+  const picked = chooseSources(parts.map((r) => ({ id: r.id, label: sourceLabel(r), status: r.status, content: r.content, labelName: r.read?.ai?.labelName || '', readers: r.read?.panel?.readers ?? 1, unplaced: r.read?.panel?.unplaced ?? [] })), { product: like.product, others });
   if (!picked.content) return { row: null, pack: picked.pack };
   const row = await repo.addManual({ store: like.store, product: like.product, handle: like.handle, productUrl: like.product_url, source: 'assembled', by, content: picked.content,
     read: { from: picked.from, review: { flags: picked.flags, strays: picked.strays, auto, agree: picked.agree } } });

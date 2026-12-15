@@ -68,6 +68,7 @@
   var productsCount = root.querySelector('[data-nut-products-count]');
   var productsHint = root.querySelector('[data-nut-products-hint]');
   var PIECE = { approved: 'Approved', pending: 'To review', conflict: 'Two approved sources disagree', missing: 'Missing' };
+  var openedRead = false; // "Read a store's photos" was opened by the page, not by a person
   var nutrients = []; var open = null; var dirty = false; var poll = null; var lastOpener = null;
 
   /* ------------------------------------------------------------ the list --- */
@@ -84,6 +85,9 @@
         storeFilter.appendChild(h('option', { value: s.store, text: host(s.store) + ' (' + s.pending + ' to review, ' + s.approved + ' approved)' }));
       });
       storeFilter.value = chosen;
+      // With no store chosen the page has nothing to check, so the way to start one is open in front of you.
+      var readPart = root.querySelector('[data-nut-more="read"]');
+      if (!chosen) { readPart.open = true; openedRead = true; } else if (openedRead && pick.hidden) { readPart.open = false; openedRead = false; }
       fillBatchStores(data.stores);
       clear(list);
       data.panels.forEach(function (p) {
@@ -335,13 +339,22 @@
   storeFilter.addEventListener('change', function () { remember(storeFilter.value); skipped = {}; currentKey = null; if (batchStore && storeFilter.value) { batchStore.value = storeFilter.value; batchBody.hidden = true; } load().catch(fail); });
   statusFilter.addEventListener('change', function () { load().catch(fail); });
   function fail(error) { setStatus(error.message, 'error'); }
+  /** After a read, move to the store that was read, so its labels are on screen and not behind the store list. */
+  function showStore(url) {
+    return load().then(function (data) {
+      var s = data.stores.filter(function (x) { return host(x.store) === host(url); })[0];
+      if (!s || storeFilter.value === s.store) return;
+      storeFilter.value = s.store; remember(s.store); skipped = {}; currentKey = null;
+      return load();
+    }).catch(fail);
+  }
 
   /* ------------------------------------------------------------- scanning --- */
   function watch(scan) {
     startBtn.disabled = true;
     var misses = 0;
     var tick = function () {
-      api('GET', BASE + '/scans/' + scan.id).then(function (data) {
+      api('GET', BASE + '/scans/' + scan.id + '?began=' + encodeURIComponent(scan.startedAt)).then(function (data) {
         var s = data.scan;
         misses = 0;
         if (s.status === 'running' && s.chosen) {
@@ -364,17 +377,18 @@
             + (s.parts ? ' ' + plural(s.parts, 'photo') + ' ' + (s.parts === 1 ? 'is' : 'are') + ' a pack’s own ' + (s.parts === 1 ? 'label' : 'labels') + ' (a different size from the product sold on its own) and ' + (s.parts === 1 ? 'is' : 'are') + ' listed under the pack’s name.' : '')
             + (s.same ? ' ' + plural(s.same, 'listing') + ' ' + (s.same === 1 ? 'uses' : 'use') + ' another listing’s label, so that label is checked once.' : '')
             + (s.packs && s.packs.length ? ' Set up as packs: ' + s.packs.join('; ') + '.' : ''), s.unread.length || s.aiError || s.aiEmpty ? 'error' : 'success');
-          load().catch(fail);
+          showStore(s.url);
           return;
         }
         var none = s.productsWithout.length ? ' No panel was found for ' + plural(s.productsWithout.length, 'product') + ': ' + s.productsWithout.slice(0, 12).join(', ') + (s.productsWithout.length > 12 ? ' and more' : '') + '.' : '';
         var early = s.stopped ? ' It stopped early because ' + s.stopped + ', after ' + s.productsDone + ' of ' + plural(s.products, 'product') + '. Run it again to carry on: panels already found are kept.' : '';
         setStatus('Finished ' + host(s.url) + ': ' + plural(s.found, 'panel') + ' found across ' + plural(s.productsDone, 'product') + ' (' + plural(s.total, 'photo') + ' looked at of ' + s.photos + '). ' + s.saved + ' saved to review' + (s.kept ? ', ' + s.kept + ' already edited or reviewed and left as they were' : '') + '.' + (s.noProductsFound ? ' We couldn’t find a product list or a sitemap on this site, so only the home page was read. Enter its product pages one at a time.' : s.pageOnly ? ' Only that one page was read. Enter the site’s home page to go through every product.' : s.platform === 'woocommerce' ? ' (A WooCommerce store: read from its product list.)' : s.platform === 'sitemap' ? ' (Product pages found through the site’s sitemap.)' : '') + none + early, 'success');
-        load().catch(fail);
+        showStore(s.url);
       }).catch(function (error) {
         // The site runs on more than one server and only the one doing the scan knows about it, so a
         // "not here" answer usually means the question reached the other one. Keep asking for two minutes.
         misses += 1;
+        if (error.code === 'restarted') { poll = null; startBtn.disabled = false; fail(error); openMore('read'); load().catch(function () {}); return; }
         if (misses < 40) { poll = setTimeout(tick, 3000); return; }
         poll = null; startBtn.disabled = false; fail(error);
       });
@@ -442,7 +456,7 @@
     findBtn.disabled = true;
     var misses = 0;
     var tick = function () {
-      api('GET', BASE + '/finds/' + find.id).then(function (data) {
+      api('GET', BASE + '/finds/' + find.id + '?began=' + encodeURIComponent(find.startedAt)).then(function (data) {
         misses = 0;
         var f = data.find;
         if (f.status === 'running') {
@@ -457,6 +471,7 @@
         showFound(f);
       }).catch(function (error) {
         misses += 1;
+        if (error.code === 'restarted') { findPoll = null; findBtn.disabled = false; fail(error); return; }
         if (misses < 40) { findPoll = setTimeout(tick, 3000); return; }
         findPoll = null; findBtn.disabled = false; fail(error);
       });
@@ -625,7 +640,7 @@
     if (panel.productUrl) photoBox.appendChild(h('p', {}, [h('a', { href: panel.productUrl, target: '_blank', rel: 'noopener', text: 'Open the product page (new tab)' })]));
 
     clear(fields);
-    var flags = (panel.reviewFlags || []).concat(k.flags).concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read|free reader alone/.test(f); }));
+    var flags = (panel.reviewFlags || []).concat(k.flags).concat(panel.readFlags.filter(function (f) { return /too small|odd characters|mixed up|readings disagreed|Tidied from the readings|asterisks|also says "May contain|two readings|only one of the two|hard to read|free reader alone|has no row for/.test(f); }));
     if (flags.length) {
       fields.appendChild(h('h3', { text: 'Check first' }));
       fields.appendChild(h('ul', { class: 'nut-flags' }, flags.map(function (f) { return h('li', { text: f }); })));

@@ -23,30 +23,49 @@ const require = createRequire(import.meta.url);
  * misreads and mark the rest as unverified; they don't replace that review.
  */
 
-export const NUTRITION_VERSION = '0.11.0';
+export const NUTRITION_VERSION = '0.12.0';
 
 /** FDA Daily Values (2016 label rules), used to check an amount against its % Daily Value. */
 const NUTRIENTS = [
   { key: 'totalFat', label: 'Total Fat', re: /[tl1i]otal\s*fat/i, unit: 'g', dv: 78 },
-  { key: 'saturatedFat', label: 'Saturated Fat', re: /sat(?:urated|\.)?\s*fat/i, unit: 'g', dv: 20, indent: 1 },
+  { key: 'saturatedFat', label: 'Saturated Fat', re: /(?<!un)sat(?:urated|\.)?\s*fat/i, unit: 'g', dv: 20, indent: 1 },
   { key: 'transFat', label: 'Trans Fat', re: /trans\s*fat/i, unit: 'g', indent: 1 },
+  { key: 'polyunsaturatedFat', label: 'Polyunsaturated Fat', re: /poly\s*-?\s*unsat(?:urated|\.)?\s*fat/i, unit: 'g', indent: 1, extra: true },
+  { key: 'monounsaturatedFat', label: 'Monounsaturated Fat', re: /mono\s*-?\s*unsat(?:urated|\.)?\s*fat/i, unit: 'g', indent: 1, extra: true },
   { key: 'cholesterol', label: 'Cholesterol', re: /cholest(?:erol|\.)?/i, unit: 'mg', dv: 300 },
   { key: 'sodium', label: 'Sodium', re: /sodium/i, unit: 'mg', dv: 2300 },
   { key: 'totalCarbohydrate', label: 'Total Carbohydrate', re: /[tl1i]otal\s*carb(?:ohydrates?|\.)?/i, unit: 'g', dv: 275 },
-  { key: 'dietaryFiber', label: 'Dietary Fiber', re: /(?:dietary\s*)?fib(?:er|re)/i, unit: 'g', dv: 28, indent: 1 },
+  { key: 'dietaryFiber', label: 'Dietary Fiber', re: /(?<!soluble\s{0,3})(?:dietary\s*)?fib(?:er|re)/i, unit: 'g', dv: 28, indent: 1 },
+  { key: 'solubleFiber', label: 'Soluble Fiber', re: /(?<!in)soluble\s*fib(?:er|re)/i, unit: 'g', indent: 2, extra: true },
+  { key: 'insolubleFiber', label: 'Insoluble Fiber', re: /insoluble\s*fib(?:er|re)/i, unit: 'g', indent: 2, extra: true },
   { key: 'totalSugars', label: 'Total Sugars', re: /[tl1i]otal\s*sugars?/i, unit: 'g', indent: 1 },
   { key: 'addedSugars', label: 'Added Sugars', re: /added\s*sugars?/i, unit: 'g', dv: 50, indent: 2, amountFirst: true },
+  { key: 'sugarAlcohol', label: 'Sugar Alcohol', re: /sugar\s*alcohols?/i, unit: 'g', indent: 1, extra: true },
   { key: 'protein', label: 'Protein', re: /protein/i, unit: 'g', dv: 50, dvOptional: true },
   { key: 'vitaminD', label: 'Vitamin D', re: /vit(?:amin|\.)?\s*d/i, unit: 'mcg', dv: 20, micro: true },
   { key: 'calcium', label: 'Calcium', re: /calcium/i, unit: 'mg', dv: 1300, micro: true },
   { key: 'iron', label: 'Iron', re: /iron/i, unit: 'mg', dv: 18, micro: true },
   { key: 'potassium', label: 'Potassium', re: /potas(?:sium|s?\.?)/i, unit: 'mg', dv: 4700, micro: true },
+  // The rest are printed only when a label claims them or the maker chooses to (21 CFR 101.9(c)(8)). They are
+  // never reported as missing; when a label has one, leaving it out would publish an incomplete panel.
+  ...[
+    ['vitaminA', 'Vitamin A', /vit(?:amin|\.)?\s*a\b/i, 'mcg', 900], ['vitaminC', 'Vitamin C', /vit(?:amin|\.)?\s*c\b/i, 'mg', 90],
+    ['vitaminE', 'Vitamin E', /vit(?:amin|\.)?\s*e\b/i, 'mg', 15], ['vitaminK', 'Vitamin K', /vit(?:amin|\.)?\s*k\b/i, 'mcg', 120],
+    ['thiamin', 'Thiamin', /thiamine?/i, 'mg', 1.2], ['riboflavin', 'Riboflavin', /riboflavin/i, 'mg', 1.3], ['niacin', 'Niacin', /niacin/i, 'mg', 16],
+    ['vitaminB6', 'Vitamin B6', /vit(?:amin|\.)?\s*b\s*-?6\b/i, 'mg', 1.7], ['folate', 'Folate', /folate/i, 'mcg', 400], ['vitaminB12', 'Vitamin B12', /vit(?:amin|\.)?\s*b\s*-?12\b/i, 'mcg', 2.4],
+    ['biotin', 'Biotin', /biotin/i, 'mcg', 30], ['pantothenicAcid', 'Pantothenic Acid', /pantothenic\s*acid/i, 'mg', 5], ['choline', 'Choline', /choline/i, 'mg', 550],
+    ['phosphorus', 'Phosphorus', /phosphorus/i, 'mg', 1250], ['iodine', 'Iodine', /iodine/i, 'mcg', 150], ['magnesium', 'Magnesium', /magnesium/i, 'mg', 420],
+    ['zinc', 'Zinc', /zinc/i, 'mg', 11], ['selenium', 'Selenium', /selenium/i, 'mcg', 55], ['copper', 'Copper', /copper/i, 'mg', 0.9],
+    ['manganese', 'Manganese', /manganese/i, 'mg', 2.3], ['chromium', 'Chromium', /chromium/i, 'mcg', 35], ['molybdenum', 'Molybdenum', /molybdenum/i, 'mcg', 45], ['chloride', 'Chloride', /chloride/i, 'mg', 2300],
+  ].map(([key, label, re, unit, dv]) => ({ key, label, re, unit, dv, micro: true, extra: true })),
 ];
+// Labels may round a vitamin's or mineral's % to the nearest 2 up to 10%, 5 up to 50% and 10 above that.
+const dvRoom = (n, dv) => (n.extra && dv > 50 ? 6 : n.extra && dv > 10 ? 3 : 2);
 const CORE = ['totalFat', 'sodium', 'totalCarbohydrate', 'protein'];
 const ALLERGENS = ['milk', 'egg', 'eggs', 'fish', 'shellfish', 'crustacean', 'tree nuts', 'peanuts', 'wheat', 'soy', 'soybeans', 'sesame'];
 
 /** Does this amount give this % Daily Value, within label rounding? */
-const dvFits = (n, amount, dv) => Math.abs(Math.round((amount / n.dv) * 100) - dv) <= 2;
+const dvFits = (n, amount, dv) => Math.abs(Math.round((amount / n.dv) * 100) - dv) <= dvRoom(n, dv);
 const trim = (x) => Number(x.toFixed(2));
 
 /**
@@ -82,6 +101,7 @@ function fixDigits(t) {
     .replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
 }
 const AMOUNT = '(<\\s*)?(\\d{1,4}(?:\\.\\d)?)\\s*(mcg|mg|g)\\b';
+const AMOUNT_FINE = '(<\\s*)?(\\d{1,4}(?:\\.\\d{1,2})?)\\s*(mcg|mg|g)\\b'; // copper and some vitamins print two decimals ("0.25mg")
 
 /** Does this text look like it came from a nutrition panel or an ingredient list? */
 export function looksLikePanel(text) {
@@ -323,7 +343,7 @@ export function parsePanel(readings) {
     for (const t of texts) {
       const src = n.amountFirst
         ? new RegExp(`${AMOUNT}\\s*${n.re.source}[^\\d\\n]{0,8}(\\d{1,3})?\\s*(%)?`, 'gi')
-        : new RegExp(`${n.re.source}[^\\d<\\n]{0,6}${AMOUNT}[^\\d\\n%]{0,6}(\\d{1,3})?\\s*(%)?`, 'gi');
+        : new RegExp(`${n.re.source}[^\\d<\\n]{0,6}${n.extra ? AMOUNT_FINE : AMOUNT}[^\\d\\n%]{0,6}(\\d{1,3})?\\s*(%)?`, 'gi');
       for (const x of t.matchAll(src)) {
         const amount = Number(x[2]); const unit = x[3].toLowerCase();
         const dv = x[4] !== undefined && x[5] ? Number(x[4]) : null;
@@ -331,7 +351,7 @@ export function parsePanel(readings) {
       }
     }
     if (!cands.length) continue;
-    const ok = (c) => c.unit === n.unit && (n.dv && c.dv !== null ? Math.abs(Math.round((c.amount / n.dv) * 100) - c.dv) <= 2 : false);
+    const ok = (c) => c.unit === n.unit && (n.dv && c.dv !== null ? dvFits(n, c.amount, c.dv) : false);
     const pick = cands.find(ok) || cands.find((c) => c.unit === n.unit) || cands[0];
     const row = { key: n.key, label: n.label, indent: n.indent || 0, amount: pick.amount, unit: pick.unit, lessThan: pick.lessThan, dailyValue: pick.dv, check: 'unverified', note: '' };
     if (pick.unit !== n.unit) {
@@ -345,7 +365,7 @@ export function parsePanel(readings) {
     }
     else if (n.dv && pick.dv !== null) {
       const expect = Math.round((pick.amount / n.dv) * 100);
-      if (Math.abs(expect - pick.dv) <= 2) row.check = 'ok';
+      if (dvFits(n, pick.amount, pick.dv)) row.check = 'ok';
       else { row.check = 'doubt'; row.note = `${pick.amount}${pick.unit} would be about ${expect}% of the daily value, but ${pick.dv}% was read. ${mismatchHint(n, pick.amount, pick.dv)}`; }
     } else if (!n.dv) row.note = 'No % Daily Value exists for this, so it can only be checked by eye.';
     else row.note = n.dvOptional ? 'No % Daily Value was read (labels may leave it off for protein).' : 'The % Daily Value was not read, so the amount is unconfirmed.';
@@ -398,6 +418,9 @@ export function parsePanel(readings) {
   return out;
 }
 
+/** Lines printed in the panel that the form has no row for. Said every time: a panel published without them is incomplete. */
+const unplacedFlag = (lines) => `The label also lists ${lines.map((l) => `"${l}"`).join(', ')}, which this form has no row for, so ${lines.length === 1 ? 'it is' : 'they are'} not in the values below. Don’t approve this label until we’ve decided how to show ${lines.length === 1 ? 'it' : 'them'}.`;
+
 /**
  * Two readers, one result. `panel` is what the free reader made of the photo; `ai` is Claude's transcription
  * (see nutrition-ai.js). Claude's values are used where it gave one, the free reader's fill the gaps, and
@@ -442,9 +465,11 @@ export function mergeAi(panel, ai) {
     flags.push('Found by only one of the two readings: the ingredient list. Check it word by word.');
     flags.push(...panel.flags.filter((f) => /readings disagreed|Tidied from the readings|asterisks|also says "May contain|odd characters/.test(f)));
   }
+  const unplaced = ai.otherLines ?? [];
+  if (unplaced.length) flags.push(unplacedFlag(unplaced));
   if (ai.hardToRead.length) flags.push(`Marked as hard to read in the photo: ${ai.hardToRead.join('; ')}. Look at ${ai.hardToRead.length === 1 ? 'it' : 'these'} first.`);
   flags.push(...panel.flags.filter((f) => /too small or soft/.test(f)));
-  const merged = { ...panel, flags, readers: 2, found: { nutrition: content.nutrients.length >= 3, ingredients: !!content.ingredients } };
+  const merged = { ...panel, flags, readers: 2, unplaced, found: { nutrition: content.nutrients.length >= 3, ingredients: !!content.ingredients } };
   return { content, panel: merged };
 }
 
@@ -635,6 +660,7 @@ export function chooseSources(parts, { product = '', others = [] } = {}) {
       const donor = nut.find((r) => r.content[field]);
       if (donor) { content[field] = donor.content[field]; flags.push(`${field === 'servingSize' ? 'Serving size' : 'Servings per container'} is missing on ${n.label}, so it was taken from ${donor.label}. Check it belongs to the same label.`); }
     }
+    if (n.unplaced?.length) flags.push(unplacedFlag(n.unplaced));
     let told = 0;
     for (const r of nut.slice(1)) {
       const d = factDiffs(n.content, r.content).filter((x) => x !== 'Serving size' || (n.content.servingSize && r.content.servingSize));
@@ -673,7 +699,7 @@ export function toContent(panel) {
   };
 }
 
-const num = (v, max) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 10) / 10 : NaN; };
+const num = (v, max) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 1000) / 1000 : NaN; };
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Tidy and validate content sent by the review form. Throws { field, message } on a bad value. */
@@ -683,7 +709,7 @@ export function cleanContent(raw) {
   const calories = num(c.calories, 5000);
   if (Number.isNaN(calories)) throw bad('calories', 'Calories should be a number.');
   const seen = new Set(); const nutrients = [];
-  for (const r of Array.isArray(c.nutrients) ? c.nutrients.slice(0, 30) : []) {
+  for (const r of Array.isArray(c.nutrients) ? c.nutrients.slice(0, 80) : []) {
     const def = NUTRIENTS.find((n) => n.key === r?.key);
     if (!def || seen.has(def.key)) continue;
     seen.add(def.key);
@@ -876,7 +902,7 @@ export function checkContent(content) {
     else if (r.unit !== n.unit) { row.check = 'doubt'; row.note = `This is normally in ${n.unit}.`; }
     else if (n.dv && r.dailyValue !== null) {
       const expect = Math.round((r.amount / n.dv) * 100);
-      if (Math.abs(expect - r.dailyValue) <= 2) row.check = 'ok';
+      if (dvFits(n, r.amount, r.dailyValue)) row.check = 'ok';
       else { row.check = 'doubt'; row.note = `${r.amount}${r.unit} would be about ${expect}% of the daily value, not ${r.dailyValue}%. ${mismatchHint(n, r.amount, r.dailyValue)}`; }
     } else if (!n.dv) row.note = 'No % Daily Value exists for this; confirm it by eye.';
     else row.note = n.dvOptional ? 'No % Daily Value given (labels may leave it off for protein); confirm by eye.' : 'No % Daily Value given; confirm by eye.';
@@ -1131,13 +1157,14 @@ export async function listStoreImages(rawUrl, { product = null, maxProducts = 25
   if (!/json/.test(type)) throw Object.assign(new Error("The site didn't return a Shopify product list (it isn't a Shopify store, or it's showing a bot check)."), { notShopify: true });
   const { products = [] } = await res.json();
   const out = [];
+  const all = products.map((p) => ({ title: p.title, handle: p.handle, url: new URL(`/products/${p.handle}`, url.origin).href }));
   for (const p of products) {
     if (product && p.handle !== String(product).replace(/^.*\/products\//, '').replace(/[/?#].*$/, '')) continue;
     for (const [i, img] of (p.images || []).entries()) {
       out.push({ product: p.title, handle: p.handle, productUrl: new URL(`/products/${p.handle}`, url.origin).href, src: img.src, alt: img.alt || '', position: i + 1, width: img.width, height: img.height });
     }
   }
-  return { origin: url.origin, products: products.length, images: out };
+  return { origin: url.origin, products: products.length, images: out, all };
 }
 
 const decode = (t) => String(t).replace(/&amp;/g, '&').replace(/&#0?39;|&apos;|&#8217;/g, "'").replace(/&quot;/g, '"').replace(/&#8211;|&ndash;/g, '-').replace(/\s+/g, ' ').trim();
@@ -1340,11 +1367,14 @@ async function sitemapProducts(origin, max = 300) {
  */
 export async function listSite(rawUrl, { product = null } = {}) {
   const { url } = await validateScanTarget(rawUrl);
+  // A product page's address means that product, on Shopify as anywhere else.
+  const fromPath = product ? null : (url.pathname.match(/\/products\/([^/]+)\/?$/) || [])[1] ?? null;
   try {
-    const list = await listStoreImages(url.href, { product });
+    const list = await listStoreImages(url.href, { product: product ?? (fromPath && decodeURIComponent(fromPath)) });
+    if (fromPath && !list.images.length) throw Object.assign(new Error('That product is not on the store’s list.'), { notShopify: true });
     const byProduct = new Map();
     for (const img of list.images) { const g = byProduct.get(img.productUrl) ?? { title: img.product, url: img.productUrl, images: [] }; g.images.push(img); byProduct.set(img.productUrl, g); }
-    return { origin: url.origin, platform: 'shopify', products: [...byProduct.values()] };
+    return { origin: url.origin, platform: 'shopify', products: [...byProduct.values()], all: list.all };
   } catch (err) { if (!err.notShopify) throw err; }
   if (url.pathname.replace(/\/+$/, '') !== '') return { origin: url.origin, platform: 'page', products: [{ title: '', url: url.href, images: null }] };
   const woo = await wooProducts(url.origin).catch(() => []);
@@ -1495,16 +1525,33 @@ export async function findLabelPhotos(rawUrl, { product = null, maxPhotos = 600,
       onProgress({ done: pagesRead, total: site.products.length, stage: 'pages' });
     }
   }
+  // Page order only settles whose label is whose when every page could be read. The file name usually says the
+  // flavour outright ("Nutrition-Facts_Zesty-Caesar.png"), so when it fits one other product better than the
+  // page the image was given to, that product gets it, even one that was not asked for or whose page was not read.
+  const found = new Map(); // image key -> image
+  for (const list of pageImages.values()) for (const c of list) if (!found.has(c.key)) found.set(c.key, c);
+  if (found.size && site.all?.length > 1) {
+    const fit = titleMatcher(site.all.map((t) => t.title)); const titleAt = new Map(site.all.map((t) => [t.url, t.title]));
+    for (const key of found.keys()) {
+      let name = key.split('/').pop(); try { name = decodeURIComponent(name); } catch { /* keep as is */ }
+      name = name.replace(/\.\w+$/, '').replace(/nutrition(?:al)?|supplement|facts?|ingredients?|allergens?|labels?|panels?|nfp|image|img/gi, ' ').replace(/[_\W]+/g, ' ');
+      const fits = site.all.map((t) => ({ t, n: fit(name, t.title) })).sort((a, b) => b.n - a.n);
+      const own = fit(name, titleAt.get(owner.get(key)) ?? '');
+      if (fits[0].n > own && fits[0].n > fits[1].n) owner.set(key, fits[0].t.url);
+    }
+    const listed = new Set(site.products.map((p) => p.url));
+    for (const t of site.all) if (!listed.has(t.url) && [...owner.values()].includes(t.url)) site.products.push({ title: t.title, url: t.url, images: [], labelsOnly: t.handle });
+  }
   for (const p of site.products) {
     let images = p.images; let title = p.title;
-    if (!images || !images.length) {
+    if ((!images || !images.length) && !p.labelsOnly) {
       const page = await listPageImages(p.url).catch(() => null);
       images = page ? page.images : [];
       if (page && page.title && (!title || p.titleGuess)) title = page.title;
     }
-    if (pageImages.has(p.url)) {
-      const mine = pageImages.get(p.url).filter((c) => owner.get(c.key) === p.url);
-      images = images.concat(mine.map((c, i) => ({ product: title, handle: images[0].handle || '', productUrl: images[0].productUrl || p.url, src: c.src, fallback: c.fallback, alt: '', position: images.length + i + 1, fromPage: true })));
+    if (found.size) {
+      const mine = [...found.values()].filter((c) => owner.get(c.key) === p.url);
+      images = images.concat(mine.map((c, i) => ({ product: title, handle: images[0]?.handle || p.labelsOnly || '', productUrl: images[0]?.productUrl || p.url, src: c.src, fallback: c.fallback, alt: '', position: images.length + i + 1, fromPage: true })));
     }
     const group = { title: title || p.url, url: p.url, photos: [] };
     for (const img of images) {

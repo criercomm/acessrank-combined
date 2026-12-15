@@ -325,3 +325,67 @@ test('a page with a flavour switcher holds its sister products’ labels too: ea
     assert.equal(find.fromPages, 2);
   } finally { await new Promise((r) => store3.close(r)); }
 });
+
+test('every line of a label is kept: voluntary nutrients have a row, and anything without one is named (Joon, Dec 2026)', async () => {
+  const { toContent, cleanContent, checkContent, storePanel, panelHtml } = await import('../../server/lib/nutrition.js');
+  const { readLabel } = await import('../../server/lib/nutrition-ai.js');
+  const { NUTRIENT_LIST } = await import('../../server/lib/nutrition.js');
+  // The free reader: the label's own text.
+  const read = parsePanel(['Nutrition Facts\nAbout 2.5 Servings Per Container\nServing Size 1/2 Cup with shells (28g without shells)\nCalories 180\nTotal Fat 12g 16%\nSaturated Fat 1.5g 8%\nPolyunsaturated Fat 4g\nMonounsaturated Fat 6g\nTrans Fat 0g\nCholesterol 0mg 0%\nSodium 240mg 11%\nTotal Carbohydrate 8g 3%\nDietary Fiber 3g 11%\nSoluble Fiber 1g\nTotal Sugars 2g\nIncludes 0g Added Sugars 0%\nProtein 6g 10%\nVit. D 0mcg 0% Calcium 30mg 2%\nIron 1.2mg 6% Potas. 300mg 6%\nMagnesium 32mg 8%\nCopper 0.25mg 30%']);
+  const got = (k) => read.nutrients.find((r) => r.key === k);
+  assert.deepEqual([got('magnesium').amount, got('magnesium').dailyValue, got('magnesium').check], [32, 8, 'ok']);
+  assert.deepEqual([got('copper').amount, got('copper').check], [0.25, 'ok']);
+  assert.deepEqual([got('saturatedFat').amount, got('polyunsaturatedFat').amount, got('dietaryFiber').amount, got('solubleFiber').amount], [1.5, 4, 3, 1], 'the longer names never land on the shorter ones');
+  // Saved, checked, and sent on with the rest.
+  const c = cleanContent(toContent(read)); assert.equal(c.nutrients.find((r) => r.key === 'copper').amount, 0.25);
+  assert.equal(checkContent(c).rows.find((r) => r.key === 'magnesium').check, 'ok');
+  assert.ok(storePanel(c).rows.some((r) => r.label === 'Magnesium' && r.amount === '32mg' && r.dv === '8%' && !r.bold)); assert.match(panelHtml(c), /Magnesium<\/th><td>32mg<\/td><td>8%/);
+  assert.ok(!checkContent({ ...c, nutrients: c.nutrients.filter((r) => r.key !== 'magnesium') }).flags.some((f) => /Magnesium/.test(f)), 'a label without one is not told it is missing');
+  // Claude: a listed nutrient goes in its row; one the form doesn't know is named, never dropped.
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-test'; let sent = '';
+  _setAiFetchForTests(async (url, options) => { sent = options.body; return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: 'record_label', input: { has_nutrition_facts: true, has_ingredients: false, calories: 180, nutrients: [{ nutrient: 'totalFat', amount: 12, unit: 'g', daily_value: 16 }, { nutrient: 'sodium', amount: 240, unit: 'mg', daily_value: 11 }, { nutrient: 'magnesium', amount: 32, unit: 'mg', daily_value: 8 }, { nutrient: 'Caffeine', amount: 40, unit: 'mg' }], other_lines: ['Omega-3 Fatty Acids 320mg'] } }] }) }; });
+  try {
+    const ai = await readLabel({ buffer: Buffer.from('x'), type: 'image/png' }, NUTRIENT_LIST);
+    assert.doesNotMatch(sent, /Skip lines/); assert.deepEqual(ai.otherLines, ['Omega-3 Fatty Acids 320mg', 'Caffeine 40mg']);
+    const { content, panel } = mergeAi({ ...read, nutrients: [] }, ai);
+    assert.equal(content.nutrients.find((r) => r.key === 'magnesium').amount, 32); assert.ok(panel.flags.some((f) => /"Omega-3 Fatty Acids 320mg", "Caffeine 40mg", which this form has no row for/.test(f)));
+    const part = { id: 'a', label: 'photo 1', status: 'pending', content, labelName: '', readers: 2, unplaced: panel.unplaced };
+    assert.ok(chooseSources([part, { ...part, id: 'b', label: 'photo 2' }], { product: 'Nuts' }).flags.some((f) => /has no row for/.test(f)), 'the product review says so too');
+  } finally { _setAiFetchForTests(claude); delete process.env.ANTHROPIC_API_KEY; }
+});
+
+test('one product scanned, or a store that stops answering: each flavour’s label still goes to its own product (Graza, Dec 2026)', async () => {
+  delete process.env.ANTHROPIC_API_KEY; let refuse = false;
+  const flavours = [['Hot \'n Sweet Olive Oil Potato Chips', 'hot', 'Hot-n-Sweet'], ['Zesty Caesar Olive Oil Potato Chips', 'caesar', 'Zesty-Caesar'], ['Sea Salt & Vinegar Olive Oil Potato Chips', 'vinegar', 'Salt-Vinegar'], ['Classic Sea Salt Olive Oil Potato Chips', 'potato-chips', 'Classic']];
+  const shop4 = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'); const at = (n) => `http://127.0.0.1:${shop4.address().port}/img/${n}`;
+    if (u.pathname === '/products.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ products: flavours.map(([title, handle]) => ({ title, handle, images: [{ src: at(`bag-${handle}.jpg`) }] })) })); }
+    if (/^\/products\//.test(u.pathname)) {
+      if (refuse && !/potato-chips/.test(u.pathname)) { res.writeHead(u.pathname.endsWith('hot') ? 429 : 404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      const here = flavours.find((f) => u.pathname.endsWith(f[1])); const order = [here, ...flavours.filter((f) => f !== here)];
+      return res.end(`<html><body><script type="application/json">[${order.map((f) => `"${at(`Nutrition-Facts_${f[2]}.png`).replace(/\//g, '\\/')}"`).join(',')}]</script></body></html>`);
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => shop4.listen(0, '127.0.0.1', r)); const root = `http://127.0.0.1:${shop4.address().port}`;
+  try {
+    const { findLabelPhotos } = await import('../../server/lib/nutrition.js');
+    const labels = async (url, o) => Object.fromEntries((await findLabelPhotos(url, { pagePauseMs: 0, ...o })).photos.filter((p) => p.fromPage).map((p) => [p.src.split('_').pop(), [p.handle, p.productUrl.split('/').pop()].join(' ')]).sort());
+    const right = { 'Classic.png': 'potato-chips potato-chips', 'Hot-n-Sweet.png': 'hot hot', 'Salt-Vinegar.png': 'vinegar vinegar', 'Zesty-Caesar.png': 'caesar caesar' };
+    assert.deepEqual(await labels(root), right, 'the whole store');
+    assert.deepEqual(await labels(root, { product: 'potato-chips' }), right, 'one product');
+    assert.deepEqual(await labels(`${root}/products/potato-chips`), right, 'one product page’s address');
+    const one = await findLabelPhotos(`${root}/products/potato-chips`, { pagePauseMs: 0 }); assert.equal(one.photos.filter((p) => !p.fromPage).length, 1, 'only that product’s own gallery is listed'); assert.equal(one.pagesRead, 1);
+    refuse = true; assert.deepEqual(await labels(root), right, 'when only one page could be read');
+  } finally { await new Promise((r) => shop4.close(r)); }
+});
+
+test('a scan or list lost in a restart is said at once; one the server never knew keeps the old answer', async () => {
+  const team = await signIn(); const gone = '00000000-0000-4000-8000-000000000000';
+  for (const kind of ['scans', 'finds']) {
+    const before = await team.get(`/api/portal/nutrition/${kind}/${gone}?began=2026-12-15T10:00:00.000Z`.replace('2026-12-15T10:00:00.000Z', new Date(Date.now() - 86400000).toISOString()));
+    assert.deepEqual([before.status, before.body.code], [410, 'restarted']); assert.match(before.body.error, /The site restarted/);
+    assert.equal((await team.get(`/api/portal/nutrition/${kind}/${gone}?began=${new Date().toISOString()}`)).status, 404); assert.equal((await team.get(`/api/portal/nutrition/${kind}/${gone}`)).status, 404);
+  }
+});

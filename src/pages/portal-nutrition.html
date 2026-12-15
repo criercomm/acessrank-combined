@@ -39,6 +39,43 @@
       </div>
     </section>
 
+    <details class="nut-more" data-nut-more="read">
+      <summary>Read a store’s photos</summary>
+    <form class="walk-form" data-nut-form novalidate>
+      <div class="social-grid">
+        <div class="field">
+          <label for="nut-url">Store address</label>
+          <input type="url" id="nut-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="nut-url-hint">
+          <p class="field-hint" id="nut-url-hint">Enter the home page to go through every product (Shopify, WordPress, Wix and most other sites). Enter a product page to read just that page.</p>
+        </div>
+        <div class="field">
+          <label for="nut-product">One product only (optional, Shopify)</label>
+          <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
+          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product.</p>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-small btn-small--brand" type="button" data-nut-find>Find the label photos</button>
+        <button class="btn-small" type="submit" data-nut-start>Read every photo instead</button>
+        <button class="btn-small" type="button" data-nut-ai-check>Check Claude</button>
+      </div>
+      <p class="field-hint" data-nut-how>“Find the label photos” lists the store's photos and marks the ones that look like labels. You confirm them, and only those are read. “Read every photo instead” is the old, slow way: it reads each photo to see whether it is a label.</p>
+    </form>
+
+    <section class="portal-section nut-pick" aria-labelledby="nut-pick-heading" data-nut-pick hidden>
+      <div class="portal-section-head">
+        <h2 id="nut-pick-heading" tabindex="-1">Choose the label photos</h2>
+        <button class="btn-small" type="button" data-nut-pick-close>Close</button>
+      </div>
+      <p class="portal-meta" data-nut-pick-summary></p>
+      <div data-nut-pick-list></div>
+      <div class="row-actions nut-pick-actions">
+        <button class="btn btn-primary" type="button" data-nut-pick-read>Read the ticked photos</button>
+        <span class="portal-meta" data-nut-pick-count role="status" aria-live="polite"></span>
+      </div>
+    </section>
+    </details>
+
     <details class="nut-more" data-nut-more="labels">
       <summary>All labels for this store</summary>
       <p class="field-hint" data-nut-products-hint>Choose a store to see its labels, with what is approved, waiting and missing for each.</p>
@@ -81,43 +118,6 @@
     </section>
     </details>
 
-    <details class="nut-more" data-nut-more="read">
-      <summary>Read a store’s photos</summary>
-    <form class="walk-form" data-nut-form novalidate>
-      <div class="social-grid">
-        <div class="field">
-          <label for="nut-url">Store address</label>
-          <input type="url" id="nut-url" name="url" placeholder="https://example-store.com" autocomplete="url" required aria-describedby="nut-url-hint">
-          <p class="field-hint" id="nut-url-hint">Enter the home page to go through every product (Shopify, WordPress, Wix and most other sites). Enter a product page to read just that page.</p>
-        </div>
-        <div class="field">
-          <label for="nut-product">One product only (optional, Shopify)</label>
-          <input type="text" id="nut-product" name="product" placeholder="/products/some-product" aria-describedby="nut-product-hint">
-          <p class="field-hint" id="nut-product-hint">Leave empty to go through every product.</p>
-        </div>
-      </div>
-      <div class="row-actions">
-        <button class="btn-small btn-small--brand" type="button" data-nut-find>Find the label photos</button>
-        <button class="btn-small" type="submit" data-nut-start>Read every photo instead</button>
-        <button class="btn-small" type="button" data-nut-ai-check>Check Claude</button>
-      </div>
-      <p class="field-hint" data-nut-how>“Find the label photos” lists the store's photos and marks the ones that look like labels. You confirm them, and only those are read. “Read every photo instead” is the old, slow way: it reads each photo to see whether it is a label.</p>
-    </form>
-
-    <section class="portal-section nut-pick" aria-labelledby="nut-pick-heading" data-nut-pick hidden>
-      <div class="portal-section-head">
-        <h2 id="nut-pick-heading" tabindex="-1">Choose the label photos</h2>
-        <button class="btn-small" type="button" data-nut-pick-close>Close</button>
-      </div>
-      <p class="portal-meta" data-nut-pick-summary></p>
-      <div data-nut-pick-list></div>
-      <div class="row-actions nut-pick-actions">
-        <button class="btn btn-primary" type="button" data-nut-pick-read>Read the ticked photos</button>
-        <span class="portal-meta" data-nut-pick-count role="status" aria-live="polite"></span>
-      </div>
-    </section>
-    </details>
-
     <details class="nut-more" data-nut-more="all">
       <summary>Every reading, photo by photo <span class="portal-count" data-nut-count></span></summary>
       <div class="social-filters nut-filters">
@@ -139,13 +139,22 @@
         <h2 id="nut-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
 
+      <h3>Every nutrient on the label</h3>
+      <ul class="walk-about-list">
+        <li><strong>Vitamins and minerals beyond the usual four are read now,</strong> such as Magnesium, Zinc and Vitamin C, along with polyunsaturated and monounsaturated fat, soluble and insoluble fiber, and sugar alcohol. They used to be left out without a word. You can add any of them by hand too.</li>
+        <li><strong>A line the form has no row for is named under “Check first”.</strong> Don't approve that label until we've decided how to show it.</li>
+        <li><strong>Labels read before this</strong> may be missing a line. Compare with the photo, or read the photos again if the label hasn't been edited or approved.</li>
+        <li><strong>Each flavour's label goes to its own product,</strong> going by its file name, even when you read one product or the store stops answering part way.</li>
+        <li><strong>If the site restarts during a read,</strong> for example when an update goes live, the page says so straight away. Labels already read are saved.</li>
+      </ul>
+
       <h3>Labels kept outside the photo gallery</h3>
       <p>For stores whose nutrition panel is an image in a tab, an accordion or a pop-up, not one of the product's photos. Before this, those stores came back with nothing.</p>
       <ul class="walk-about-list">
         <li><strong>Each product page is read as well as its photo gallery.</strong> “Find the label photos” collects images the page holds for its label, including ones that only appear after a tab or “Nutrition facts” link is opened.</li>
         <li><strong>How it knows:</strong> the file name says so (“Nutrition-Facts_Classic.png”), or the image comes straight after the words “Nutrition Facts”. Claude then looks at it like any other photo.</li>
         <li><strong>They are listed as “On the page”</strong> when you choose photos, and as “page image” afterwards.</li>
-        <li><strong>A page with a flavour switcher</strong> holds its sister products' labels too. Each label goes to the product page that lists it first.</li>
+        <li><strong>A page with a flavour switcher</strong> holds its sister products' labels too. Each label goes to the product its file name fits, or else to the page that lists it first.</li>
         <li><strong>Gentle on the store:</strong> one page per product, a quarter of a second apart. If the store starts refusing, it stops and says so.</li>
         <li><strong>The page has one job in view now:</strong> pick the store, then “Start checking” goes through its labels one at a time. Everything else is folded away under the headings below it.</li>
       </ul>

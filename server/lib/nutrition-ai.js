@@ -127,6 +127,7 @@ const readTool = (nutrients) => ({
         less_than: { type: 'boolean', description: 'True only if the label prints "less than" or "<" before the amount.' },
         daily_value: { type: ['number', 'null'], description: 'The % Daily Value printed for this line. null if none is printed or it is not legible.' },
       } } },
+      other_lines: { type: 'array', items: { type: 'string' }, description: 'Every other line of the nutrition facts panel that gives an amount or a percentage for something not in the nutrient list, copied as printed, for example "Omega-3 Fatty Acids 320mg". Empty if there are none.' },
       ingredients: { type: 'string', description: 'The ingredient list word for word, without the leading "Ingredients:". Keep brackets, asterisks and footnotes such as "*Organic". Empty if none.' },
       contains: { type: 'string', description: 'The text after "Contains:" in an allergen statement, for example "Sesame". Empty if the label has no "Contains:" line.' },
       may_contain: { type: 'string', description: 'The text after "May contain" if the label has such a line. Empty if not.' },
@@ -144,20 +145,21 @@ export async function readLabel(image, nutrients) {
   const out = await ask({
     model: readModel(),
     system: 'You transcribe food labels from photos for a team that publishes them as text. A person checks every value against the photo afterwards, so accuracy matters more than completeness: copy only what is printed, never work a number out, never fill a gap from what labels usually say, and leave a value empty (null) when you cannot read it with confidence, naming it in hard_to_read.',
-    content: [imageBlock(image), { type: 'text', text: `Record the nutrition facts and the ingredient list printed on the label in this photo. If the photo shows more than one label, record the largest. Nutrient names to use: ${names}. Skip lines that are not in that list.` }],
-    tool: readTool(nutrients), maxTokens: 2500,
+    content: [imageBlock(image), { type: 'text', text: `Record the nutrition facts and the ingredient list printed on the label in this photo. If the photo shows more than one label, record the largest. Nutrient names to use: ${names}. Go through the panel line by line to its last line, including vitamins and minerals printed side by side or below potassium, and leave none out. A line whose nutrient is not in that list goes in other_lines as printed.` }],
+    tool: readTool(nutrients), maxTokens: 4000,
   });
   const clean = (v, max = 4000) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   // A number may come back as text ("11", "11g", "<1"); take the figure and leave the rest.
   const number = (v, max) => {
     const n = typeof v === 'number' ? v : typeof v === 'string' && /\d/.test(v) ? Number((v.match(/\d+(?:\.\d+)?/) || [])[0]) : NaN;
-    return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 10) / 10 : null;
+    return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 1000) / 1000 : null;
   };
   const plain = (t) => String(t ?? '').toLowerCase().replace(/[^a-z]/g, '');
-  const seen = new Set();
+  const seen = new Set(); const strange = [];
   const rows = (Array.isArray(out.nutrients) ? out.nutrients : []).map((r) => {
     const n = nutrients.find((x) => x.key === r?.nutrient) || nutrients.find((x) => plain(x.key) === plain(r?.nutrient) || plain(x.label) === plain(r?.nutrient));
-    if (!n || seen.has(n.key)) return null;
+    if (!n) { const said = clean(r?.nutrient, 50); if (said) strange.push(`${said}${number(r.amount, 100000) === null ? '' : ` ${number(r.amount, 100000)}${clean(r.unit, 4)}`}`); return null; }
+    if (seen.has(n.key)) return null;
     seen.add(n.key);
     const row = { key: n.key, amount: number(r.amount, 100000), unit: ['g', 'mg', 'mcg'].includes(r.unit) ? r.unit : n.unit, lessThan: r.less_than === true || (typeof r.amount === 'string' && /^\s*(<|less)/i.test(r.amount)), dailyValue: number(r.daily_value, 2000) };
     return row.amount === null && row.dailyValue === null ? null : row;
@@ -168,6 +170,8 @@ export async function readLabel(image, nutrients) {
     servingSize: clean(out.serving_size, 80), servingsPerContainer: clean(out.servings_per_container, 40), calories: number(out.calories, 5000),
     nutrients: rows, ingredients: clean(out.ingredients).replace(/^ingredients\s*[:.]\s*/i, ''), contains: clean(out.contains, 300).replace(/^contains\s*[:.]\s*/i, ''),
     mayContain: clean(out.may_contain, 300).replace(/^may\s+contain\s*[:.]?\s*/i, ''),
+    // A nutrient Claude named that the form doesn't know is kept here too, never dropped.
+    otherLines: [...new Set([...(Array.isArray(out.other_lines) ? out.other_lines : []).map((t) => clean(t, 80)), ...strange])].filter((t) => /[a-z]{3}/i.test(t)).slice(0, 12),
     hardToRead: (Array.isArray(out.hard_to_read) ? out.hard_to_read : []).map((t) => clean(t, 80)).filter(Boolean).slice(0, 12),
   };
 }
