@@ -220,6 +220,13 @@ test('“stop” ends all email to that address for good, even after a re-import
   const k = await add(jp, { company: 'Keen Co', email: 'k@keenco.com', website: 'keenco.com' }); arrives(JP, 'k@keenco.com', 'Re: Hi', 'Yes please, call me.\n\nOn Tue, Jan 5, 2027 at 9:00 AM JP Lincoln <jp@accessrank.ai> wrote:\n> reply with the word stop'); await graph.syncMailbox(store, JP); assert.equal((await find(k.id)).prospect.doNotContact, false);
 });
 
+test('the Sent tab lists what went out, newest first, and never drafts or incoming mail', async () => {
+  const p = await add(jp, { company: 'Sent Co', email: 's@sentco.com', website: 'sentco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${e.id}`, { subject: 'Newest', body: 'Hi' }));
+  assert.ok(!good(await jp.get()).sent.some((x) => x.id === e.id), 'a draft isn’t sent'); good(await jp.post(`/emails/${e.id}/send`));
+  const o = good(await carlos.get()); assert.equal(o.sent[0].id, e.id); assert.deepEqual([o.sent[0].toEmail, o.sent[0].via], ['s@sentco.com', 'portal']); assert.ok(!o.outbox.some((x) => x.id === e.id));
+  assert.ok(o.sent.every((x) => x.direction === 'out' && x.status === 'sent')); assert.deepEqual(o.sent.map((x) => x.sentAt), o.sent.map((x) => x.sentAt).sort().reverse());
+});
+
 test('a mailbox Microsoft has signed out asks to be reconnected and holds its queue', async () => {
   graph._setGraphFetchForTests(async () => json({ error: 'invalid_grant' }, 400));
   const p = await add(jp, { company: 'Held Co', email: 'h@heldco.com', website: 'heldco.com' }); const e = good(await jp.post(`/${p.id}/draft`, { mailbox: JP })).email; good(await jp.put(`/emails/${e.id}`, { subject: 'S', body: 'B' })); good(await jp.post(`/emails/${e.id}/approve`));

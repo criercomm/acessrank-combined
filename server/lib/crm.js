@@ -212,6 +212,9 @@ export async function mailboxes(store, session) {
   });
 }
 
+/** The Sent tab lists this many, newest first. Older ones stay on each prospect's record. */
+export const SENT_SHOWN = 300;
+
 /** Everything the page needs, in one round trip. Both people's work is always in it; the toggle filters on the page. */
 export async function overview(store, session) {
   const repo = crmRepo(store);
@@ -226,6 +229,7 @@ export async function overview(store, session) {
     people: people(), stages: STAGES, noteKinds: NOTE_KINDS, tags: TAGS, settings: { ...settings, footer: footerText(settings), window: WINDOW_LABEL },
     prospects: prospects.map(prospectOut), pitches: pitches.map((p) => ({ ...pitchOut(p), used: uses[p.id] ?? 0 })),
     outbox: emails.filter((e) => e.direction === 'out' && [...OPEN, 'sending'].includes(e.status)).map(emailOut),
+    sent: emails.filter((e) => e.direction === 'out' && e.status === 'sent').sort((a, b) => new Date(b.sent_at) - new Date(a.sent_at)).slice(0, SENT_SHOWN).map(emailOut),
     replies: emails.filter((e) => e.direction === 'in').map(emailOut).reverse(),
     mailboxes: boxes, signatures, pace: Object.fromEntries(people().map((p) => [p.email, pace(emails, p.email, settings)])),
   };
@@ -433,7 +437,7 @@ We’ll raise your accessibility scores, fix what the scores miss, and improve y
 
 In exchange, we only ask for a small mention of Accessrank as your accessibility and discovery partner in your website footer, and to list you as a beta client on our own site.
 
-You can see where {{website}} stands now with our [free check](https://accessrank.ai/#audit). Do you have 15 minutes this week to talk it through?
+You can see where {{website}} stands now with our [free check](https://accessrank.ai/home#audit). Do you have 15 minutes this week to talk it through?
 
 Best,
 {{my_first_name}}` },
@@ -475,7 +479,7 @@ Best,
 {{my_first_name}}` },
   { name: 'Second follow-up', kind: 'followup', use_for: '2', body: `Hi {{first_name}},
 
-If a call is too much right now, our [free check](https://accessrank.ai/#audit) takes about a minute and shows what shoppers with disabilities run into on {{website}}. I’m glad to walk you through the results by email.
+If a call is too much right now, our [free check](https://accessrank.ai/home#audit) takes about a minute and shows what shoppers with disabilities run into on {{website}}. I’m glad to walk you through the results by email.
 
 Best,
 {{my_first_name}}` },

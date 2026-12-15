@@ -10,6 +10,7 @@ else gets "not found", like the Repository.
 | Prospects | The list: stage, last contact, next step, owner, priority. Import, export, bulk pitch. Each name opens a record with email, notes and history. |
 | Pitches | First emails and follow-ups, with fields that fill themselves in, and both signatures. |
 | Outbox | Every draft. Nothing is sent until a person approves it or presses Send now. |
+| Sent | Every email that has gone out, newest first (the latest 300), with how and when it was sent and whether they replied. |
 | Replies | Mail from prospects, filed automatically once a mailbox is connected. |
 | Setup | Microsoft mailboxes, sending limits, the footer's postal address. |
 

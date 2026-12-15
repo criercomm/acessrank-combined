@@ -97,7 +97,7 @@
 
   /* ------------------------------------------------------------- frame --- */
 
-  var VIEWS = [['list', 'Prospects'], ['pitches', 'Pitches'], ['outbox', 'Outbox'], ['replies', 'Replies'], ['setup', 'Setup']];
+  var VIEWS = [['list', 'Prospects'], ['pitches', 'Pitches'], ['outbox', 'Outbox'], ['sent', 'Sent'], ['replies', 'Replies'], ['setup', 'Setup']];
   function route() { var m = /^#p-([0-9a-f-]{36})$/.exec(location.hash); if (m) return { view: 'record', id: m[1] }; var k = location.hash.slice(1); return { view: VIEWS.some(function (v) { return v[0] === k; }) ? k : 'list' }; }
   /** Change screens, with a message to show once there. */
   var arriving = '';
@@ -129,7 +129,7 @@
   }
   function draw(keepFocus) {
     var r = route(); drawn++; unsaved = []; drawTabs(r.view); clear(view);
-    ({ list: listView, record: recordView, pitches: pitchesView, outbox: outboxView, replies: repliesView, setup: setupView })[r.view](r.id);
+    ({ list: listView, record: recordView, pitches: pitchesView, outbox: outboxView, sent: sentView, replies: repliesView, setup: setupView })[r.view](r.id);
     if (!keepFocus) { var head = view.querySelector('h2'); if (head && document.activeElement === document.body) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); } }
   }
 
@@ -450,6 +450,32 @@
       if (!rows.length) s.appendChild(h('p', { class: 'crm-text', text: 'Nothing waiting. Tick prospects on the Prospects tab and press Pitch ticked to write some.' }));
       rows.forEach(function (e) { s.appendChild(mailRow(e, [(e.kind === 'followup' ? 'Follow-up' : e.kind === 'reply' ? 'Reply' : 'Pitch') + ' from ' + first(e.mailbox), e.status === 'failed' ? h('span', { class: 'crm-tag is-bad', text: 'Didn’t send' }) : e.gaps.length ? h('span', { class: 'crm-tag', text: 'Needs filling in' }) : null], function (p) { return composer(e, p, refresh); })); });
       view.appendChild(s);
+    });
+  }
+
+  /* -------------------------------------------------------------- sent --- */
+
+  /** An email's own light formatting (bold and links) as elements, so a sent email reads the way it was sent. */
+  function written(text) {
+    var out = h('p', { class: 'crm-pre crm-text crm-written' }); var mark = /\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g; var at = 0; var m;
+    while ((m = mark.exec(text))) { out.appendChild(document.createTextNode(text.slice(at, m.index))); out.appendChild(m[1] ? h('strong', { text: m[1] }) : link(m[2], m[3])); at = m.index + m[0].length; }
+    out.appendChild(document.createTextNode(text.slice(at))); return out;
+  }
+  var dayAndTime = new Intl.DateTimeFormat('en-US', { timeZone: PT, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  var SENT_HOW = { portal: 'Sent from the portal', hand: 'Sent by hand and recorded here', outlook: 'Sent from Outlook' };
+  function sentView() {
+    var list = D.sent.filter(function (e) { return mine(e.mailbox); });
+    view.appendChild(h('h2', { text: 'Sent' }));
+    view.appendChild(h('p', { class: 'crm-text', text: 'Every email that has gone out to a prospect, newest first.' + (D.sent.length >= 300 ? ' The latest 300 are here; older ones are on each prospect’s record.' : '') }));
+    if (!list.length) view.appendChild(h('p', { class: 'crm-text' }, ['Nothing sent yet. Drafts wait in the ', h('a', { href: '#outbox', text: 'Outbox' }), ' until you send them.']));
+    list.forEach(function (e) {
+      var later = D.replies.filter(function (r) { return r.prospectId === e.prospectId && r.mailbox === e.mailbox && r.sentAt > e.sentAt; });
+      var tag = later.some(function (r) { return r.status === 'bounced'; }) ? h('span', { class: 'crm-tag is-bad', text: 'Bounced' }) : later.some(function (r) { return r.kind === 'reply'; }) ? h('span', { class: 'crm-tag', text: 'Replied' }) : null;
+      var what = e.kind === 'followup' ? 'Follow-up' : e.kind === 'reply' ? 'Reply' : e.kind === 'pitch' ? 'Pitch' : 'Email';
+      view.appendChild(mailRow(e, [what + ' from ' + first(e.mailbox) + ', ' + shortDate(e.sentAt), tag], function (p) {
+        return [h('p', { class: 'crm-muted', text: 'To ' + e.toEmail + ', from ' + e.mailbox }), h('p', { class: 'crm-muted', text: (SENT_HOW[e.via] || 'Sent') + ', ' + dayAndTime.format(new Date(e.sentAt)) }), written(e.body),
+          h('div', { class: 'crm-actions' }, [p.id ? h('a', { class: 'btn-small', href: '#p-' + p.id, text: 'Open the record' }) : null, e.webLink ? h('a', { class: 'btn-small', href: e.webLink, target: '_blank', rel: 'noopener' }, ['Open in Outlook', h('span', { class: 'crm-sr', text: ' (opens in a new tab)' })]) : null])];
+      }));
     });
   }
 
