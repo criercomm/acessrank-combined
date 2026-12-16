@@ -22,7 +22,12 @@
 
 .portal-main { padding: clamp(20px, 3vw, 40px) var(--edge) 72px; }
 .portal-wrap { width: 100%; max-width: 860px; margin: 0 auto; }
-.portal-wrap--wide { max-width: 1160px; }
+.portal-wrap--wide { max-width: none; }
+/* Team pages use the width of a large screen. --edge is the site's one side margin, so the header and footer stay in
+   line with the page. Content stops growing at 1840px; past that, rows get too long to follow across. */
+@media (min-width: 1280px) {
+  .site:has(.portal-wrap--wide) { --edge: max(48px, calc((100% - 1840px) / 2)); }
+}
 
 .portal-head {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap;
@@ -152,6 +157,8 @@
 .login-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 12px; align-items: end; }
 .login-form-row .field { margin-bottom: 0; }
 .login-form-row .btn-small { min-height: 44px; }
+/* Adding an operator also asks for a role, so its button needs a fourth column. */
+@media (min-width: 900px) { .login-form-row:has(select) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; } }
 
 .credential {
   padding: 18px 20px; margin-bottom: 14px; border-radius: 12px;
@@ -264,6 +271,13 @@ select#new-op-role { min-height: 44px; }
   color: var(--brand-ink); background: var(--brand); font-variant-numeric: tabular-nums;
 }
 .team-actions { display: flex; align-items: center; gap: 12px; position: relative; }
+/* On a 13-inch laptop, closer tabs keep the menu and the account buttons on one line. */
+@media (min-width: 1400px) and (max-width: 1599px) {
+  .team-bar { column-gap: 14px; }
+  .team-tabs { gap: 2px; }
+  .team-tabs a { padding-inline: 10px; }
+  .team-actions { gap: 8px; }
+}
 .team-account summary {
   list-style: none; cursor: pointer; min-height: 36px; display: inline-flex; align-items: center;
   padding: 6px 14px; font-size: 14.5px; font-weight: 600; color: var(--text-soft);

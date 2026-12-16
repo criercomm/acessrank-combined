@@ -102,6 +102,9 @@
 .crm-time summary { cursor: pointer; }
 .crm-time .link-button { margin-right: 14px; }
 
+/* On a large screen the details beside the email get the extra room too. */
+@media (min-width: 1600px) { .crm-record { grid-template-columns: minmax(0, 1fr) 460px; gap: 56px; } }
+
 /* ---- writing an email ---- */
 .crm-compose { display: grid; gap: 0; }
 .crm-bodybar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 6px; }
