@@ -58,8 +58,10 @@ export function connectionStatus() {
  * The images or video a version carries, in order: { kind, contentType, data, url }.
  * `url` is the public address the platform fetches (Instagram and Facebook need one).
  */
-async function mediaFor(repo, variant) {
+export async function mediaFor(repo, variant) {
   const platform = PLATFORMS[variant.platform];
+  // Instagram only accepts JPEG. An address ending in .jpg is converted as it's served (see app.js).
+  const jpeg = variant.platform === 'instagram' || variant.platform === 'instagram_story';
   const base = config.siteUrl;
   const out = [];
   if (variant.media_mode === 'none' || !platform.maxImages) return out;
@@ -67,7 +69,7 @@ async function mediaFor(repo, variant) {
     for (const id of variant.media_ids ?? []) {
       const a = await repo.getAsset(id, true);
       if (!a?.data) continue;
-      const ext = a.kind === 'video' ? (a.content_type === 'video/quicktime' ? 'mov' : 'mp4') : (a.content_type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const ext = a.kind === 'video' ? (a.content_type === 'video/quicktime' ? 'mov' : 'mp4') : jpeg ? 'jpg' : (a.content_type.split('/')[1] || 'png').replace('jpeg', 'jpg');
       out.push({ kind: a.kind, contentType: a.content_type, data: a.data, url: base + mediaPath(a.id, null, ext), alt: a.alt_text });
     }
   } else {
@@ -75,7 +77,7 @@ async function mediaFor(repo, variant) {
     const chosen = variant.media_mode === 'first' ? slides.slice(0, 1) : slides;
     for (const s of chosen) {
       const r = await repo.getRender(s.id, platform.format);
-      if (r) out.push({ kind: 'image', contentType: 'image/png', data: r.png, url: base + mediaPath(s.id, platform.format, 'png'), alt: s.alt_text });
+      if (r) out.push({ kind: 'image', contentType: 'image/png', data: r.png, url: base + mediaPath(s.id, platform.format, jpeg ? 'jpg' : 'png'), alt: s.alt_text });
     }
   }
   const videos = out.filter((m) => m.kind === 'video');

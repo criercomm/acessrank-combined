@@ -25,6 +25,7 @@ import reportBuilderApi, { reportPreviewPage } from './routes/report-builder.js'
 import { getStore } from './lib/store.js';
 import { blogIndexPage, blogPostPage, blogFeed, blogSitemap } from './lib/blog.js';
 import { publicMedia, verifyMediaKey } from './lib/social.js';
+import { toJpeg } from './lib/social-layouts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'dist');
@@ -375,6 +376,11 @@ app.get('/social-media/:file', async (req, res, next) => {
     if (!verifyMediaKey(key, m[3])) return next();
     const file = await publicMedia(await getStore(), m[1], m[2] || null);
     if (!file) return next();
+    // A .jpg address always answers with a JPEG: designs are stored as PNG, and Instagram refuses those.
+    if (/^jpe?g$/.test(m[4]) && file.contentType.startsWith('image/') && file.contentType !== 'image/jpeg') {
+      file.data = await toJpeg(file.data, file.contentType);
+      file.contentType = 'image/jpeg';
+    }
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('X-Robots-Tag', 'noindex');

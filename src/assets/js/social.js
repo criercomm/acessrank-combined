@@ -61,6 +61,7 @@
     entries.forEach(function (e) { select.appendChild(option(e[0], e[1], e[0] === current)); });
   }
   var dateFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  var igDateFmt = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   var monthFmt = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   var whenFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' });
   function planDate(d) { return d ? dateFmt.format(new Date(d + 'T12:00:00Z')) : 'No date'; }
@@ -288,6 +289,149 @@
     ]);
   }
 
+  /* ================================================= Instagram preview === */
+
+  var IG_HANDLE = 'accessrank';
+  var IG_FOLD = 125; // Instagram doesn't publish the number; about 125 characters is the usual cut.
+  var IG_HASHTAGS = 5;
+  var IG_ICONS = {
+    like: 'M12 20s-7.5-4.6-9-9.2C1.9 7.200 4.200 4.500 7.200 4.500c2 0 3.600 1.100 4.800 2.900 1.200-1.800 2.800-2.900 4.800-2.900 3 0 5.300 2.700 4.200 6.300C19.500 15.400 12 20 12 20z',
+    comment: 'M4 5h16v11h-8l-4.500 4v-4H4z',
+    share: 'M5 12h13M12.500 6.500 18 12l-5.500 5.500',
+    save: 'M6.500 4h11v16.500L12 16l-5.500 4.500z',
+    prev: 'M14.500 6 8.500 12l6 6',
+    next: 'M9.500 6l6 6-6 6',
+  };
+  function igIcon(name) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ig-icon');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', IG_ICONS[name]); svg.appendChild(path);
+    return svg;
+  }
+  /** Caption text with its hashtags and mentions colored, the way Instagram shows them. */
+  function igText(text) {
+    return text.split(/([#@][\w.]*\w)/).map(function (part, i) { return i % 2 ? h('span', { class: 'ig-tag', text: part }) : document.createTextNode(part); });
+  }
+  /** Where the feed cuts a caption: about 125 characters, or the second line break if that's sooner. */
+  function igFold(text) {
+    var second = text.indexOf('\n', text.indexOf('\n') + 1);
+    var cut = text.indexOf('\n') >= 0 && second > 0 ? Math.min(IG_FOLD, second) : IG_FOLD;
+    return text.length > cut ? cut : -1;
+  }
+
+  /**
+   * A live preview of the Instagram feed post or Story. `read()` returns what the form holds now:
+   * { body, comment, date, media: [{ kind, url, alt }], unsaved }. The media must already be in the
+   * order and number the publisher would send (see mediaFor in server/lib/social-publish.js).
+   */
+  function igPreview(story, read) {
+    var index = 0; var expanded = false; var shownKey = null; var ratioNote = '';
+    var frame = h('div', { class: 'ig-media' });
+    var dots = h('span', { class: 'ig-dots', 'aria-hidden': 'true' });
+    var caption = h('p', { class: 'ig-caption' });
+    var comment = h('p', { class: 'ig-caption ig-comment' });
+    var date = h('p', { class: 'ig-date' });
+    var notes = h('ul', { class: 'ig-notes' });
+    var who = h('div', { class: 'ig-who' }, [h('img', { class: 'ig-avatar', src: '/assets/img/apple-touch-icon.png', alt: '' }), h('strong', { text: IG_HANDLE })]);
+    var card = story
+      ? h('div', { class: 'ig-card ig-card--story' }, [frame, h('span', { class: 'ig-progress', 'aria-hidden': 'true' }), who])
+      : h('div', { class: 'ig-card' }, [who, frame, h('div', { class: 'ig-actions' }, [igIcon('like'), igIcon('comment'), igIcon('share'), dots, igIcon('save')]), caption, comment, date]);
+
+    function checkRatio(w, hgt, video) {
+      var r = w / hgt;
+      ratioNote = '';
+      if (video || story) {
+        if (r > 0.6) ratioNote = (video ? 'This video' : 'This image') + ' isn’t 9:16, so it shows with bars above and below. Export a vertical version first.';
+      } else {
+        if (r < 0.795 || r > 1.915) ratioNote = 'Instagram only accepts feed images between 4:5 and 1.91:1. Crop this one before it goes out.';
+        frame.style.aspectRatio = String(Math.max(0.8, Math.min(1.91, r)));
+      }
+      renderNotes(read());
+    }
+
+    function renderMedia(d) {
+      if (index >= d.media.length) index = 0;
+      var m = d.media[index];
+      var key = m ? d.media.map(function (x) { return x.url; }).join('|') + '#' + index : '';
+      if (key === shownKey) return;
+      shownKey = key;
+      var held = document.activeElement && frame.contains(document.activeElement) ? document.activeElement.getAttribute('data-step') : null;
+      clear(frame); clear(dots);
+      if (!m) { ratioNote = ''; frame.style.aspectRatio = ''; frame.appendChild(h('p', { class: 'ig-empty', text: 'No image yet. Instagram won’t take a post without an image or a video.' })); return; }
+      var el;
+      if (m.kind === 'video') {
+        el = h('video', { src: m.url, controls: true, playsinline: true, preload: 'metadata', 'aria-label': m.alt || 'Video for this post' });
+        el.addEventListener('loadedmetadata', function () { checkRatio(el.videoWidth, el.videoHeight, true); });
+        frame.style.aspectRatio = '';
+      } else {
+        el = h('img', { src: m.url, alt: m.alt || 'Image ' + (index + 1) + ', no alt text yet' });
+        // A carousel takes its shape from the first image and crops the rest to match.
+        if (index === 0) el.addEventListener('load', function () { checkRatio(el.naturalWidth, el.naturalHeight, false); });
+      }
+      frame.appendChild(el);
+      if (d.media.length < 2) return;
+      frame.appendChild(h('span', { class: 'ig-count', text: (index + 1) + '/' + d.media.length }));
+      [['prev', -1, 'Previous image'], ['next', 1, 'Next image']].forEach(function (b) {
+        var to = index + b[1];
+        if (to < 0 || to >= d.media.length) return;
+        var btn = h('button', { class: 'ig-step ig-step--' + b[0], type: 'button', 'aria-label': b[2], 'data-step': b[0] }, [igIcon(b[0])]);
+        btn.addEventListener('click', function () { index = to; update(); });
+        frame.appendChild(btn);
+      });
+      d.media.forEach(function (x, i) { dots.appendChild(h('span', { class: i === index ? 'is-current' : '' })); });
+      // The buttons are rebuilt on every step; keep the keyboard where it was.
+      if (held) (frame.querySelector('[data-step="' + held + '"]') || frame.querySelector('[data-step]')).focus();
+    }
+
+    function renderCaption(d) {
+      clear(caption); clear(comment);
+      var text = d.body.trim();
+      caption.hidden = !text; comment.hidden = !d.comment.trim();
+      var cut = expanded ? -1 : igFold(text);
+      caption.appendChild(h('strong', { text: IG_HANDLE + ' ' }));
+      igText(cut < 0 ? text : text.slice(0, cut).trim() + '… ').forEach(function (n) { caption.appendChild(n); });
+      if (igFold(text) >= 0) {
+        var more = h('button', { class: 'ig-more', type: 'button', 'aria-expanded': expanded ? 'true' : 'false', text: expanded ? ' less' : 'more' });
+        more.addEventListener('click', function () { expanded = !expanded; renderCaption(read()); caption.querySelector('.ig-more').focus(); });
+        caption.appendChild(more);
+      }
+      comment.appendChild(h('strong', { text: IG_HANDLE + ' ' }));
+      igText(d.comment.trim()).forEach(function (n) { comment.appendChild(n); });
+      date.textContent = d.date;
+    }
+
+    function renderNotes(d) {
+      var list = [];
+      if (d.unsaved) list.push('The designs have unsaved changes. Save designs to see them here.');
+      if (ratioNote) list.push(ratioNote);
+      if (story) {
+        list.push('Only the image or video is posted. The Story text and any link sticker aren’t added automatically; to include a link sticker, post the Story by hand.');
+      } else {
+        var tags = (d.body.match(/#\w+/g) || []).length;
+        if (tags > IG_HASHTAGS) list.push(tags + ' hashtags. Instagram now limits posts to ' + IG_HASHTAGS + '.');
+        if (/(https?:\/\/|www\.)\S+/i.test(d.body)) list.push('The web address in this caption won’t be clickable on Instagram.');
+      }
+      clear(notes);
+      list.forEach(function (t) { notes.appendChild(h('li', { text: t })); });
+      notes.hidden = !list.length;
+    }
+
+    function update() {
+      var d = read();
+      renderMedia(d);
+      if (!story) renderCaption(d);
+      renderNotes(d);
+    }
+    return {
+      update: update,
+      node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': story ? 'Instagram Story preview' : 'Instagram feed preview' }, [
+        h('p', { class: 'ig-title', text: 'Preview' }), card, notes,
+      ]),
+    };
+  }
+
   /* ========================================================== one post === */
 
   function initPost(root) {
@@ -486,8 +630,30 @@
 
     /* ---- platform versions ---- */
 
+    var previews = [];
+    function updatePreviews() { previews.forEach(function (p) { p.update(); }); }
+    // Editing a design marks the previews out of date until the designs are saved.
+    ['input', 'change', 'click'].forEach(function (type) { slidesBox.addEventListener(type, updatePreviews); });
+
+    /** The images or video this version would carry, from the form as it stands; mirrors mediaFor on the server. */
+    function previewMedia(mode, ids, fmt, pool, max) {
+      var out;
+      if (mode === 'none') return [];
+      if (mode === 'uploads') {
+        out = ids.map(function (i) { return pool.filter(function (m) { return m.id === i; })[0]; }).filter(Boolean)
+          .map(function (m) { return { kind: m.kind, url: m.url, alt: m.altText }; });
+        var videos = out.filter(function (m) { return m.kind === 'video'; });
+        if (videos.length) return videos.slice(0, 1);
+      } else {
+        out = state.post.slides.slice(0, mode === 'first' ? 1 : undefined).filter(function (s) { return s.renders && s.renders[fmt]; })
+          .map(function (s) { return { kind: 'image', url: '/api/portal/social/renders/' + s.id + '/' + fmt + '.png?v=' + encodeURIComponent(s.renders[fmt].at), alt: s.altText }; });
+      }
+      return out.slice(0, max);
+    }
+
     function renderVariants() {
       clear(variantsBox);
+      previews = [];
       var approved = state.post.approval.complete;
       state.post.variants.forEach(function (v) {
         var key = v.platform;
@@ -506,10 +672,11 @@
         var link = h('input', { id: fid + '-link', type: 'url', value: v.link, placeholder: 'https://accessrank.ai/…' });
         var mode = h('select', { id: fid + '-mode' }); fillSelect(mode, MEDIA_MODES, v.mediaMode);
         var picks = h('div', { class: 'social-picks' });
+        var pool = state.library.concat(state.post.media.filter(function (m) { return !state.library.some(function (x) { return x.id === m.id; }); }));
+        function pickedIds() { return Array.prototype.map.call(picks.querySelectorAll('input:checked'), function (x) { return x.value; }); }
         function renderPicks() {
           clear(picks);
           picks.hidden = mode.value !== 'uploads';
-          var pool = state.library.concat(state.post.media.filter(function (m) { return !state.library.some(function (x) { return x.id === m.id; }); }));
           if (!pool.length) picks.appendChild(h('p', { class: 'field-hint', text: 'Upload a file first.' }));
           pool.forEach(function (m) {
             var cb = h('input', { type: 'checkbox', id: fid + '-m-' + m.id, value: m.id }); cb.checked = v.mediaIds.indexOf(m.id) >= 0;
@@ -523,7 +690,7 @@
 
         var save = h('button', { class: 'btn-small btn-small--brand', type: 'button', text: 'Save' });
         save.addEventListener('click', function () {
-          var ids = Array.prototype.map.call(picks.querySelectorAll('input:checked'), function (x) { return x.value; });
+          var ids = pickedIds();
           var done = busy(save, 'Saving…');
           api('PUT', '/api/portal/social/posts/' + id + '/variants/' + key, {
             enabled: enabled.checked, body: body.value, firstComment: comment.value, link: link.value, mediaMode: mode.value, mediaIds: ids, scheduledAt: fromLocalInput(at.value),
@@ -541,6 +708,7 @@
             var lines = (state.post.sources && state.post.sources.length) ? state.post.sources : (cfg.savedSources || []);
             if (!lines.length) { setStatus(status, 'Add sources to the post’s details first.', 'error'); return; }
             comment.value = sourcesComment(lines);
+            updatePreviews();
             setStatus(status, p.label + ': first comment filled from the sources. Save to keep it.', 'success');
             comment.focus();
           });
@@ -592,8 +760,7 @@
           !p.auto ? ' · posted by hand' : !conn.connected ? ' · not connected yet, so it will wait to be posted by hand' : '',
         ]);
 
-        variantsBox.appendChild(h('details', { class: 'social-variant', open: v.body ? true : null }, [
-          h('summary', {}, [h('span', { class: 'social-variant-name', text: p.label }), h('span', { class: 'social-pill social-pill--' + v.status, text: VSTATUS[v.status] })]),
+        var form = [
           statusLine,
           p.note ? h('p', { class: 'field-hint', text: p.note }) : null,
           h('div', { class: 'field field--check' }, [enabled, h('label', { for: fid + '-on', text: 'Include this platform' })]),
@@ -609,7 +776,25 @@
           picks,
           images,
           h('div', { class: 'row-actions' }, actions),
-        ]));
+        ];
+        var story = key === 'instagram_story';
+        if (story || key === 'instagram') {
+          var preview = igPreview(story, function () {
+            return {
+              body: body.value, comment: comment.value, date: state.post.date ? igDateFmt.format(new Date(state.post.date + 'T12:00:00Z')) : '',
+              media: previewMedia(mode.value, pickedIds(), fmt, pool, story ? 1 : 10),
+              unsaved: dirtySlides && (mode.value === 'designs' || mode.value === 'first'),
+            };
+          });
+          previews.push(preview);
+          var left = h('div', { class: 'social-variant-form' }, form);
+          left.addEventListener('input', preview.update); left.addEventListener('change', preview.update);
+          preview.update();
+          form = [h('div', { class: 'social-variant-cols' }, [left, preview.node])];
+        }
+        variantsBox.appendChild(h('details', { class: 'social-variant', open: v.body ? true : null }, [
+          h('summary', {}, [h('span', { class: 'social-variant-name', text: p.label }), h('span', { class: 'social-pill social-pill--' + v.status, text: VSTATUS[v.status] })]),
+        ].concat(form)));
       });
     }
 

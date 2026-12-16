@@ -13,7 +13,7 @@ The first time, press **Load the 2027 plan** on the Social page. It adds the Jan
 1. **Draft.** Write each platform version and build the designs. Saving designs renders every slide at four sizes:
    - square 1200 × 1200 for LinkedIn and Facebook
    - portrait 1080 × 1350 for the Instagram carousel
-   - story 1080 × 1920
+   - story 1080 × 1920, with the top 250 px left clear for Instagram's header
    - landscape 1600 × 900 for X
 2. **Review.** Send for review. Both approvers approve the exact version.
 3. **Schedule.** Every version gets its time:
@@ -25,6 +25,15 @@ The first time, press **Load the 2027 plan** on the Social page. It adds the Jan
 4. **Posting.** Once a minute the scheduler posts what's due. A platform that isn't connected, or a personal account, turns into **Post by hand**: copy the text, download the images, post it, then press **I posted this by hand** and paste the link.
 
 Any edit to the copy, designs, sources or alt text after approval raises the version, clears both approvals and takes the post off the schedule. Team notes don't.
+
+## Instagram preview
+
+On a post's page, **Instagram feed** and **Instagram Story** each show a preview beside the form. It updates as you type.
+
+- The feed preview shows the carousel, the caption cut where "more" appears (about 125 characters), and the first comment.
+- The Story preview shows Instagram's own header over the design, so you can see what it covers.
+- Notes under the preview flag unsaved designs, images or videos in the wrong shape, more than five hashtags, and web addresses that won't be clickable.
+- It's an approximation. Instagram varies slightly by phone and app version.
 
 ## Approvers
 
@@ -64,7 +73,7 @@ Each platform turns on when its secrets are set. Then use **Test connection** on
 | `META_IG_USER_ID` | The Instagram professional account ID linked to the page (Graph API: `/{page-id}?fields=instagram_business_account`). |
 | `META_GRAPH_VERSION` | Optional, for example `v24.0`. |
 
-Instagram and Facebook fetch images from `accessrank.ai/social-media/…`. These addresses are signed and work only once a post is approved, so drafts are never public.
+Instagram and Facebook fetch images from `accessrank.ai/social-media/…`. These addresses are signed and work only once a post is approved, so drafts are never public. Instagram only accepts JPEG, so its images are converted from PNG as they're served.
 
 ### X
 

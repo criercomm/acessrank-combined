@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
 import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources } from '../../server/lib/social.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
-import { cleanDesign } from '../../server/lib/social-layouts.js';
-import { tick } from '../../server/lib/social-publish.js';
+import { cleanDesign, renderDesignHtml } from '../../server/lib/social-layouts.js';
+import { tick, mediaFor } from '../../server/lib/social-publish.js';
 
 // The in-memory store, shaped like store.js's MemoryStore as far as the social repo is concerned.
 const memStore = () => ({ kind: 'memory' });
@@ -33,6 +33,22 @@ test('designs are cleaned to known layouts, themes and limits', () => {
   assert.equal(d.theme, 'navy');
   assert.equal(d.headline.length, 140);
   assert.equal(d.imageId, undefined);
+});
+
+test('story designs stay clear of Instagram’s header; other sizes keep even margins', () => {
+  assert.match(renderDesignHtml({ headline: 'x' }, 'story'), /\.frame\{[^}]*padding:250px 126px 126px/);
+  assert.match(renderDesignHtml({ headline: 'x' }, 'square'), /\.frame\{[^}]*padding:96px 96px 96px/);
+});
+
+test('Instagram is given JPEG addresses; other platforms keep PNG', async () => {
+  const repo = {
+    listAssets: async () => [{ id: '00000000-0000-4000-8000-000000000001', kind: 'design', slide: 0, alt_text: '' }],
+    getRender: async () => ({ png: Buffer.from('x') }),
+  };
+  const url = async (platform) => (await mediaFor(repo, { platform, post_id: 'p', media_mode: 'designs' }))[0].url;
+  assert.match(await url('instagram'), /\.portrait\.[\w-]{22}\.jpg$/);
+  assert.match(await url('instagram_story'), /\.story\.[\w-]{22}\.jpg$/);
+  assert.match(await url('facebook'), /\.square\.[\w-]{22}\.png$/);
 });
 
 test('a post needs two approvals on the exact version, and an edit clears them', async () => {

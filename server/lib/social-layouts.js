@@ -56,11 +56,18 @@ function fonts() {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * Raise this when the drawing of a layout changes. It is saved with each design, so pressing
+ * "Save designs" on an older post renders it again with the new layout.
+ * 2: Story designs start below Instagram's own header; wide numbers shrink to fit.
+ */
+const DESIGN_REV = 2;
+
 /** Normalize what the builder sends: known layout and theme, strings only, trimmed to their limits. */
 export function cleanDesign(raw = {}) {
   const layout = LAYOUTS[raw.layout] ? raw.layout : 'headline';
   const theme = THEMES[raw.theme] ? raw.theme : 'navy';
-  const out = { layout, theme };
+  const out = { layout, theme, rev: DESIGN_REV };
   for (const field of Object.keys(FIELD_LIMITS)) {
     if (raw[field] === undefined || raw[field] === null) continue;
     out[field] = String(raw[field]).replace(/\r/g, '').slice(0, FIELD_LIMITS[field]).trim();
@@ -87,6 +94,8 @@ export function renderDesignHtml(rawDesign, format = 'square', { image = null } 
   const W = f.width; const H = f.height;
   const u = (Math.min(W, H) / 1000) * (format === 'story' ? 1.22 : 1);
   const pad = Math.round((format === 'story' ? 96 : 80) * u);
+  // Instagram lays the account name and progress bar over the top of a Story, about 250px at this size.
+  const padTop = format === 'story' ? 250 : pad;
   const tall = H / W;
   const img = image?.data ? `data:${image.contentType};base64,${Buffer.from(image.data).toString('base64')}` : '';
   const footer = d.footer ?? 'accessrank.ai';
@@ -139,7 +148,7 @@ export function renderDesignHtml(rawDesign, format = 'square', { image = null } 
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:${W}px;height:${H}px;overflow:hidden}
 body{background:${t.bg};color:${t.text};font-family:'IN',sans-serif;-webkit-font-smoothing:antialiased}
-.frame{position:absolute;inset:0;display:flex;flex-direction:column;padding:${pad}px;gap:${Math.round(40 * u)}px}
+.frame{position:absolute;inset:0;display:flex;flex-direction:column;padding:${padTop}px ${pad}px ${pad}px;gap:${Math.round(40 * u)}px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:${Math.round(24 * u)}px}
 .kicker{font-family:'SG';font-weight:700;font-size:${Math.round(28 * u)}px;letter-spacing:${(0.12 * 28 * u).toFixed(1)}px;color:${t.accent};text-transform:uppercase}
 .brand{display:flex;align-items:center;gap:${Math.round(16 * u)}px;font-family:'SG';font-weight:700;font-size:${Math.round(34 * u)}px}
@@ -173,6 +182,9 @@ body{background:${t.bg};color:${t.text};font-family:'IN',sans-serif;-webkit-font
 </style></head><body><div class="frame">${head}${photoBlock}<div class="mid">${main}</div>${sourceLine}${foot}</div>
 <script>
 window.__fit=function(){var mid=document.querySelector('.mid');var els=[].slice.call(document.querySelectorAll('.hl,.quote,.body,.stat,.stat-label,.cmp-text,.facts li,.band-num,.band-label'));
+var st=document.querySelector('.stat'),g=0;while(st&&st.scrollWidth>st.clientWidth&&g++<40){st.style.fontSize=(parseFloat(getComputedStyle(st).fontSize)*0.97)+'px';}
+var bd=document.querySelector('.band'),bn=document.querySelector('.band-num'),bl=document.querySelector('.band-label'),k=0;
+while(bd&&bl.getBoundingClientRect().right>bd.getBoundingClientRect().right-parseFloat(getComputedStyle(bd).paddingRight)+1&&k++<40){bn.style.fontSize=(parseFloat(getComputedStyle(bn).fontSize)*0.97)+'px';}
 var guard=0;function over(){return mid.scrollHeight>mid.clientHeight+1;}
 while(over()&&guard<60){els.forEach(function(e){var s=parseFloat(getComputedStyle(e).fontSize);e.style.fontSize=(s*0.95)+'px';});guard++;}
 document.body.setAttribute('data-fitted',String(guard));};
@@ -197,4 +209,32 @@ export async function renderDesignPng(design, format = 'square', options = {}) {
   }
 }
 
-export default { FORMATS, THEMES, LAYOUTS, cleanDesign, renderDesignHtml, renderDesignPng };
+/** The same picture as a JPEG on white, at its own size (longest side capped at 1920). Instagram only takes JPEG. */
+export async function toJpeg(data, contentType) {
+  const browser = await getBrowser();
+  const context = await browser.newContext({ viewport: { width: 64, height: 64 }, deviceScaleFactor: 1 });
+  try {
+    const page = await context.newPage();
+    await page.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
+    await page.setContent('<!doctype html><canvas></canvas>');
+    const base64 = await page.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.querySelector('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.93).split(',')[1];
+    }, `data:${contentType};base64,${Buffer.from(data).toString('base64')}`);
+    return Buffer.from(base64, 'base64');
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+export default { FORMATS, THEMES, LAYOUTS, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg };
