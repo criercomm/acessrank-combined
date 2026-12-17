@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import config from './config.js';
 import { log } from './logger.js';
+import { nutritionWords } from './nutrition-light.js';
 import { render, escapeHtml } from './template.js';
 import { getBrowserForRendering } from './browser.js';
 
@@ -194,6 +195,13 @@ const scoreTone = (score) => (score == null ? 'neutral' : score >= 90 ? 'good' :
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const NUTRITION_STATE = { text: ['Readable text', 'good'], photo: ['Photo only', 'bad'], none: ['Not found as text', 'warn'] };
+function nutritionBlock(n) {
+  const words = nutritionWords(n);
+  if (!words) return null;
+  return { ...words, products: n.products.map((p) => ({ title: p.title, status: NUTRITION_STATE[p.state][0], tone: NUTRITION_STATE[p.state][1] })) };
+}
+
 /**
  * Build the template context from a persisted scan row plus the lead.
  * Kept separate from rendering so it can be unit-tested without Chromium.
@@ -259,6 +267,7 @@ export function buildReportContext({ scan, result, lead, reportId }) {
       criteria: criteriaTable(issues, failedCriteria),
       hasIssues: elements > 0,
     },
+    nutrition: nutritionBlock(result.nutrition),
     rank: {
       seo: result.scores?.seo ?? seo.score ?? null,
       seoTone: scoreTone(result.scores?.seo ?? seo.score),

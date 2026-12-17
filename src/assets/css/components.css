@@ -263,6 +263,17 @@ body.modal-open { overflow: hidden; }
 .ov-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); text-align: left; }
 .ov-band p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-soft); }
 .ov-band p strong { color: var(--text); }
+/* Nutrition facts finding, under the overlay notice when there is one. */
+.nf-band { grid-column: 1 / -1; grid-row: 3; margin: 22px 18px 0; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: 10px; }
+.nf-band p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-soft); }
+.nf-list { margin: 10px 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
+.nf-list li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--hairline); font-size: 13px; color: var(--text-soft); text-align: left; }
+.nf-list strong { flex: none; color: var(--text); font-weight: 600; }
+.nf-band a, .sr-more-link { color: var(--brand-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.sr-more { margin: 18px 18px 0; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.sr-more h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--text); text-align: left; }
+.sr-more p { margin: 0 0 6px; font-size: 13px; line-height: 1.6; color: var(--text-muted); }
+.sr-more-link { display: inline-block; padding: 4px 0; font-size: 14px; }
 .sr-fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 
 .ar-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 18px; }
@@ -341,8 +352,9 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 860px) {
   .sr-top { grid-template-columns: 1fr; padding-top: 56px; }
   .sr-intro { padding: 0 18px; }
-  .sr-formtile { margin: 18px 18px 0; grid-column: 1; grid-row: 3; }
+  .sr-formtile { margin: 18px 18px 0; grid-column: 1; grid-row: 4; }
   .ov-band { grid-column: 1; grid-row: 2; margin-top: 16px; }
+  .nf-band { grid-column: 1; grid-row: 3; margin-top: 16px; }
 }
 @media (min-width: 600px) and (max-width: 860px) {
   .ar-c1.ar-r5 { grid-column: 1 / -1; grid-row: 5; padding: 0 18px; }

@@ -1,3 +1,4 @@
+import { nutritionWords } from './nutrition-light.js';
 import config from './config.js';
 import { log } from './logger.js';
 import { escapeHtml } from './template.js';
@@ -103,6 +104,7 @@ export function reportEmail({ lead, result }) {
   const scores = result.scores ?? {};
   const failed = result.accessibility?.failedCriteria ?? [];
   const firstName = (lead.name || '').split(' ')[0] || 'there';
+  const nutrition = nutritionWords(result.nutrition);
 
   const html = brandShell(`Your accessibility report for ${origin}`, `
     <p style="margin:0 0 16px;">Hi ${escapeHtml(firstName)},</p>
@@ -128,9 +130,11 @@ export function reportEmail({ lead, result }) {
       WCAG 2.2 A and AA criterion, manual and assistive-technology testing, AI visibility, and a
       fixed-scope remediation plan.</p>
 
+    ${nutrition ? `<p style="margin:0 0 26px;"><strong>${escapeHtml(nutrition.title)}.</strong> ${escapeHtml(nutrition.body)}</p>` : ''}
+
     <p style="margin:0 0 26px;">
-      <a href="${config.siteUrl}/signup?plan=audit"
-         style="display:inline-block;background:#FFD23F;color:#14142A;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px;">Get the full results</a>
+      <a href="${config.siteUrl}/contact-sales?intent=report"
+         style="display:inline-block;background:#FFD23F;color:#14142A;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px;">Get a free in-depth report</a>
     </p>
 
     <p style="margin:0;color:#4a4f5c;">Or reply to this email and we will walk you through the findings.</p>
@@ -151,7 +155,8 @@ export function reportEmail({ lead, result }) {
     'Automated testing catches roughly a third to a half of real accessibility barriers,',
     'so the score is a best case. The full audit covers the rest.',
     '',
-    `Get the full results: ${config.siteUrl}/signup?plan=audit`,
+    ...(nutrition ? [`${nutrition.title}. ${nutrition.body}`, ''] : []),
+    `Get a free in-depth report: ${config.siteUrl}/contact-sales?intent=report`,
     '',
     'Accessrank',
     config.siteUrl,
@@ -169,10 +174,12 @@ export function leadNotificationEmail({ lead, result = null, kind = 'audit_repor
     ['Company', lead.company],
     ['Website', lead.website],
     ['Source', kind],
+    ['Asked about', { lawsuit: 'Served a demand letter', record: 'Sample Evidence File', report: 'Free in-depth report' }[lead.intent]],
     ['Plan', lead.plan],
     ['Platform', lead.platform],
     ['Store profile', result?.placement ? `${result.placement.label}: ${result.placement.reason}` : undefined],
     ['Overlay detected', result ? (result.profile?.overlays?.length ? result.profile.overlays.join(', ') : 'None detected') : undefined],
+    ['Nutrition facts', result?.nutrition ? `${nutritionWords(result.nutrition).title} (${result.nutrition.products.map((p) => p.url).join(', ')})` : undefined],
     ['Accessibility score', result?.scores?.accessibility],
     ['SEO', result?.scores?.seo],
     ['Failed criteria', result?.accessibility?.failedCriteria?.join(', ')],

@@ -277,8 +277,9 @@
       Array.prototype.forEach.call(intentBlocks, function (el) { el.hidden = el.getAttribute('data-intent') !== show; });
       if (known) {
         var planField = form.querySelector('[name="plan"]');
-        if (planField && planField.type === 'hidden') planField.value = wanted;
-        try { document.title = (show === 'lawsuit' ? 'Served a demand letter? Talk to Accessrank now' : 'Request a sample Accessibility Evidence File') + ' — Accessrank'; } catch (e) {}
+        // Not a plan: the server rejects plan names it doesn't know. The intent field below says why they wrote.
+        if (planField && planField.type === 'hidden') planField.disabled = true;
+        try { document.title = ({ lawsuit: 'Served a demand letter? Talk to Accessrank now', report: 'Get a free in-depth report' }[show] || 'Request a sample Accessibility Evidence File') + ' — Accessrank'; } catch (e) {}
       }
     }
     ['plan', 'intent'].forEach(function (key) {

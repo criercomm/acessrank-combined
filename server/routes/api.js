@@ -1,3 +1,4 @@
+import { nutritionWords } from '../lib/nutrition-light.js';
 import express from 'express';
 import config, { readiness } from '../lib/config.js';
 import { log } from '../lib/logger.js';
@@ -218,6 +219,8 @@ function publicScan(result) {
     agent: result.agent ?? null,
     // Google Lighthouse accessibility score (PageSpeed Insights). Null when unavailable; the dialog hides the bar.
     lighthouse: result.lighthouse ? { accessibility: result.lighthouse.accessibility } : null,
+    // Null unless a food product page was opened; the dialog hides the section then.
+    nutrition: result.nutrition ? { ...result.nutrition, words: nutritionWords(result.nutrition) } : null,
     profile: result.profile ?? null,
     placement: result.placement ?? null,
     axeVersion: result.axeVersion,

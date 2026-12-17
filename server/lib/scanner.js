@@ -1,3 +1,4 @@
+import { extractNutrition, nutritionFinding } from './nutrition-light.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import config from './config.js';
@@ -24,7 +25,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_VERSION = require('axe-core/package.json').version;
-const ENGINE_VERSION = '1.0.0';
+const ENGINE_VERSION = '1.1.0';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
@@ -454,10 +455,14 @@ async function auditPage(context, url, deadline, { robots = false } = {}) {
       };
     }, AXE_TAGS);
 
+    // Can a screen reader read the nutrition facts? Text only, no photos, so it adds milliseconds.
+    const nutrition = await page.evaluate(extractNutrition).catch(() => null);
+
     return {
       url: page.url(),
       status,
       seoRaw,
+      nutrition,
       violations: axe.violations,
       incomplete: axe.incomplete,
       passes: axe.passes,
@@ -555,6 +560,8 @@ export async function runScan(rawUrl, { maxPages = config.scanner.maxPages } = {
       },
       seo: { ...seo, signals: seoSignals },
       agent,
+      // A finding of its own: it never changes a score. Null when no food product page was opened.
+      nutrition: nutritionFinding(pages.map((p) => p.nutrition).filter(Boolean)),
       profile,
       placement,
       meta: {
@@ -629,6 +636,8 @@ function pickCrawlTargets(links, seen, limit) {
   if (limit <= 0) return [];
   const priority = [/\/products?\//i, /\/collections?\//i, /\/shop/i, /\/category/i, /\/cart/i, /\/contact/i];
   const cleaned = [...new Set(links.map(stripHash))].filter((href) => !seen.has(href));
+  // A gift card or a T-shirt says little about the store's products, so any other product page goes first.
+  const aside = (href) => (/\/products?\/[^/]*(gift|e-?card|shirt|hoodie|tote|hat|sticker|merch|sample)/i.test(href) ? 1 : 0);
 
   const ranked = cleaned
     .map((href) => ({ href, rank: priority.findIndex((re) => re.test(href)) }))
@@ -636,6 +645,7 @@ function pickCrawlTargets(links, seen, limit) {
       const ar = a.rank === -1 ? 99 : a.rank;
       const br = b.rank === -1 ? 99 : b.rank;
       if (ar !== br) return ar - br;
+      if (aside(a.href) !== aside(b.href)) return aside(a.href) - aside(b.href);
       return a.href.length - b.href.length;
     });
 

@@ -392,6 +392,40 @@
       }
     }
 
+    /* Nutrition facts: shown only when a food product page was checked. Never part of a score. */
+    var nfSlot = document.getElementById('scan-nutrition');
+    if (nfSlot) {
+      var nf = data.nutrition && data.nutrition.words ? data.nutrition : null;
+      nfSlot.textContent = '';
+      nfSlot.hidden = !nf;
+      if (nf) {
+        var nfHead = el('div', 'ov-head');
+        var nfBadge = el('span', 'ar-badge', nf.words.badge);
+        nfBadge.setAttribute('data-kind', nf.words.tone === 'good' ? 'pass' : nf.words.tone === 'bad' ? 'critical' : 'work');
+        nfHead.appendChild(nfBadge);
+        var nfTitle = el('h3', null, nf.words.title);
+        nfTitle.id = 'scan-nutrition-title';
+        nfHead.appendChild(nfTitle);
+        nfSlot.appendChild(nfHead);
+        nfSlot.appendChild(el('p', null, nf.words.body));
+        var nfList = el('ul', 'nf-list');
+        var NF_STATE = { text: 'Readable text', photo: 'Photo only', none: 'Not found as text' };
+        nf.products.forEach(function (p) {
+          var li = el('li');
+          li.appendChild(el('span', null, p.title));
+          li.appendChild(el('strong', null, NF_STATE[p.state]));
+          nfList.appendChild(li);
+        });
+        nfSlot.appendChild(nfList);
+        var nfMore = el('p', 'nf-more', 'Want your other products checked? ');
+        var nfLink = el('a', null, 'Contact us for a free in-depth report');
+        nfLink.href = '/contact-sales?intent=report';
+        nfMore.appendChild(nfLink);
+        nfMore.appendChild(document.createTextNode('.'));
+        nfSlot.appendChild(nfMore);
+      }
+    }
+
     var grid = el('div', 'ar-grid');
 
     /* ---- Access ---- */
