@@ -144,6 +144,7 @@
     var filters = { status: root.querySelector('[data-filter="status"]'), bucket: root.querySelector('[data-filter="bucket"]') };
     var mediaList = root.querySelector('[data-media-list]');
     var state = { posts: [], media: [], connections: {} };
+    var openPreview = igDialog(status, function () { return state.media; });
 
     function renderCalendar() {
       clear(cal);
@@ -165,17 +166,32 @@
           list = h('ul', { class: 'social-cal' });
           cal.appendChild(list);
         }
+        var first = null;
         var platforms = h('ul', { class: 'social-platforms', 'aria-label': 'Platforms' });
         p.platforms.forEach(function (v) {
           var label = (cfg.builder.platforms[v.platform] || {}).label || v.platform;
-          platforms.appendChild(h('li', { class: 'social-pill social-pill--' + v.status, title: label + ': ' + VSTATUS[v.status] }, [h('span', { text: shortPlatform(v.platform) }), h('span', { class: 'visually-hidden', text: ': ' + VSTATUS[v.status] })]));
+          var inner = [h('span', { text: shortPlatform(v.platform) }), h('span', { class: 'visually-hidden', text: ': ' + VSTATUS[v.status] })];
+          if (v.platform !== 'instagram' && v.platform !== 'instagram_story') {
+            platforms.appendChild(h('li', { class: 'social-pill social-pill--' + v.status, title: label + ': ' + VSTATUS[v.status] }, inner));
+            return;
+          }
+          inner.push(h('span', { class: 'visually-hidden', text: '. Preview ' + p.title }));
+          var pill = h('button', { class: 'social-pill social-pill--button social-pill--' + v.status, type: 'button', 'aria-haspopup': 'dialog', title: 'Preview the ' + label + ' version (' + VSTATUS[v.status].toLowerCase() + ')' }, inner);
+          pill.addEventListener('click', function () { openPreview(p, v.platform, pill); });
+          platforms.appendChild(h('li', {}, [pill]));
+          first = first || v.platform;
         });
+        var look = null;
+        if (first) {
+          look = h('button', { class: 'btn-small social-cal-preview', type: 'button', 'aria-haspopup': 'dialog' }, ['Preview', h('span', { class: 'visually-hidden', text: ' ' + p.title + ' on Instagram' })]);
+          look.addEventListener('click', function () { openPreview(p, first, look); });
+        }
         list.appendChild(h('li', { class: 'social-cal-row' }, [
           h('span', { class: 'social-cal-date', text: planDate(p.date) }),
           h('span', { class: 'social-bucket social-bucket--' + p.pillar, text: p.bucketLabel }),
           h('a', { class: 'social-cal-title', href: '/portal/social-post?id=' + encodeURIComponent(p.id), text: p.title }),
           h('span', { class: 'social-status social-status--' + p.status, text: STATUS_LABELS[p.status] + (p.status === 'review' ? ' · ' + p.approvals.done + ' approved' : '') }),
-          platforms,
+          h('div', { class: 'social-cal-end' }, [platforms, look]),
         ]));
       });
       if (state.posts.length && !shown.length) cal.appendChild(h('p', { class: 'portal-empty', text: 'Nothing matches these filters.' }));
@@ -404,6 +420,7 @@
 
     function renderNotes(d) {
       var list = [];
+      if (d.included === false) list.push('This version isn’t included, so it won’t be posted.');
       if (d.unsaved) list.push('The designs have unsaved changes. Save designs to see them here.');
       if (ratioNote) list.push(ratioNote);
       if (story) {
@@ -429,6 +446,92 @@
       node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': story ? 'Instagram Story preview' : 'Instagram feed preview' }, [
         h('p', { class: 'ig-title', text: 'Preview' }), card, notes,
       ]),
+    };
+  }
+
+  /** The images or video an Instagram version would carry; mirrors mediaFor on the server. */
+  function previewMedia(saved, mode, ids, fmt, pool, max) {
+    var out;
+    if (mode === 'none') return [];
+    if (mode === 'uploads') {
+      out = ids.map(function (i) { return pool.filter(function (m) { return m.id === i; })[0]; }).filter(Boolean)
+        .map(function (m) { return { kind: m.kind, url: m.url, alt: m.altText }; });
+      var videos = out.filter(function (m) { return m.kind === 'video'; });
+      if (videos.length) return videos.slice(0, 1);
+    } else {
+      out = saved.slice(0, mode === 'first' ? 1 : undefined).filter(function (s) { return s.renders && s.renders[fmt]; })
+        .map(function (s) { return { kind: 'image', url: '/api/portal/social/renders/' + s.id + '/' + fmt + '.png?v=' + encodeURIComponent(s.renders[fmt].at), alt: s.altText }; });
+    }
+    return out.slice(0, max);
+  }
+  function igDate(date) { return date ? igDateFmt.format(new Date(date + 'T12:00:00Z')) : ''; }
+
+  /** The feed and Story previews behind one pair of buttons. `reads` is { instagram, instagram_story }, each a read() for igPreview. */
+  function igSwitcher(reads, start, onSwitch) {
+    var tabs = h('div', { class: 'social-format-tabs', role: 'group', 'aria-label': 'Which Instagram preview' });
+    var box = h('div');
+    var views = {};
+    function show(key) {
+      Object.keys(views).forEach(function (k) {
+        var on = k === key;
+        views[k].preview.node.hidden = !on;
+        views[k].button.classList.toggle('is-current', on); views[k].button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var video = views[k].preview.node.querySelector('video');
+        if (!on && video) video.pause();
+      });
+      if (onSwitch) onSwitch(key);
+    }
+    [['instagram', 'Instagram feed'], ['instagram_story', 'Instagram Story']].forEach(function (t) {
+      if (!reads[t[0]]) return;
+      var button = h('button', { class: 'btn-small', type: 'button', text: t[1] });
+      button.addEventListener('click', function () { show(t[0]); });
+      var preview = igPreview(t[0] === 'instagram_story', reads[t[0]]);
+      preview.update();
+      views[t[0]] = { button: button, preview: preview };
+      tabs.appendChild(button); box.appendChild(preview.node);
+    });
+    show(views[start] ? start : Object.keys(views)[0]);
+    return { node: h('div', { class: 'ig-switcher' }, [tabs, box]), update: function () { Object.keys(views).forEach(function (k) { views[k].preview.update(); }); } };
+  }
+
+  /** A pop-up over the calendar with a saved post's Instagram previews. */
+  function igDialog(status, library) {
+    var heading = h('h2', { id: 'ig-dialog-title' });
+    var meta = h('p', { class: 'file-meta' });
+    var close = h('button', { class: 'btn-small', type: 'button', text: 'Close' });
+    var content = h('div');
+    var edit = h('a', { text: 'Open this post' });
+    var day = h('span');
+    var opener = null;
+    var dialog = h('dialog', { class: 'ig-dialog', 'aria-labelledby': 'ig-dialog-title' }, [
+      h('div', { class: 'ig-dialog-inner' }, [h('div', { class: 'ig-dialog-head' }, [h('div', {}, [heading, meta]), close]), content]),
+    ]);
+    meta.appendChild(day); meta.appendChild(edit);
+    document.body.appendChild(dialog);
+    close.addEventListener('click', function () { dialog.close(); });
+    // The dialog has no padding of its own, so a click that lands on it is a click outside the panel.
+    dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', function () { clear(content); if (opener && document.contains(opener)) opener.focus(); });
+
+    return function open(summary, platform, button) {
+      var done = busy(button);
+      api('GET', '/api/portal/social/posts/' + summary.id).then(function (d) {
+        var post = d.post; var reads = {};
+        var pool = library().concat(post.media);
+        post.variants.forEach(function (v) {
+          if ((v.platform !== 'instagram' && v.platform !== 'instagram_story') || !v.enabled) return;
+          reads[v.platform] = function () {
+            return { body: v.body, comment: v.firstComment, date: igDate(post.date), media: previewMedia(post.slides, v.mediaMode, v.mediaIds, cfg.builder.platforms[v.platform].format, pool, v.platform === 'instagram' ? 10 : 1) };
+          };
+        });
+        heading.textContent = post.title || 'Untitled post';
+        day.textContent = planDate(post.date) + ' · ';
+        edit.href = '/portal/social-post?id=' + encodeURIComponent(post.id);
+        clear(content);
+        content.appendChild(Object.keys(reads).length ? igSwitcher(reads, platform).node : h('p', { text: 'Instagram is no longer included in this post.' }));
+        done(); opener = button;
+        if (!dialog.open) dialog.showModal();
+      }).catch(function (e) { done(); setStatus(status, e.message, 'error'); });
     };
   }
 
@@ -631,29 +734,16 @@
     /* ---- platform versions ---- */
 
     var previews = [];
+    var topBox = root.querySelector('[data-ig-top]');
+    var topShown = 'instagram';
     function updatePreviews() { previews.forEach(function (p) { p.update(); }); }
     // Editing a design marks the previews out of date until the designs are saved.
     ['input', 'change', 'click'].forEach(function (type) { slidesBox.addEventListener(type, updatePreviews); });
 
-    /** The images or video this version would carry, from the form as it stands; mirrors mediaFor on the server. */
-    function previewMedia(mode, ids, fmt, pool, max) {
-      var out;
-      if (mode === 'none') return [];
-      if (mode === 'uploads') {
-        out = ids.map(function (i) { return pool.filter(function (m) { return m.id === i; })[0]; }).filter(Boolean)
-          .map(function (m) { return { kind: m.kind, url: m.url, alt: m.altText }; });
-        var videos = out.filter(function (m) { return m.kind === 'video'; });
-        if (videos.length) return videos.slice(0, 1);
-      } else {
-        out = state.post.slides.slice(0, mode === 'first' ? 1 : undefined).filter(function (s) { return s.renders && s.renders[fmt]; })
-          .map(function (s) { return { kind: 'image', url: '/api/portal/social/renders/' + s.id + '/' + fmt + '.png?v=' + encodeURIComponent(s.renders[fmt].at), alt: s.altText }; });
-      }
-      return out.slice(0, max);
-    }
-
     function renderVariants() {
       clear(variantsBox);
       previews = [];
+      var reads = {};
       var approved = state.post.approval.complete;
       state.post.variants.forEach(function (v) {
         var key = v.platform;
@@ -779,16 +869,17 @@
         ];
         var story = key === 'instagram_story';
         if (story || key === 'instagram') {
-          var preview = igPreview(story, function () {
+          reads[key] = function () {
             return {
-              body: body.value, comment: comment.value, date: state.post.date ? igDateFmt.format(new Date(state.post.date + 'T12:00:00Z')) : '',
-              media: previewMedia(mode.value, pickedIds(), fmt, pool, story ? 1 : 10),
+              body: body.value, comment: comment.value, date: igDate(state.post.date), included: enabled.checked,
+              media: previewMedia(state.post.slides, mode.value, pickedIds(), fmt, pool, story ? 1 : 10),
               unsaved: dirtySlides && (mode.value === 'designs' || mode.value === 'first'),
             };
-          });
+          };
+          var preview = igPreview(story, reads[key]);
           previews.push(preview);
           var left = h('div', { class: 'social-variant-form' }, form);
-          left.addEventListener('input', preview.update); left.addEventListener('change', preview.update);
+          left.addEventListener('input', updatePreviews); left.addEventListener('change', updatePreviews);
           preview.update();
           form = [h('div', { class: 'social-variant-cols' }, [left, preview.node])];
         }
@@ -796,6 +887,10 @@
           h('summary', {}, [h('span', { class: 'social-variant-name', text: p.label }), h('span', { class: 'social-pill social-pill--' + v.status, text: VSTATUS[v.status] })]),
         ].concat(form)));
       });
+      // The same previews again at the top of the page, next to the approval buttons.
+      var top = igSwitcher(reads, topShown, function (key) { topShown = key; });
+      previews.push(top);
+      clear(topBox); topBox.appendChild(top.node);
     }
 
     function renderLog() {

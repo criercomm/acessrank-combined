@@ -28,7 +28,10 @@ Any edit to the copy, designs, sources or alt text after approval raises the ver
 
 ## Instagram preview
 
-On a post's page, **Instagram feed** and **Instagram Story** each show a preview beside the form. It updates as you type.
+Where to find it:
+
+- **Calendar:** press **Preview** on a post's row, or its **IG** or **Story** label. A pop-up shows the saved version.
+- **Post page:** at the top, beside Approve and schedule, with buttons to switch between feed and Story. The same previews sit beside the Instagram forms under Platform versions. Both update as you type.
 
 - The feed preview shows the carousel, the caption cut where "more" appears (about 125 characters), and the first comment.
 - The Story preview shows Instagram's own header over the design, so you can see what it covers.
