@@ -993,3 +993,16 @@ body.deck-open { overflow: hidden; }
 }
 /* Dark theme: the page is already navy, so the band would only read as a dark stripe. Let it blend in. */
 :root:not([data-theme="light"]) .site .hero.hero--check { background: transparent; }
+/* Dark theme, desktop: what Accessrank is on the left, the check on the right (layout A, Dec 2026). */
+@media (min-width: 900px) {
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .hero-split { flex-direction: row; align-items: center; max-width: 1200px; gap: 72px; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .hero-copy { flex: 5 1 0; width: auto; max-width: none; text-align: left; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .hero-audit { flex: 7 1 0; width: auto; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .hero-def-q { margin: 0 0 14px; font-size: 30px; font-weight: 800; letter-spacing: -0.8px; color: #FFFFFF; text-align: left; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .hero-def { text-align: left; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check :is(.audit-intro, .audit-title, .audit-note) { text-align: left; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .audit-title { font-size: 40px; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .audit-hint { margin: 0 0 22px; max-width: none; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .url-form { flex-wrap: wrap; }
+  :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .url-form .scan-btn { flex: 1 1 100%; }
+}
