@@ -1,4 +1,4 @@
-// S07 — Pay for results, not promises. The four plans from accessrank.ai as cards (prices in flap digits), the lawsuit-response lane, and the honest "today / next" line about billing.
+// S07 — Pay for results, not promises. The four plans from accessrank.ai as cards (monthly price first, in flap digits; onboarding payable over 3 months), the lawsuit-response lane, and the honest "today / next" line about billing.
 import { gsap, T } from '@lib/motion/ease.js'
 import { Stagger } from '@lib/motion/stagger.js'
 import { FlapDigits } from '@lib/motion/flap-digits.js'
@@ -15,12 +15,20 @@ export default {
     const title = heading(C.title, { tag: 'h2', cls: 'h-statement s07-title' })
     const flaps = []
     const cards = C.plans.map((p) => {
-      const once = el('div', { class: 'plan-price mono' })
-      flaps.push(FlapDigits(once, { value: p.once, clack: true, dur: T[4], sound }))
-      const monthly = p.monthly ? el('p', { class: 'plan-monthly mono' }, 'then ', el('b', { text: p.monthly }), '/mo') : el('p', { class: 'plan-monthly mono', text: 'onboarding scoped per store' })
+      const lead = el('div', { class: 'plan-lead' })
+      const price = el('span', { class: 'plan-price mono' })
+      flaps.push(FlapDigits(price, { value: p.monthly || 'Custom', clack: true, dur: T[4], sound }))
+      lead.append(price)
+      if (p.monthly) lead.append(el('span', { class: 'plan-per mono', text: '/mo' }))
+      const holdLabel = el('p', { class: 'plan-once label', text: p.monthly ? 'to hold your score' : 'plan to hold your score' })
+      const setup = !p.monthly
+        ? el('p', { class: 'plan-monthly mono', text: 'plus custom onboarding' })
+        : p.once
+          ? el('p', { class: 'plan-monthly mono' }, 'plus ', el('b', { text: p.once }), ' onboarding, payable over 3 months')
+          : el('p', { class: 'plan-monthly mono' }, 'plus onboarding ', el('b', { text: 'on request' }), ', payable over 3 months')
       return el('div', { class: 'plan' + (p.tag ? ' is-featured' : ''), 'data-hotspot': '' },
         el('div', { class: 'plan-head' }, label(p.name, 'plan-name'), p.tag ? el('span', { class: 'plan-tag label', text: p.tag }) : null),
-        once, el('p', { class: 'plan-once label', text: 'one-time onboarding' }), monthly,
+        lead, holdLabel, setup,
         el('p', { class: 'plan-who', text: p.who }),
         el('ul', { class: 'plan-items' }, ...p.items.map((i) => el('li', { text: i }))),
         el('p', { class: 'plan-time label', text: p.time }))

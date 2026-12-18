@@ -147,6 +147,13 @@
 
   // Why each common problem matters to shoppers (and in demand letters), and what fixing it takes.
   // No step-by-step instructions: the fix is the work we sell. Other problems use FIX_DEFAULT.
+  /* What each suggested plan costs, in the same words as the pricing cards. */
+  var PLAN = {
+    starter: '$79/mo to hold your score, plus $1,500 one-time onboarding payable over 3 months.',
+    growth: '$249/mo to hold your score, plus one-time onboarding priced on request.',
+    scale: '$599/mo to hold your score, plus one-time onboarding priced on request.',
+  };
+
   var WHY = {
     'image-alt': ['A screen reader says "image" and nothing else, so a blind shopper can\u2019t tell what the product looks like. One of the issues demand letters cite most.', 'A description for each image, product photos included, kept up as you add products.'],
     'button-name': ['A blind shopper hears "button" and doesn\u2019t know whether it adds to cart or closes a pop-up. Frequently cited in demand letters.', 'Usually a quick change in your theme, once every unnamed button is found, including ones apps add.'],
@@ -264,10 +271,38 @@
       });
     results.appendChild(row);
 
+    /* Suggested plan: the tier the store's theme and app count point to (scanner placeTier). */
+    var place = data.placement && PLAN[data.placement.tier] ? data.placement : null;
+    if (place) {
+      var plan = el('section', 'rs-sec rs-plan');
+      plan.id = 'rs-plan';
+      plan.setAttribute('aria-labelledby', 'rs-plan-title');
+      var ph = el('h3', 'rs-h', 'Suggested plan: ' + place.label);
+      ph.id = 'rs-plan-title';
+      plan.appendChild(ph);
+      plan.appendChild(el('p', null, 'What we saw: ' + (place.reason || '') + ' Stores like yours usually fit ' + place.label + ': ' + PLAN[place.tier] +
+        (place.confidence === 'low' ? ' We couldn\u2019t see everything from outside, so treat this as a first guess.' : '') + ' We confirm the plan with you before you pay anything.'));
+      var pl = el('a', 'rs-plan-link', 'See the ' + place.label + ' plan');
+      pl.href = '/home#pricing';
+      pl.addEventListener('click', function (e) {
+        var target = document.getElementById('pricing');
+        if (!target) return;
+        e.preventDefault();
+        closeModal();
+        setTimeout(function () {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          var h = target.querySelector('h2');
+          if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+        }, 30);
+      });
+      plan.appendChild(pl);
+      results.appendChild(plan);
+    }
+
     /* Section links: stay at the top of the window while scrolling. */
     var nav = el('nav', 'rs-nav');
     nav.setAttribute('aria-label', 'Results sections');
-    [nf ? ['Nutrition facts', 'rs-nutrition'] : null, ['Accessibility', 'rs-access'], ['Search', 'rs-seo'],
+    [place ? ['Your plan', 'rs-plan'] : null, nf ? ['Nutrition facts', 'rs-nutrition'] : null, ['Accessibility', 'rs-access'], ['Search', 'rs-seo'],
      agent ? ['AI assistants', 'rs-ai'] : null, ['Talk to us', 'rs-talk']].filter(Boolean).forEach(function (x) {
       var a = el('a', null, x[0]);
       a.href = '#' + x[1];
@@ -740,5 +775,11 @@
   /* Deep link: /#audit focuses the field so the nav CTA lands somewhere useful. */
   if (location.hash === '#audit' && input) {
     input.focus({ preventScroll: true });
+  }
+  /* Same-page links to the check (like the one above the plan cards) also land in the field. */
+  if (input) {
+    document.querySelectorAll('a[href="#audit"]').forEach(function (a) {
+      a.addEventListener('click', function () { setTimeout(function () { input.focus({ preventScroll: true }); }, 50); });
+    });
   }
 }());

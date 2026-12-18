@@ -302,6 +302,10 @@ html, body { font-family: var(--display); }
 .plan-name { color: var(--fg); }
 .plan-tag { color: var(--accent); }
 .plan-price { font-size: clamp(32px, calc(3 * var(--vw)), 48px); line-height: 1; font-weight: 600; margin-top: 8px; min-height: 1em; color: var(--fg); }
+.plan-lead { display: flex; align-items: baseline; gap: 4px; margin-top: 8px; }
+.plan-lead .plan-price { margin-top: 0; }
+.plan-per { font-size: 14px; color: var(--soft); }
+.plan-items li:last-child { color: var(--fg); }
 .plan-monthly { font-size: 13px; color: var(--soft); }
 .plan-monthly b { color: var(--fg); font-weight: 600; }
 .plan-who { font-size: 13px; color: var(--fg); padding-top: 10px; border-top: 1px solid var(--line); margin-top: 6px; }

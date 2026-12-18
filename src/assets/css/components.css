@@ -1006,3 +1006,70 @@ body.deck-open { overflow: hidden; }
   :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .url-form { flex-wrap: wrap; }
   :root:not([data-theme="light"]) .site[data-page="/"] .hero.hero--check .url-form .scan-btn { flex: 1 1 100%; }
 }
+/* Pricing: the "Prove it" layer under the plan cards (human testing and VPATs), and the two-line
+ * note telling the Evidence File and a VPAT apart. Open rows, no tiles. */
+.price-proof { max-width: 1100px; margin: 56px auto 0; padding-top: 40px; border-top: 1px solid var(--hairline); }
+.price-proof-title { margin: 0 0 10px; font-size: 26px; font-weight: 800; letter-spacing: -0.6px; color: var(--text); text-align: center; }
+.price-proof-sub { margin: 0 auto 8px; max-width: 820px; font-size: 16px; line-height: 1.6; color: var(--text-soft); text-align: center; }
+.price-proof .lo-defs { margin: 18px auto 18px; }
+.price-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; margin: 28px 0 0; padding-top: 22px; border-top: 1px solid var(--hairline); }
+.price-docs p { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--text-soft); }
+.price-docs strong { color: var(--text); }
+.price-features a { color: var(--brand-text); }
+@media (max-width: 760px) { .price-docs { grid-template-columns: 1fr; } .price-proof-title { font-size: 22px; } }
+/* Pricing cards lead with the monthly price; the one-time onboarding follows, payable over 3 months. */
+.price-lead { margin: 2px 0 4px; font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1; color: var(--text); }
+.price-lead .per { margin-left: 2px; font-size: 16px; font-weight: 600; letter-spacing: 0; color: var(--text-muted); }
+.price-lead-label { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-soft); }
+.price-lead-label .ann { color: var(--text-muted); white-space: nowrap; }
+.price-setup { margin: 0 0 8px; padding-top: 12px; border-top: 1px solid var(--hairline); font-size: 13.5px; line-height: 1.5; color: var(--text-soft); }
+.price-setup .amt { font-weight: 700; color: var(--text); }
+.pricing .price-setup .price-was { font-size: 13.5px; font-weight: 600; margin-right: 5px; }
+@media (min-width: 768px) {
+  .site[data-page="/"] .price-lead { font-size: 40px; }
+  .site[data-page="/"] .price-lead-label, .site[data-page="/"] .price-setup { font-size: 15px; }
+}
+.section-sub .sub-link { color: inherit; text-decoration: underline; text-decoration-color: var(--brand-text); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.section-sub .sub-link:hover strong { color: var(--brand-text); }
+/* Prove it: three steps, then what human testing catches. Open columns, no tiles. */
+.proof-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin: 28px 0 8px; }
+.proof-step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.proof-num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--hairline-strong); font-size: 14px; font-weight: 700; color: var(--brand-text); }
+.proof-step strong { display: block; margin-bottom: 4px; font-size: 16px; color: var(--text); }
+.proof-step p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--text-soft); }
+.proof-beyond { margin: 28px 0 8px; padding: 20px 0 4px; border-top: 1px solid var(--hairline); }
+.proof-beyond h4 { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--text); text-align: left; }
+.proof-beyond ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 40px; margin: 0; padding: 0; list-style: none; }
+.proof-beyond li { position: relative; padding-left: 18px; font-size: 14.5px; line-height: 1.5; color: var(--text-soft); }
+.proof-beyond li::before { content: ''; position: absolute; left: 0; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-text); }
+@media (max-width: 760px) { .proof-steps, .proof-beyond ul { grid-template-columns: 1fr; } }
+
+/* Pricing: every plan includes (one line) */
+.price-includes { max-width: 1100px; margin: 8px auto 44px; }
+.price-includes .pi-line { display: flex; align-items: baseline; justify-content: center; gap: 12px 24px; padding: 18px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.price-includes .pi-label { flex: none; margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--brand-text); }
+.price-includes .pi-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 0; }
+.price-includes .pi-items li { font-size: 17px; font-weight: 600; color: var(--text); }
+.price-includes .pi-items li + li::before { content: "\00b7"; margin: 0 12px; color: var(--text-soft); font-weight: 700; }
+.price-includes .pi-proof { margin: 14px 0 0; text-align: center; font-size: 15px; line-height: 1.55; color: var(--text-soft); }
+.price-includes .pi-proof strong { color: var(--text); }
+.price-includes .pi-proof a { color: var(--brand-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.price-includes .pi-proof a::after { content: " \2192"; }
+@media (max-width: 899px) {
+  .price-includes .pi-line { flex-direction: column; align-items: center; text-align: center; }
+  .price-includes .pi-items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; width: 100%; }
+  .price-includes .pi-items li { font-size: 15.5px; }
+  .price-includes .pi-items li + li::before { content: none; }
+}
+/* Phones: plan cards, then Every plan includes, then Prove it, then the note. */
+@media (max-width: 767px) {
+  .site .price-includes { order: 2; margin: 24px 0 0; }
+  .site .price-proof { order: 3; }
+  .site .pricing-note { order: 4; }
+}
+/* Pricing: the line above the plan cards that sends visitors to the store check for a suggested plan. */
+.price-fit { margin: 0 auto 24px; text-align: center; font-size: 16px; line-height: 1.55; color: var(--text-soft); }
+.price-fit a { color: var(--brand-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* Store check results: the suggested plan. */
+.rs-plan .rs-plan-link { display: inline-block; margin-top: 2px; font-weight: 700; font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; }
+.rs-plan .rs-plan-link::after { content: " \2192"; }
