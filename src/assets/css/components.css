@@ -991,3 +991,5 @@ body.deck-open { overflow: hidden; }
   .site .hero--check .audit-title { font-size: 30px; }
   .site .hero--check .url-form .url-input { flex: 1 1 100%; }
 }
+/* Dark theme: the page is already navy, so the band would only read as a dark stripe. Let it blend in. */
+:root:not([data-theme="light"]) .site .hero.hero--check { background: transparent; }
