@@ -8,7 +8,7 @@ import { runScan, ScanError, AXE_VERSION } from '../lib/scanner.js';
 import { fetchLighthouseAccessibility } from '../lib/pagespeed.js';
 import { isStaff } from '../lib/staff.js';
 import { BlockedTargetError, normalizeTargetUrl } from '../lib/ssrf.js';
-import { hashIp, clientIp, cleanText } from '../lib/identity.js';
+import { hashIp, clientIp, cleanText, normalizeEmail, InvalidEmailError } from '../lib/identity.js';
 import {
   scanSchema, reportSchema, leadSchema, parseOrThrow, honeypotTripped, submittedTooFast,
   verifyTurnstile, normalizeContact, marketingContext, ValidationError, isTruthy,
@@ -20,6 +20,9 @@ const router = express.Router();
 
 const CONSENT_TEXT =
   'I agree to Accessrank contacting me about this report and accept the privacy policy.';
+/** The line under the homepage checker's button; giving an email and checking is the agreement. */
+const CHECKER_CONSENT_TEXT =
+  'Free. By checking, you agree to our privacy policy and to hear from us about your results.';
 
 /** Wrap an async handler so a rejected promise reaches the error middleware. */
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -89,6 +92,10 @@ router.post('/scan', wrap(async (req, res) => {
     throw new ValidationError("That doesn't look like a valid web address.", { field: 'url' });
   }
 
+  // The homepage checker: the work email is the lead. Recorded before the scan, so a scan that fails
+  // still leaves us a contact, and a bad address is refused before a browser is spent on it.
+  const checkerLead = input.from === 'checker' ? await captureCheckerLead(store, req, input, target, ipHash) : null;
+
   // Serving a cached result costs nothing, so it must not consume the quota.
   const cached = await store.findCachedScan(target.origin, config.scanner.cacheTtlHours);
   if (cached?.result) {
@@ -123,7 +130,9 @@ router.post('/scan', wrap(async (req, res) => {
       servedFromCache: true,
       cachedFrom: cached.id,
     });
-    return res.json({ ok: true, scanId: row.id, cached: true, ...publicScan(cachedResult) });
+    res.json({ ok: true, scanId: row.id, cached: true, ...publicScan(cachedResult) });
+    if (checkerLead) notifySales({ lead: checkerLead, result: cachedResult, kind: 'checker' });
+    return;
   }
 
   // Staff browsers (server/lib/staff.js) skip the daily scan cap; the burst limit still applies.
@@ -178,7 +187,41 @@ router.post('/scan', wrap(async (req, res) => {
   });
 
   res.json({ ok: true, scanId: row.id, cached: false, ...publicScan(result) });
+  if (checkerLead) notifySales({ lead: checkerLead, result, kind: 'checker' });
 }));
+
+/** Record the checker's email as a lead (no name yet: the closing form asks for it). */
+async function captureCheckerLead(store, req, input, target, ipHash) {
+  let identity;
+  try {
+    identity = normalizeEmail(input.email ?? '');
+  } catch (err) {
+    if (err instanceof InvalidEmailError) {
+      const message = err.code === 'email_required' ? 'Enter your work email to run the check.' : err.message;
+      throw new ValidationError(message, { field: 'email', code: err.code });
+    }
+    throw err;
+  }
+  const context = marketingContext(req);
+  const lead = await store.tx((client) => store.upsertLead(client, {
+    name: '',
+    email: identity.email,
+    emailNormalized: identity.normalized,
+    emailDomain: identity.domain,
+    website: cleanText(input.url, 400),
+    websiteOrigin: target.origin,
+    source: 'checker',
+    ipHash,
+    userAgent: context.userAgent,
+    referer: context.referer,
+    utm: context.utm,
+    consentAt: new Date().toISOString(),
+    consentText: CHECKER_CONSENT_TEXT,
+    marketingOptIn: false,
+  }));
+  log.info('checker lead captured', { leadId: lead.id, origin: target.origin });
+  return lead;
+}
 
 /**
  * Shape the scan for the browser: enough to be genuinely useful and to motivate
@@ -198,7 +241,7 @@ function publicScan(result) {
       failedCriteria: result.accessibility.failedCriteria,
       violationsTotal: result.accessibility.violationsTotal,
       counts: result.accessibility.counts,
-      issues: (result.accessibility.issues ?? []).slice(0, 6).map((issue) => ({
+      issues: (result.accessibility.issues ?? []).map((issue) => ({
         id: issue.id,
         impact: issue.impact,
         help: issue.help,
@@ -206,6 +249,7 @@ function publicScan(result) {
         criteria: issue.criteria,
         level: issue.level,
         helpUrl: issue.helpUrl,
+        where: (issue.sample ?? []).slice(0, 2).map((s) => String(s.snippet ?? '').slice(0, 300)).filter(Boolean),
       })),
       totalIssues: (result.accessibility.issues ?? []).length,
     },

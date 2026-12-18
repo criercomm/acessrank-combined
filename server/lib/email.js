@@ -133,8 +133,8 @@ export function reportEmail({ lead, result }) {
     ${nutrition ? `<p style="margin:0 0 26px;"><strong>${escapeHtml(nutrition.title)}.</strong> ${escapeHtml(nutrition.body)}</p>` : ''}
 
     <p style="margin:0 0 26px;">
-      <a href="${config.siteUrl}/contact-sales?intent=report"
-         style="display:inline-block;background:#FFD23F;color:#14142A;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px;">Get a free in-depth report</a>
+      <a href="${config.siteUrl}/signup?plan=audit"
+         style="display:inline-block;background:#FFD23F;color:#14142A;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px;">Get the full results</a>
     </p>
 
     <p style="margin:0;color:#4a4f5c;">Or reply to this email and we will walk you through the findings.</p>
@@ -156,7 +156,7 @@ export function reportEmail({ lead, result }) {
     'so the score is a best case. The full audit covers the rest.',
     '',
     ...(nutrition ? [`${nutrition.title}. ${nutrition.body}`, ''] : []),
-    `Get a free in-depth report: ${config.siteUrl}/contact-sales?intent=report`,
+    `Get the full results: ${config.siteUrl}/signup?plan=audit`,
     '',
     'Accessrank',
     config.siteUrl,
@@ -173,8 +173,8 @@ export function leadNotificationEmail({ lead, result = null, kind = 'audit_repor
     ['Phone', lead.phone],
     ['Company', lead.company],
     ['Website', lead.website],
-    ['Source', kind],
-    ['Asked about', { lawsuit: 'Served a demand letter', record: 'Sample Evidence File', report: 'Free in-depth report' }[lead.intent]],
+    ['Source', kind === 'checker' ? 'Free store check' : kind],
+    ['Asked about', { lawsuit: 'Served a demand letter', record: 'Sample Evidence File', call: 'Free call from the store check' }[lead.intent]],
     ['Plan', lead.plan],
     ['Platform', lead.platform],
     ['Store profile', result?.placement ? `${result.placement.label}: ${result.placement.reason}` : undefined],

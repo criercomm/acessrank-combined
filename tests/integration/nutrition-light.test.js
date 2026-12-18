@@ -32,7 +32,7 @@ test('a food store: one product readable, one only in a photo, the gift card lef
   assert.match(nutritionWords(r.nutrition).title, /on 1 of the 2 product pages we checked/);
   const html = await renderReportHtml(buildReportContext({ scan: { id: 'x' }, result: r, lead: { name: 'Dana' } }));
   assert.match(html, /Can a screen reader read your nutrition facts\?/);
-  assert.match(html, /free in-depth report/);
+  assert.match(html, /For full results, contact us\./); assert.doesNotMatch(html, /in-depth/);
 });
 
 test('a selling line is not nutrition facts, and a vague photo name is not called a photo', async () => {
@@ -68,5 +68,5 @@ test('the sales email says why someone wrote and what the nutrition look found',
   const result = { origin: 'https://x.test', nutrition: { state: 'photo', checked: 1, unreadable: 1, products: [{ title: 'Granola', url: 'https://x.test/products/g', state: 'photo' }] } };
   assert.match(leadNotificationEmail({ lead: { email: 'a@b.co' }, result }).text, /only in a photo.*x\.test\/products\/g/);
   const mail = reportEmail({ lead: { name: 'Dana' }, result });
-  assert.match(mail.text, /only in a photo/); assert.match(mail.html, /intent=report/);
+  assert.match(mail.text, /only in a photo/); assert.doesNotMatch(mail.html, /in-depth/);
 });

@@ -1,20 +1,7 @@
 /*
- * Accessrank — hero audit widget and report lead capture.
+ * Accessrank — the free store check. The visitor gives a store address and a work email (the
+ * lead), the full results open in a dialog, and a short form at the end books a free call.
  *
- * Replaces the original simulated demo, which ran a fake scan of "example.shop"
- * 800ms after page load with hardcoded results for every visitor. This calls the
- * real /api/scan endpoint, renders real axe-core findings, and only runs when a
- * person asks it to.
- *
- * The scan runs in a dialog (#scan-modal) so the homepage never reflows under
- * the visitor: progress first, then the scan summary beside the report form with
- * Access and Rank results below, or the reason the scan could not run. The card itself only keeps
- * the address field — plus a "View your results" button if the visitor closed
- * the dialog before the scan finished.
- *
- * The report flow is deliberately email-only: the PDF is never downloaded in the
- * browser, it is sent to the address the visitor gives. That is what makes the
- * one-report-per-email rule meaningful, and it is the point of the capture.
  */
 (function () {
   'use strict';
@@ -24,6 +11,7 @@
 
   var form = document.getElementById('audit-form');
   var input = document.getElementById('audit-url');
+  var emailInput = document.getElementById('audit-email');
   var button = document.getElementById('audit-submit');
   var status = document.getElementById('audit-status');
   var meta = document.getElementById('audit-meta');
@@ -47,7 +35,7 @@
   var barFill = document.getElementById('scan-bar-fill');
   var live = document.getElementById('scan-live');
 
-  var state = { scanning: false, scanId: null, result: null, host: '' };
+  var state = { scanning: false, scanId: null, result: null, host: '', url: '', email: '' };
 
   /**
    * Reset ONE Turnstile widget, by its container.
@@ -141,12 +129,8 @@
   /* --------------------------------------------------------- render --- */
 
   /*
-   * Result view: Access (accessibility) beside Rank (SEO and AI agent readiness).
-   * Both halves are written into one grid as cells with a column (c1 / c2) and a row
-   * (r1 heading, r2 headline, r3 first score and its caption, r4 second score, r5 findings), so their
-   * scores share one baseline whatever the copy above them wraps to.
-   * The Accessrank score is the accessibility score; SEO and AI agent readiness are
-   * reported beside it and never blended in.
+   * Result view: a summary, three scores (accessibility, SEO, AI assistants, never blended),
+   * section links, then every finding: nutrition facts, accessibility, search and AI assistants.
    */
 
   /* Same thresholds as band() in server/lib/scoring.js. */
@@ -157,147 +141,67 @@
     if (score >= 50) return 'warn';
     return 'bad';
   }
-  /* Lighthouse's own colour bands: 90–100 green, 50–89 orange, 0–49 red. */
-  function lighthouseTone(score) {
-    if (score == null) return 'neutral';
-    if (score >= 90) return 'good';
-    if (score >= 50) return 'warn';
-    return 'bad';
-  }
-
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
-  function scoreBar(label, detail, value, tone) {
-    var bar = el('div', 'ar-bar');
-    bar.setAttribute('data-tone', tone);
-    var top = el('div', 'ar-bar-top');
-    var lab = el('p', 'ar-bar-label');
-    lab.appendChild(el('strong', null, label));
-    if (detail) lab.appendChild(el('span', null, detail));
-    top.appendChild(lab);
-    top.appendChild(el('span', 'ar-bar-num', value == null ? '—' : String(value)));
-    bar.appendChild(top);
-    var track = el('div', 'ar-bar-track');
-    track.setAttribute('role', 'img');
-    track.setAttribute('aria-label', label + ': ' + (value == null ? 'not scored' : value + ' out of 100'));
-    var fill = el('span', 'ar-bar-fill');
-    fill.style.setProperty('--pct', (value || 0) + '%');
-    track.appendChild(fill);
-    bar.appendChild(track);
-    return bar;
-  }
+  /* ------------------------------------------------------------ results --- */
 
-  /* One native disclosure (keyboard and screen-reader support come from the browser). */
-  function disclosure(badgeText, badgeKind, title, meta, body) {
-    var d = el('details', 'ar-acc');
-    var s = el('summary');
-    var badge = el('span', 'ar-badge', badgeText);
-    badge.setAttribute('data-kind', badgeKind);
-    s.appendChild(badge);
-    s.appendChild(el('span', 'ar-acc-title', title));
-    if (meta) s.appendChild(el('span', 'ar-acc-meta', meta));
-    var chev = el('span', 'ar-chev');
-    chev.setAttribute('aria-hidden', 'true');
-    s.appendChild(chev);
-    d.appendChild(s);
-    var b = el('div', 'ar-acc-body');
-    b.appendChild(body);
-    d.appendChild(b);
-    return d;
-  }
+  // Why each common problem matters to shoppers (and in demand letters), and what fixing it takes.
+  // No step-by-step instructions: the fix is the work we sell. Other problems use FIX_DEFAULT.
+  var WHY = {
+    'image-alt': ['A screen reader says "image" and nothing else, so a blind shopper can\u2019t tell what the product looks like. One of the issues demand letters cite most.', 'A description for each image, product photos included, kept up as you add products.'],
+    'button-name': ['A blind shopper hears "button" and doesn\u2019t know whether it adds to cart or closes a pop-up. Frequently cited in demand letters.', 'Usually a quick change in your theme, once every unnamed button is found, including ones apps add.'],
+    'color-contrast': ['Shoppers with low vision can\u2019t read faint text, and prices and shipping terms are often the faintest.', 'Colour changes in your theme, checked on every page so the brand still looks right.'],
+    'link-name': ['A screen reader announces "link" without saying where it goes.', 'Usually a quick change in your theme, once every unnamed link is found.'],
+    'label': ['A screen reader can\u2019t say what a field is for, so shoppers can\u2019t complete sign-up, search or checkout.', 'Changes to each form in your theme and the apps that add forms.'],
+    'select-name': ['A screen reader can\u2019t say what a drop-down is for, such as size or quantity.', 'Changes to each form in your theme and the apps that add forms.'],
+    'html-has-lang': ['Screen readers read the page in the wrong accent or language.', 'A quick change in your theme.'],
+    'document-title': ['Shoppers using screen readers can\u2019t tell which page or tab they are on.', 'A quick change in your theme.'],
+    'heading-order': ['Screen reader users move around a page by its headings. Out-of-order headings make it hard to follow.', 'Changes to your page templates.'],
+    'region': ['Screen reader users can\u2019t jump to the main content and have to listen through the whole page.', 'Changes to your page templates.'],
+    'meta-viewport': ['Shoppers with low vision can\u2019t zoom in on their phone.', 'A quick change in your theme.'],
+    'frame-title': ['A screen reader can\u2019t say what an embedded video or map is.', 'A quick change wherever the frame is added.'],
+  };
+  // The most serious problem, in the summary's own words.
+  var SHORT = {
+    'image-alt': 'images a screen reader can\u2019t describe',
+    'button-name': 'buttons a screen reader can\u2019t name',
+    'link-name': 'links a screen reader can\u2019t name',
+    'color-contrast': 'text too faint to read',
+    'label': 'form fields without labels',
+    'select-name': 'drop-downs without labels',
+    'html-has-lang': 'no page language set',
+    'meta-viewport': 'zooming turned off on phones',
+  };
+  var FIX_DEFAULT = ['Stops some shoppers who use screen readers or keyboards, and it is the kind of issue demand letters cite.', 'Changes in your theme or apps, checked by a person afterwards.'];
 
-  function cell(col, row, child) {
-    var c = el('div', 'ar-cell ar-' + col + ' ar-' + row);
-    if (child) c.appendChild(child);
-    return c;
+  function badge(text, kind) {
+    var b = el('span', 'ar-badge', text);
+    b.setAttribute('data-kind', kind);
+    return b;
   }
-
-  function sectionHead(id, name, desc) {
-    var h = el('div', 'ar-head');
-    var t = el('h3', 'ar-name', name);
-    t.id = id;
-    h.appendChild(t);
-    h.appendChild(el('p', 'ar-desc', desc));
-    return h;
+  function rsSection(id, title, sub) {
+    var s = el('section', 'rs-sec');
+    s.id = id;
+    var h = el('h3', 'rs-h');
+    h.id = id + '-title';
+    if (title.nodeType) h.appendChild(title); else h.textContent = title;
+    s.setAttribute('aria-labelledby', h.id);
+    s.appendChild(h);
+    if (sub) s.appendChild(el('p', 'rs-sub', sub));
+    return s;
   }
-
-  /*
-   * Plain-language sentence for the summary's "first to fix", built from a check's id
-   * and the scanner's short detail (e.g. "5 characters — aim for 20-65"). The detail
-   * strings are written for the report table; a shopper-facing sentence needs to say
-   * what the thing is and what good looks like.
-   */
-  function firstNum(text) {
-    var m = /(\d+)/.exec(text || '');
-    return m ? Number(m[1]) : null;
-  }
-  function plainFix(check) {
-    var d = check.detail || '';
-    var n = firstNum(d);
-    switch (check.id) {
-      case 'title':
-        if (n && n > 65) return 'Your page title, the clickable headline in search results (not the site name shown above it), is ' +
-          plural(n, 'character', 'characters') + ' long, so search results cut it off. Aim for 20 to 65.';
-        return n ? 'Your page title, the clickable headline in search results (not the site name shown above it), is only ' +
-          plural(n, 'character', 'characters') + ' long. Aim for 20 to 65.'
-          : 'Your page has no title, the clickable headline in search results (not the site name shown above it).';
-      case 'description':
-        if (n && n > 165) return 'Your meta description, the summary shown under your headline in search results, is ' +
-          plural(n, 'character', 'characters') + ' long, so search results cut it off. Aim for 70 to 165.';
-        return n ? 'Your meta description, the summary shown under your headline in search results, is only ' +
-          plural(n, 'character', 'characters') + ' long. Aim for 70 to 165.'
-          : 'Your page has no meta description, the summary shown under your headline in search results.';
-      case 'h1':
-        // Read the count from the start only: "No H1 on the page" contains the 1 in "H1".
-        n = /^(\d+) H1/.test(d) ? Number(/^(\d+)/.exec(d)[1]) : null;
-        return n ? 'Your page has ' + n + ' main headings (H1). It should have exactly one.'
-          : 'Your page has no main heading (H1).';
-      case 'headings':
-        return 'Your heading levels skip a step, which makes the page harder for search engines and screen readers to follow.';
-      case 'imageAlt': {
-        var m = /(\d+) of (\d+)/.exec(d);
-        return m ? m[1] + ' of ' + m[2] + ' images have no text description (alt text) for search engines and screen readers.'
-          : 'Images have no text description (alt text) for search engines and screen readers.';
-      }
-      case 'canonical':
-        return 'Your page does not tell search engines which address is its main one (a canonical link).';
-      case 'lang':
-        return 'Your page does not declare what language it is in.';
-      case 'viewport':
-        return 'Your page is not set up to fit phone screens.';
-      case 'structured':
-        return 'Your page has no structured data, the code that describes your products to search engines.';
-      case 'openGraph':
-        return 'Your page is missing sharing tags (Open Graph), which set the preview when someone shares a link.';
-      case 'https':
-        return 'Your page loads over plain HTTP, not a secure HTTPS connection.';
-      case 'indexable':
-        return 'Your page is marked noindex, so search engines leave it out.';
-      case 'linkText':
-        return n ? plural(n, 'link uses', 'links use') + ' vague text like "click here" that does not say where it goes.'
-          : 'Some links use vague text like "click here" that does not say where it goes.';
-      case 'favicon':
-        return 'Your page has no favicon, the small icon shown in browser tabs.';
-      /* AI agent readiness checks (server/lib/agent.js) */
-      case 'buttons':
-        return 'Some buttons have no name, so AI assistants and screen readers cannot tell what they do.';
-      case 'links':
-        return 'Some links do not say where they go, so AI assistants and screen readers cannot follow them with confidence.';
-      case 'forms':
-        return 'Some form fields have no label, so AI assistants and screen readers cannot tell what to enter.';
-      case 'structure':
-        return 'Your page lacks a clear main region and heading structure for AI assistants to navigate.';
-      case 'crawlableLinks':
-        return 'Some links have no real address, so search and AI crawlers cannot follow them.';
-      case 'crawlersAllowed':
-        return (d || 'Search or AI crawlers are blocked') + ', so they cannot read your store.';
-      case 'summary':
-        return 'Your page is missing a title or summary that AI assistants use to describe it.';
-      case 'language':
-        return 'Your page does not declare what language it is in.';
-      default:
-        return check.label + (d ? ': ' + d.charAt(0).toLowerCase() + d.slice(1) : '') + '.';
-    }
+  function checkRows(rows) {
+    var ul = el('ul', 'rs-rows');
+    rows.forEach(function (r) {
+      var li = el('li');
+      var t = el('span');
+      t.appendChild(el('span', 'rs-row-label', r.label));
+      if (r.detail) t.appendChild(el('span', 'rs-row-meta', r.detail));
+      li.appendChild(t);
+      li.appendChild(badge('Needs work', 'work'));
+      ul.appendChild(li);
+    });
+    return ul;
   }
 
   function renderResult(data) {
@@ -307,256 +211,164 @@
     var a11y = data.accessibility || {};
     var seo = data.seo || {};
     var agent = data.agent && data.agent.total ? data.agent : null;
+    var nf = data.nutrition && data.nutrition.words ? data.nutrition : null;
     var host = hostOf(data.origin);
-    var issues = a11y.totalIssues || 0;
     var list = a11y.issues || [];
-
+    var issues = a11y.totalIssues != null ? a11y.totalIssues : list.length;
     var seoChecks = seo.checks || [];
     var seoWork = seoChecks.filter(function (c) { return c.status !== 'pass'; });
     var agentWork = agent ? agent.checks.filter(function (c) { return !c.pass; }) : [];
     var rankWork = seoWork.length + agentWork.length;
     var overlays = data.profile && data.profile.overlays ? data.profile.overlays : [];
-    var overlayName = overlays.join(' and ');
-    var rankTotal = seoChecks.length + (agent ? agent.checks.length : 0);
 
-    /* Title: the store */
+    /* Title and summary. */
     var headline = document.getElementById('scan-result-title');
     if (headline) headline.textContent = host;
-
-    /* Summary paragraph */
     var summary = document.getElementById('scan-summary');
     if (summary) {
-      summary.textContent = '';
-      var add = function (text, bold) {
-        summary.appendChild(bold ? el('strong', null, text) : document.createTextNode(text));
-      };
+      var parts = ['We checked ' + plural(data.pagesScanned || 1, 'page', 'pages') + '.'];
       if (issues) {
-        add('We found ');
-        add(plural(issues, 'accessibility issue', 'accessibility issues'), true);
-        add(' on ' + host + '. ');
-        if (list[0]) {
-          add('The most serious: ');
-          add(list[0].help.replace(/\.$/, ''), true);
-          add(' (' + plural(list[0].nodes, 'element', 'elements') + '). ');
-        }
-        if (overlays.length) {
-          add('Your ' + overlayName + ' overlay does not fix these.', true);
-          add(' ');
-        }
+        var lead = list[0] && SHORT[list[0].id] ? ', including ' + SHORT[list[0].id] : '';
+        parts.push('We found ' + plural(issues, 'accessibility issue', 'accessibility issues') + lead + '.');
       } else {
-        add('Automated testing found no WCAG failures on ' + host + '. ');
+        parts.push('Automated testing found no accessibility failures.');
       }
-      if (rankWork) {
-        add('Your ranking needs work on ');
-        var parts = [];
-        if (seoWork.length) parts.push(plural(seoWork.length, 'SEO check', 'SEO checks'));
-        if (agentWork.length) parts.push(plural(agentWork.length, 'AI agent check', 'AI agent checks'));
-        parts.forEach(function (p, i) {
-          if (i) add(' and ');
-          add(p, true);
-        });
-        add('. ');
-        var lead = seoWork[0] || agentWork[0];
-        if (lead) {
-          add('First to fix: ', true);
-          add(plainFix(lead));
-        }
-      } else {
-        add('Every SEO' + (agent ? ' and AI agent' : '') + ' check passed.');
-      }
-      // No widows: tie the last two words together so a lone word never ends the paragraph.
-      var tail = summary.lastChild;
-      if (tail && tail.nodeType === 3) tail.nodeValue = tail.nodeValue.replace(/ (\S+)\s*$/, '\u00a0$1');
+      if (overlays.length) parts.push('Your ' + overlays.join(' and ') + ' overlay does not fix these.');
+      if (nf && nf.state !== 'text') parts.push('Your nutrition facts ' + (nf.state === 'photo' ? 'appear to be only in a photo.' : 'aren\u2019t readable as text.'));
+      parts.push(rankWork ? 'Search and AI assistants have ' + plural(rankWork, 'thing', 'things') + ' to fix.' : 'Every search and AI assistant check passed.');
+      summary.textContent = parts.join(' ');
     }
 
-    /* Overlay notice: the free check names the widget, because a plaintiff's firm will too. */
-    var ovSlot = document.getElementById('scan-overlay');
-    if (ovSlot) {
-      ovSlot.textContent = '';
-      ovSlot.hidden = !overlays.length;
-      if (overlays.length) {
-        var ovHead = el('div', 'ov-head');
-        var ovBadge = el('span', 'ar-badge', 'Overlay detected');
-        ovBadge.setAttribute('data-kind', 'critical');
-        ovHead.appendChild(ovBadge);
-        var ovTitle = el('h3', null, overlayName + ' accessibility overlay');
-        ovTitle.id = 'scan-overlay-title';
-        ovHead.appendChild(ovTitle);
-        ovSlot.appendChild(ovHead);
-        var ovText = el('p');
-        ovText.appendChild(document.createTextNode('An overlay is a widget that loads on top of your store. It does not change the code underneath, and that code is what automated scanners read, including the free scans predatory ADA lawyers use to pick targets. '));
-        ovText.appendChild(el('strong', null, issues
-          ? 'Every issue on this page is still there for them to find.'
-          : 'It does not protect you from what those scans or a human tester find.'));
-        ovSlot.appendChild(ovText);
-      }
-    }
-
-    /* Nutrition facts: shown only when a food product page was checked. Never part of a score. */
-    var nfSlot = document.getElementById('scan-nutrition');
-    if (nfSlot) {
-      var nf = data.nutrition && data.nutrition.words ? data.nutrition : null;
-      nfSlot.textContent = '';
-      nfSlot.hidden = !nf;
-      if (nf) {
-        var nfHead = el('div', 'ov-head');
-        var nfBadge = el('span', 'ar-badge', nf.words.badge);
-        nfBadge.setAttribute('data-kind', nf.words.tone === 'good' ? 'pass' : nf.words.tone === 'bad' ? 'critical' : 'work');
-        nfHead.appendChild(nfBadge);
-        var nfTitle = el('h3', null, nf.words.title);
-        nfTitle.id = 'scan-nutrition-title';
-        nfHead.appendChild(nfTitle);
-        nfSlot.appendChild(nfHead);
-        nfSlot.appendChild(el('p', null, nf.words.body));
-        var nfList = el('ul', 'nf-list');
-        var NF_STATE = { text: 'Readable text', photo: 'Photo only', none: 'Not found as text' };
-        nf.products.forEach(function (p) {
-          var li = el('li');
-          li.appendChild(el('span', null, p.title));
-          li.appendChild(el('strong', null, NF_STATE[p.state]));
-          nfList.appendChild(li);
-        });
-        nfSlot.appendChild(nfList);
-        var nfMore = el('p', 'nf-more', 'Want your other products checked? ');
-        var nfLink = el('a', null, 'Contact us for a free in-depth report');
-        nfLink.href = '/contact-sales?intent=report';
-        nfMore.appendChild(nfLink);
-        nfMore.appendChild(document.createTextNode('.'));
-        nfSlot.appendChild(nfMore);
-      }
-    }
-
-    var grid = el('div', 'ar-grid');
-
-    /* ---- Access ---- */
-    grid.appendChild(cell('c1', 'r1', sectionHead('ar-access-title', 'Access', 'Can every shopper use your store?')));
-
-    var aHead = el('p', 'ar-headline');
-    if (issues) {
-      aHead.appendChild(el('span', 'ar-bad', plural(issues, 'accessibility issue', 'accessibility issues')));
-      aHead.appendChild(document.createTextNode(' found'));
-    } else {
-      aHead.textContent = 'No automated WCAG failures found';
-    }
-    grid.appendChild(cell('c1', 'r2', aHead));
-
-    var aBars = el('div', 'ar-bars');
-    // The caption describes OUR scan (axe-core, every page scanned, the element count), so it sits
-    // directly under the Accessrank bar. Under the Lighthouse bar it read as Lighthouse's numbers.
-    var arBar = scoreBar('Accessrank score', plural(data.pagesScanned || 1, 'page', 'pages'),
-      scores.overall, toneOf(scores.overall));
-    arBar.appendChild(el('p', 'ar-meta ar-bar-caption',
-      'Automated accessibility score · best case. WCAG 2.2 A/AA with axe-core ' + (data.axeVersion || '') +
-      (a11y.violationsTotal ? ' · ' + plural(a11y.violationsTotal, 'element', 'elements') + ' affected' : '')));
-    aBars.appendChild(arBar);
-    grid.appendChild(cell('c1', 'r3', aBars));
-    // Second score on its own row (r4), so Lighthouse lines up with AI agent readiness
-    // however many lines the caption above it wraps to.
-    var lh = data.lighthouse && data.lighthouse.accessibility != null ? data.lighthouse.accessibility : null;
-    if (lh != null) {
-      var lhBars = el('div', 'ar-bars');
-      lhBars.appendChild(scoreBar('Lighthouse score', '1 page', lh, lighthouseTone(lh)));
-      grid.appendChild(cell('c1', 'r4', lhBars));
-    }
-
-    var aFind = el('div', 'ar-findings');
-    if (list.length) {
-      aFind.appendChild(el('p', 'ar-grp', a11y.criteriaFailed + ' of ' + a11y.criteriaEvaluated + ' checks not met'));
-      ['critical', 'serious', 'moderate', 'minor'].forEach(function (impact) {
-        var group = list.filter(function (i) { return i.impact === impact; });
-        if (!group.length) return;
-        var ul = el('ul', 'ar-rows');
-        var elements = 0;
-        group.forEach(function (issue) {
-          elements += issue.nodes || 0;
-          var li = el('li', 'ar-row');
-          li.appendChild(el('span', 'ar-row-label', issue.help));
-          var detail = plural(issue.nodes, 'element', 'elements');
-          if (issue.criteria && issue.criteria.length) {
-            detail += ' · WCAG ' + issue.criteria.join(', ') + ' (' + issue.level + ')';
-          }
-          li.appendChild(el('span', 'ar-row-meta', detail));
-          ul.appendChild(li);
-        });
-        aFind.appendChild(disclosure(IMPACT_LABEL[impact], impact,
-          plural(group.length, 'finding', 'findings'), plural(elements, 'element', 'elements'), ul));
+    /* Scores: three numbers in open columns. */
+    var row = el('div', 'rs-scores');
+    [['Accessibility', scores.accessibility != null ? scores.accessibility : scores.overall, plural(issues, 'issue', 'issues') + ' found'],
+     ['SEO', seo.score != null ? seo.score : scores.seo, seoWork.length ? plural(seoWork.length, 'check needs', 'checks need') + ' work' : 'Every check passed'],
+     agent ? ['AI assistants', agent.score, agent.passed + ' of ' + agent.total + ' checks passed'] : null]
+      .filter(Boolean).forEach(function (s) {
+        var c = el('div', 'rs-score');
+        c.appendChild(el('p', 'rs-score-label', s[0]));
+        var n = el('p', 'rs-score-num');
+        n.setAttribute('data-tone', toneOf(s[1]));
+        n.appendChild(document.createTextNode(String(s[1])));
+        n.appendChild(el('small', null, ' / 100'));
+        c.appendChild(n);
+        var bar = el('div', 'rs-bar');
+        bar.setAttribute('aria-hidden', 'true');
+        var fill = el('span');
+        fill.style.width = Math.max(0, Math.min(100, s[1])) + '%';
+        fill.setAttribute('data-tone', toneOf(s[1]));
+        bar.appendChild(fill);
+        c.appendChild(bar);
+        c.appendChild(el('p', 'rs-score-note', s[2]));
+        row.appendChild(c);
       });
-      if (issues > list.length) {
-        aFind.appendChild(el('p', 'ar-more', '+ ' + (issues - list.length) + ' more issues in the full report'));
+    results.appendChild(row);
+
+    /* Section links: stay at the top of the window while scrolling. */
+    var nav = el('nav', 'rs-nav');
+    nav.setAttribute('aria-label', 'Results sections');
+    [nf ? ['Nutrition facts', 'rs-nutrition'] : null, ['Accessibility', 'rs-access'], ['Search', 'rs-seo'],
+     agent ? ['AI assistants', 'rs-ai'] : null, ['Talk to us', 'rs-talk']].filter(Boolean).forEach(function (x) {
+      var a = el('a', null, x[0]);
+      a.href = '#' + x[1];
+      a.addEventListener('click', function (e) {
+        var target = document.getElementById(x[1]);
+        if (!target) return;
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var h = target.querySelector('h3');
+        if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+      });
+      nav.appendChild(a);
+    });
+    results.appendChild(nav);
+
+    /* Overlay notice: a plaintiff's firm will name the widget, so we do too. */
+    if (overlays.length) {
+      var ov = rsSection('rs-overlay', (function () {
+        var f = document.createDocumentFragment();
+        f.appendChild(badge('Overlay detected', 'critical'));
+        f.appendChild(document.createTextNode(' ' + overlays.join(' and ') + ' accessibility overlay'));
+        return f;
+      }()));
+      ov.appendChild(el('p', null, 'An overlay is a widget that loads on top of your store. It doesn\u2019t change the code underneath, and that code is what automated scanners read, including the free scans plaintiff firms use to pick targets. ' +
+        (issues ? 'Every issue below is still there for them to find.' : 'It doesn\u2019t protect you from what those scans or a human tester find.')));
+      results.appendChild(ov);
+    }
+
+    /* Nutrition facts: only when a food product page was opened. Never part of a score. */
+    if (nf) {
+      var nfTitle = document.createDocumentFragment();
+      nfTitle.appendChild(badge(nf.words.badge, nf.words.tone === 'good' ? 'pass' : nf.words.tone === 'bad' ? 'critical' : 'work'));
+      nfTitle.appendChild(document.createTextNode(' Nutrition facts'));
+      var ns = rsSection('rs-nutrition', nfTitle);
+      ns.appendChild(el('p', 'rs-lead', nf.words.title + '.'));
+      ns.appendChild(el('p', null, nf.words.body));
+      var STATE = { text: ['Readable text', 'pass'], photo: ['Photo only', 'critical'], none: ['Not found as text', 'work'] };
+      var nl = el('ul', 'rs-rows');
+      nf.products.forEach(function (p) {
+        var li = el('li');
+        li.appendChild(el('span', 'rs-row-label', p.title));
+        li.appendChild(badge(STATE[p.state][0], STATE[p.state][1]));
+        nl.appendChild(li);
+      });
+      ns.appendChild(nl);
+      if (nf.state !== 'text') {
+        var take = el('p');
+        take.appendChild(el('strong', null, 'What fixing it takes: '));
+        take.appendChild(document.createTextNode('Nutrition facts rebuilt as text on every food product page, matching the label exactly, and kept in step when a recipe changes. We checked ' +
+          plural(nf.checked, 'product page', 'product pages') + '; the rest of your catalog likely follows the same pattern.'));
+        ns.appendChild(take);
       }
-    } else {
-      aFind.appendChild(el('p', 'ar-clean',
-        'Automated testing found nothing to fix. The full report covers what automated testing cannot see.'));
+      results.appendChild(ns);
     }
-    grid.appendChild(cell('c1', 'r5', aFind));
 
-    /* ---- Rank ---- */
-    grid.appendChild(cell('c2', 'r1', sectionHead('ar-rank-title', 'Rank', 'Can search and AI assistants find and recommend it?')));
+    /* Accessibility: every issue, most serious first. */
+    var as = rsSection('rs-access', 'Accessibility: ' + plural(issues, 'issue', 'issues'),
+      a11y.criteriaFailed + ' of ' + a11y.criteriaEvaluated + ' WCAG 2.2 checks not met. These are the problems ADA demand letters cite.');
+    if (!list.length) as.appendChild(el('p', null, 'Automated testing found nothing to fix.'));
+    list.forEach(function (i) {
+      var it = el('div', 'rs-issue');
+      var t = el('p', 'rs-issue-t');
+      t.appendChild(badge(IMPACT_LABEL[i.impact] || 'Issue', i.impact));
+      t.appendChild(document.createTextNode(' ' + i.help.replace(/\.$/, '')));
+      it.appendChild(t);
+      it.appendChild(el('p', 'rs-sub', plural(i.nodes, 'element', 'elements') +
+        (i.criteria && i.criteria.length ? ' \u00b7 WCAG ' + i.criteria.join(', ') + (i.level ? ' (Level ' + i.level + ')' : '') : '')));
+      var why = WHY[i.id] || FIX_DEFAULT;
+      var p1 = el('p'); p1.appendChild(el('strong', null, 'Why it matters: ')); p1.appendChild(document.createTextNode(why[0])); it.appendChild(p1);
+      var p2 = el('p'); p2.appendChild(el('strong', null, 'What fixing it takes: ')); p2.appendChild(document.createTextNode(why[1])); it.appendChild(p2);
+      if (i.where && i.where.length) {
+        it.appendChild(el('p', 'rs-sub', 'Where we found it:'));
+        i.where.forEach(function (snippet) { it.appendChild(el('code', 'rs-code', snippet)); });
+      }
+      as.appendChild(it);
+    });
+    results.appendChild(as);
 
-    var rHead = el('p', 'ar-headline');
-    if (rankWork) {
-      rHead.appendChild(el('span', 'ar-warn', plural(rankWork, 'check', 'checks')));
-      rHead.appendChild(document.createTextNode(' need' + (rankWork === 1 ? 's' : '') + ' work'));
-    } else {
-      rHead.textContent = 'Every check passed';
-    }
-    grid.appendChild(cell('c2', 'r2', rHead));
+    /* Search. */
+    var ss = rsSection('rs-seo', seoWork.length ? 'Search: ' + plural(seoWork.length, 'check needs', 'checks need') + ' work' : 'Search: every check passed',
+      'What Google looks for on a product page.');
+    if (seoWork.length) ss.appendChild(checkRows(seoWork));
+    if (seoChecks.length - seoWork.length) ss.appendChild(el('p', 'rs-sub', plural(seoChecks.length - seoWork.length, 'other check', 'other checks') + ' passed.'));
+    results.appendChild(ss);
 
-    var rBars = el('div', 'ar-bars');
-    var seoScore = seo.score != null ? seo.score : scores.seo;
-    var seoBar = scoreBar('SEO', 'on-page', seoScore, toneOf(seoScore));
-    seoBar.appendChild(el('p', 'ar-meta ar-bar-caption', 'Our checks and scoring differ from Lighthouse, so scores may differ.'));
-    rBars.appendChild(seoBar);
-    grid.appendChild(cell('c2', 'r3', rBars));
+    /* AI assistants. */
     if (agent) {
-      var agBars = el('div', 'ar-bars');
-      agBars.appendChild(scoreBar('AI agent readiness', agent.passed + ' of ' + agent.total + ' checks', agent.score, toneOf(agent.score)));
-      grid.appendChild(cell('c2', 'r4', agBars));
+      var gs = rsSection('rs-ai', agentWork.length ? 'AI assistants: ' + plural(agentWork.length, 'check needs', 'checks need') + ' work' : 'AI assistants: every check passed',
+        'Whether ChatGPT, Claude and Google\u2019s AI can read your store and help shoppers buy.');
+      if (agentWork.length) gs.appendChild(checkRows(agentWork.map(function (c) { return { label: c.label, detail: c.detail }; })));
+      if (agent.passed) gs.appendChild(el('p', 'rs-sub', plural(agent.passed, 'other check', 'other checks') + ' passed.'));
+      results.appendChild(gs);
     }
-
-    var rFind = el('div', 'ar-findings');
-    if (rankTotal) rFind.appendChild(el('p', 'ar-grp', rankWork + ' of ' + rankTotal + ' checks need work'));
-
-    if (seoChecks.length) {
-      var seoUl = el('ul', 'ar-rows');
-      (seoWork.length ? seoWork : seoChecks).forEach(function (c) {
-        var li = el('li', 'ar-row');
-        li.appendChild(el('span', 'ar-row-label', c.label));
-        if (c.status !== 'pass' && c.detail) li.appendChild(el('span', 'ar-row-meta', c.detail));
-        seoUl.appendChild(li);
-      });
-      rFind.appendChild(disclosure(seoWork.length ? 'Needs work' : 'Pass', seoWork.length ? 'work' : 'pass', 'SEO',
-        seoWork.length ? seoWork.length + ' of ' + seoChecks.length + ' checks need work' : 'All ' + seoChecks.length + ' checks passed',
-        seoUl));
-    }
-
-    if (agent) {
-      var agentBody = el('div');
-      agentBody.appendChild(el('p', 'ar-intro',
-        'Can AI assistants and browsing agents read your store and complete tasks like finding a product or checking out?'));
-      var agUl = el('ul', 'ar-checks');
-      agent.checks.forEach(function (c) {
-        var li = el('li', 'ar-check' + (c.pass ? ' is-pass' : ' is-fail'));
-        var t = el('span', 'ar-check-text');
-        t.appendChild(el('span', 'ar-row-label', c.label));
-        if (!c.pass && c.detail) t.appendChild(el('span', 'ar-row-meta', c.detail));
-        li.appendChild(t);
-        li.appendChild(el('span', 'ar-check-status', c.pass ? 'Pass' : 'Needs work'));
-        agUl.appendChild(li);
-      });
-      agentBody.appendChild(agUl);
-      rFind.appendChild(disclosure(agentWork.length ? 'Needs work' : 'Pass', agentWork.length ? 'work' : 'pass',
-        'AI agent readiness', agent.passed + ' of ' + agent.total + ' checks passed', agentBody));
-    }
-    grid.appendChild(cell('c2', 'r5', rFind));
-
-    results.appendChild(grid);
   }
 
   /* ----------------------------------------------------------- scan --- */
 
-  function runScan(url) {
+  function runScan(url, email) {
     if (state.scanning) return;
+    state.url = url;
+    state.email = email;
     state.scanning = true;
     state.scanId = null;
     state.result = null;
@@ -574,7 +386,7 @@
       var node = document.getElementById(id);
       if (node) node.textContent = state.host;
     });
-    resetReportForm();
+    resetCallForm();
     setView('scanning');
     var phase = 0;
     renderSteps(phase, false);
@@ -586,7 +398,8 @@
       renderSteps(phase, false);
     }, 2600);
 
-    var payload = { url: url };
+    // The email is the lead: the server records it with the store address before the scan runs.
+    var payload = { url: url, email: email, from: 'checker' };
 
     // 45s, not 10: on a slow connection Cloudflare's own check can take that long, and if it wants a
     // click the box appears in this view and the visitor needs time to answer it.
@@ -613,9 +426,10 @@
       setView('failed');
       setStatus('', null);
       showError(err.message);
-      if (input) input.setAttribute('aria-invalid', 'true');
+      var bad = err.field === 'email' && emailInput ? emailInput : input;
+      if (bad) bad.setAttribute('aria-invalid', 'true');
       if (modal && !modal.hidden) focusViewTitle('failed');
-      else if (input) input.focus();
+      else if (bad) bad.focus();
     }).finally(function () {
       clearInterval(ticker);
       state.scanning = false;
@@ -632,21 +446,31 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var url = (input.value || '').trim();
+      var email = emailInput ? (emailInput.value || '').trim() : '';
       input.removeAttribute('aria-invalid');
+      if (emailInput) emailInput.removeAttribute('aria-invalid');
       if (!url) {
         showError('Enter the address of the store you want to check.');
+        input.setAttribute('aria-invalid', 'true');
         input.focus();
         return;
       }
-      runScan(url);
+      // Deliberately permissive: the server is the authority.
+      if (emailInput && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showError('Enter your work email to run the check.');
+        emailInput.setAttribute('aria-invalid', 'true');
+        emailInput.focus();
+        return;
+      }
+      runScan(url, email);
     });
   }
 
   /* -------------------------------------------------- report modal ----- */
 
-  var modalForm = document.getElementById('report-form');
-  var modalStatus = document.getElementById('report-status');
-  var modalSuccess = document.getElementById('report-success');
+  var modalForm = document.getElementById('call-form');
+  var modalStatus = document.getElementById('call-status');
+  var modalSuccess = document.getElementById('call-success');
   var modalClose = modal ? modal.querySelectorAll('[data-close-modal]') : [];
   var lastFocused = null;
 
@@ -727,7 +551,7 @@
     ensureSentinels();
     document.body.classList.add('modal-open');
 
-    var loadedAt = modalForm.querySelector('[name="formLoadedAt"]');
+    var loadedAt = modalForm ? modalForm.querySelector('[name="formLoadedAt"]') : null;
     if (loadedAt && !loadedAt.value) loadedAt.value = String(Date.now());
 
     // The form's Turnstile rendered while the dialog was hidden, and a hidden
@@ -761,8 +585,8 @@
     if (back && back.focus) back.focus();
   }
 
-  /** A new scan starts with a clean form (a sent report must not carry over). */
-  function resetReportForm() {
+  /** A new scan starts with a clean form (a sent request must not carry over). */
+  function resetCallForm() {
     if (!modalForm) return;
     modalForm.hidden = false;
     if (modalSuccess) modalSuccess.hidden = true;
@@ -843,96 +667,61 @@
     return field;
   }
 
-  /**
-   * Validate everything at once and report every problem together. Submitting
-   * to find one error, fixing it, then submitting to find the next is a
-   * needlessly hostile loop — especially in a modal.
-   */
-  function validateReportForm(form) {
-    var problems = [];
+  function validateCallForm(form) {
     var name = form.querySelector('[name="name"]');
-    var email = form.querySelector('[name="email"]');
-    var consent = form.querySelector('[name="consent"]');
-
-    if (!name.value.trim() || name.value.trim().length < 2) {
-      problems.push({ field: 'name', message: 'Enter your name.' });
-    }
-    // Deliberately permissive: the server is the authority. This only catches
-    // the obvious cases so the visitor is not told "invalid" for a valid address.
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) {
-      problems.push({ field: 'email', message: 'Enter a valid email address.' });
-    }
-    if (!consent.checked) {
-      problems.push({ field: 'consent', message: 'Please agree to the privacy policy so we can send your report.' });
-    }
-    return problems;
+    return !name.value.trim() || name.value.trim().length < 2 ? [{ field: 'name', message: 'Enter your name.' }] : [];
   }
 
+  /* The closing form: name and an optional note. The email and store came with the check. */
   if (modalForm) {
     modalForm.addEventListener('submit', function (e) {
       e.preventDefault();
       if (modalForm.dataset.busy === '1') return;
-      if (!state.scanId) {
-        modalStatus.textContent = 'That scan expired. Close this and run the check again.';
-        modalStatus.className = 'form-status is-error';
-        return;
-      }
-
       var submit = modalForm.querySelector('[type="submit"]');
       modalStatus.textContent = '';
       modalStatus.className = 'form-status';
       clearFieldErrors(modalForm);
 
-      // Report every problem at once, each beside its own field.
-      var problems = validateReportForm(modalForm);
+      var problems = validateCallForm(modalForm);
       if (problems.length) {
-        var firstField = null;
-        problems.forEach(function (problem) {
-          var field = setFieldError(modalForm, problem.field, problem.message);
-          if (!firstField) firstField = field;
-        });
-        modalStatus.textContent = problems.length === 1
-          ? 'Please correct the highlighted field.'
-          : 'Please correct the ' + problems.length + ' highlighted fields.';
+        var field = setFieldError(modalForm, problems[0].field, problems[0].message);
+        modalStatus.textContent = 'Please correct the highlighted field.';
         modalStatus.className = 'form-status is-error';
-        if (firstField) firstField.focus();
+        if (field) field.focus();
         return;
       }
 
       modalForm.dataset.busy = '1';
       submit.disabled = true;
       submit.dataset.label = submit.dataset.label || submit.textContent;
-      submit.textContent = 'Building your report…';
-      // Building the PDF and emailing it usually takes a few seconds, but can take longer when the
-      // server is busy. Nothing on this side times out (the request waits for the server), so tell
-      // the visitor it is still working rather than let a long wait look like a hang.
-      var slowNote = setTimeout(function () {
-        modalStatus.textContent = 'Still building your PDF report. This can take up to a minute, so keep this open.';
-        modalStatus.className = 'form-status';
-      }, 8000);
+      submit.textContent = 'Sending\u2026';
 
-      var payload = { scanId: state.scanId };
-      new FormData(modalForm).forEach(function (value, key) { payload[key] = value; });
-      payload.consent = modalForm.querySelector('[name="consent"]').checked;
-      var optIn = modalForm.querySelector('[name="marketingOptIn"]');
-      payload.marketingOptIn = optIn ? optIn.checked : false;
+      var payload = {
+        source: 'checker',
+        intent: 'call',
+        firstName: modalForm.querySelector('[name="name"]').value.trim(),
+        email: state.email,
+        website: state.url,
+        message: modalForm.querySelector('[name="message"]').value.trim() || undefined,
+        consent: true,
+        company_website: modalForm.querySelector('[name="company_website"]').value,
+        formLoadedAt: modalForm.querySelector('[name="formLoadedAt"]').value,
+      };
       waitForToken(modalForm, 10000).then(function (token) {
         if (token) payload.turnstileToken = token;
-        return window.Accessrank.post('/api/report', payload);
-      }).then(function (data) {
+        return window.Accessrank.post('/api/lead', payload);
+      }).then(function () {
         modalForm.hidden = true;
         modalSuccess.hidden = false;
-        var target = document.getElementById('report-success-email');
-        if (target) target.textContent = data.deliveredTo || 'your inbox';
-        modalSuccess.setAttribute('tabindex', '-1');
+        var target = document.getElementById('call-success-email');
+        if (target) target.textContent = state.email || 'your email';
         modalSuccess.focus();
       }).catch(function (err) {
-        // The server is the authority — surface its message on the field it names.
         if (err.field && modalForm.querySelector('[name="' + err.field + '"]')) {
-          var field = setFieldError(modalForm, err.field, err.message);
+          var f = setFieldError(modalForm, err.field, err.message);
           modalStatus.textContent = 'Please correct the highlighted field.';
           modalStatus.className = 'form-status is-error';
-          if (field) field.focus();
+          if (f) f.focus();
         } else {
           modalStatus.textContent = err.message;
           modalStatus.className = 'form-status is-error';
@@ -941,11 +730,9 @@
         }
         resetTurnstileIn(modal);
       }).finally(function () {
-        clearTimeout(slowNote);
-        if (modalStatus.className === 'form-status') modalStatus.textContent = '';
         modalForm.dataset.busy = '0';
         submit.disabled = false;
-        submit.textContent = submit.dataset.label || 'Email me the report';
+        submit.textContent = submit.dataset.label || 'Book my free call';
       });
     });
   }

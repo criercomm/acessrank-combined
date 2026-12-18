@@ -36,6 +36,9 @@ export const scanSchema = z.object({
   turnstileToken: z.string().max(4096).optional().nullable(),
   /** false skips the Lighthouse (PageSpeed) score — the signup form only needs the plan placement. */
   lighthouse: z.boolean().optional(),
+  /** The homepage checker sends from: 'checker' and the visitor's work email, which is the lead. */
+  from: z.enum(['checker']).optional(),
+  email: trimmed(254).optional().nullable(),
 });
 
 export const reportSchema = z.object({
@@ -55,7 +58,7 @@ export const reportSchema = z.object({
 });
 
 export const leadSchema = z.object({
-  source: z.enum(['signup', 'contact_sales', 'beta']),
+  source: z.enum(['signup', 'contact_sales', 'beta', 'checker']),
   firstName: trimmed(80).min(1, 'Enter your first name.'),
   lastName: trimmed(80).optional().nullable(),
   email: trimmed(254).min(3, 'Enter your email address.'),
