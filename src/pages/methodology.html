@@ -17,7 +17,7 @@
       <p class="updated">The model behind every Accessrank scan, report and client summary</p>
     </header>
 
-    <p class="doc-lede">Every Accessrank report leads with one number: the accessibility score. It tells you how much of the web accessibility standard (WCAG 2.2, the rulebook ADA claims are measured against) your store meets, and nothing else is mixed into it. Two further numbers, SEO and AI readiness, sit beside it. This page explains what each one measures, how we work it out, and what none of them can tell you.</p>
+    <p class="doc-lede">Every Accessrank report leads with one number: the accessibility score. It tells you how much of the web accessibility standard (WCAG 2.2, the rulebook ADA claims are measured against) your store meets, and nothing else is mixed into it. Two further numbers, SEO and AI assistants, sit beside it. This page explains what each one measures, how we work it out, and what none of them can tell you.</p>
 
     <section id="the-three-numbers">
       <h2>What do the three numbers mean?</h2>
@@ -34,12 +34,13 @@
           <p>Fourteen things a search engine looks for on a page, from the page title to the product facts written in for machines. Reported beside the accessibility score, never mixed into it.</p>
         </div>
         <div class="score-tile">
-          <div class="score-tile-label">AI agent readiness</div>
+          <div class="score-tile-label">AI assistants</div>
           <div class="score-tile-num">88<small> / 100</small></div>
           <p>Eight checks on whether AI assistants and shopping agents can read the page and use it, from the buttons to the page title. Also reported on its own.</p>
         </div>
       </div>
       <p class="score-fine">100 means every check we run passes, including the ones a person reviews. It does not guarantee conformance or protect against a claim.</p>
+      <p>The free store check loads up to three pages: the address you enter, plus a product page and a collection page when it can find them. The accessibility score covers every page it loads; the SEO and AI assistants scores come from the address you enter. Each score is colored by range: 90 and above is strong, 75 to 89 fair, 50 to 74 at risk, and under 50 high risk. Beside each score the check shows the count behind it: how many accessibility issues it found, and how many SEO and AI assistant checks need work.</p>
       <div class="callout">
         <p><strong>Why they stay separate.</strong> The number a plaintiff's lawyer or an insurer cares about is the accessibility result. A combined figure could look healthy while real accessibility failures remain, or look poor when the only problem is a missing page description. Keeping the three apart means each one answers one question.</p>
       </div>
@@ -47,7 +48,7 @@
 
     <section id="accessibility-score">
       <h2>How is the accessibility score calculated?</h2>
-      <p>We open every page in a real web browser (the same engine as Chrome, running on our servers without a screen), so the page is fully loaded exactly as a shopper would see it before we test it. We then run <strong>axe-core</strong>, the open-source testing engine most accessibility tools are built on. It checks the page against the requirements of WCAG 2.2, the standard. A requirement counts as met only if every check for it passes everywhere on the page; one failure anywhere and that requirement is not met. Each requirement then carries a weight, because some matter more than others.</p>
+      <p>We open every page we test in a real web browser (the same engine as Chrome, running on our servers without a screen), so the page is fully loaded exactly as a shopper would see it before we test it. We then run <strong>axe-core</strong>, the open-source testing engine most accessibility tools are built on. It checks the page against the requirements of WCAG 2.2, the standard. A requirement counts as met only if every check for it passes everywhere on the page; one failure anywhere and that requirement is not met. Each requirement then carries a weight, because some matter more than others.</p>
 
       <p class="table-hint">Swipe sideways to see every column.</p>
       <div class="table-scroll" role="region" aria-label="Score weighting table" tabindex="0">
@@ -110,7 +111,7 @@
 
     <section id="seo-score">
       <h2>How is the SEO score calculated?</h2>
-      <p>A checklist of 14 things search engines look for on a page, combined into a score out of 100. Each is checked as present and correct or missing, and weighted by how much it usually affects whether a page is understood by Google and how it looks when shared.</p>
+      <p>A checklist of 14 things search engines look for on a page, combined into a score out of 100. Each counts as met, partly met (half credit) or missing, and is weighted by how much it usually affects whether a page is understood by Google and how it looks when shared.</p>
       <ul class="signal-grid">
         <li>Page title</li>
         <li>Meta description</li>
@@ -131,7 +132,7 @@
     </section>
 
     <section id="agent-readiness">
-      <h2>How is AI agent readiness calculated?</h2>
+      <h2>How is the AI assistants score calculated?</h2>
       <p>Eight checks on whether AI assistants and shopping agents can read a page and act on it. A check is skipped when it does not apply (no forms on the page, say), so a page is never marked down for something it does not have. The score is the share of checks that pass.</p>
       <ul class="signal-grid">
         <li>Buttons have names agents can read</li>
@@ -143,7 +144,17 @@
         <li>Descriptive page title and summary</li>
         <li>Page language is declared</li>
       </ul>
-      <p>For clients we add a fourth measure alongside these: an <strong>AI visibility baseline</strong>. We ask five AI assistants for brands in the client's category and record how many name the client. It is a count, not a score, re-run at 30 and 60 days, and it is never folded into any of the others.</p>
+      <p>On Growth and above, we add a fourth measure alongside these: an <strong>AI visibility baseline</strong>. We ask five AI assistants for brands in the client's category and record how many name the client. It is a count, not a score, re-run at 30 and 60 days, and it is never folded into any of the others.</p>
+    </section>
+
+    <section id="other-findings">
+      <h2>What else does the free check look for?</h2>
+      <p>Three findings appear in the results without changing any score:</p>
+      <ul>
+        <li><strong>Accessibility plug-ins.</strong> If your store runs an overlay widget, the check names it and explains why it doesn&rsquo;t fix the code underneath.</li>
+        <li><strong>Nutrition facts.</strong> When it opens a food or beverage product page, the check looks for nutrition facts shown only in a photo, which screen readers, Google and AI assistants can&rsquo;t read, and lists each product as readable text or photo only.</li>
+        <li><strong>A suggested plan.</strong> From your platform, theme and number of apps, the check suggests the plan a store like yours usually needs. We confirm it with you before you pay anything.</li>
+      </ul>
     </section>
 
     <section id="limitations">

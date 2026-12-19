@@ -15,7 +15,7 @@ Accessrank, Inc. is based in Los Angeles, California (+1 310-408-1881; info@acce
 
 ## The Accessrank score
 
-The Accessrank score is the accessibility score and nothing else: how much of WCAG 2.2 Levels A and AA (55 success criteria) a page meets, weighted by level. Two separate numbers are reported beside it, never blended in: an on-page SEO score (14 checks) and an AI agent readiness score (8 checks on whether AI assistants and shopping agents can read and use the page). Full method: https://accessrank.ai/methodology
+The Accessrank score is the accessibility score: how much of WCAG 2.2 Levels A and AA a page meets, scored requirement by requirement and weighted (Level A most, then AA, with a few best-practice checks at the lowest weight). Two separate numbers are reported beside it, never blended in: an on-page SEO score (14 checks) and an AI assistants score (8 checks on whether AI assistants and shopping agents can read and use the page). The free store check loads up to three pages (the address entered, a product page and a collection page). Full method: https://accessrank.ai/methodology
 
 ## Main pages
 
