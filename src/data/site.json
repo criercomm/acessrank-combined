@@ -94,7 +94,7 @@
         },
         {
           "label": "WCAG 2.2 explained",
-          "href": "/home#wcag"
+          "href": "/wcag"
         },
         {
           "label": "How it works",
@@ -173,14 +173,6 @@
           "a": "Almost never in a way shoppers would notice. The large majority of fixes are invisible: labels for screen readers, heading structure, keyboard focus handling, form markup and alt text. The one visible exception is color contrast. If your brand palette uses text that is too light against its background, we propose the smallest adjustment that passes and agree it with you before anything goes live."
         },
         {
-          "q": "How long does remediation take?",
-          "a": "Most stores are live with a raised score in 2 to 4 weeks, depending on catalog size and how much custom code your theme carries. If you have already been served a demand letter or lawsuit, we target the cited and critical-path issues in about 7 days."
-        },
-        {
-          "q": "Will this actually help my SEO?",
-          "a": "The same fixes that raise your accessibility score, such as alt text, heading structure, semantic HTML and ARIA labeling, are structural signals search engines read too. In a Semrush study of 847 sites, 73% saw organic-traffic growth after remediation (avg. +12%), and a larger 2025 Semrush study of 10,000 sites found higher-accessibility-score sites averaged 23% more organic traffic and 27% more ranking keywords. Those gains come with every plan. Whether AI assistants recommend your products depends on product data an accessibility audit never looks at: titles, ratings and brand facts, and your Merchant Center feed. On Growth plans and above, we rebuild that product data across your catalog, then ask the AI assistants again at 30 and 60 days to see whether they now name your brand. These results are correlational, not causal, and individual results vary."
-        },
-        {
           "q": "What is WCAG 2.2 Level AA?",
           "a": "WCAG (the Web Content Accessibility Guidelines) is the international checklist for whether a website works for people with disabilities. It is published by the W3C, the body that sets web standards, and it is the yardstick US courts, the Department of Justice and settlement agreements use when they decide whether a site meets the ADA. It has three levels. Level A is the minimum and is not enough on its own. Level AA is the middle level and the one legal guidance references. Level AAA is aspirational and largely unachievable for an ecommerce catalog, so we do not test against it. We score and fix against the 55 Level A and AA checks, the legally relevant ones."
         },
@@ -195,21 +187,9 @@
         {
           "q": "Does Accessrank cover European requirements (the EAA)?",
           "a": "No. Accessrank's services are built around US standards: the ADA and WCAG 2.2 Level AA. We do not currently offer European Accessibility Act conformance work or make any claims about EU compliance. The code-level fixes we make are the same ones any accessibility standard asks for, but if you need documented EAA conformance you will want a specialist in that market."
-        },
-        {
-          "q": "What if I have already received a demand letter?",
-          "a": "Talk to us right away. Our lawsuit-response engagement starts at $5,900 and moves in about 7 days: an emergency audit of the cited and critical-path barriers, source-code remediation of the complaint items, an Accessibility Conformance Report, and a technical review of the remediation requirements in any proposed settlement terms, prepared for your attorney. The details are in the “Already facing a claim” section above. Accessrank is not a law firm and does not provide legal representation or advice. This runs alongside your attorney, not instead of one."
-        },
-        {
-          "q": "What is human testing, and what is a flow?",
-          "a": "Alt text review, which a person does on every plan, checks the descriptions of your images. Human testing goes further: a person works through your store the way a shopper using only a keyboard or a screen reader does, then signs and dates the result. It finds problems automated checks cannot, such as a pop-up you cannot close or a cart update that is never announced. A flow is one shopping task from start to finish, like finding a product and adding it to your cart. Accessibility standards call this a complete process. We count tasks, not pages. Growth includes human testing and an Accessibility Conformance Report once a year (up to 8 flows, on your core shopping path) and Scale includes them twice a year (up to 16 flows, across the whole store)."
-        },
-        {
-          "q": "Isn't the Evidence File just an Accessibility Conformance Report?",
-          "a": "No, and the difference matters. An Accessibility Conformance Report states how your store meets each WCAG criterion. It is written in the VPAT (Voluntary Product Accessibility Template) format, the standard that universities, government agencies and large buyers use to compare products, and it answers one question: where does this store stand right now? That is useful, which is why clients on Growth and above, or who add a report, get one alongside the Evidence File, built on human testing rather than a scan alone. But a conformance report describes a single date. It says nothing about when you started, what you fixed, or whether you kept going. The Record is built to answer that argument: a dated baseline from before any fixes, a fix-by-fix log with re-test results, signed monitoring certificates after every scan, and a published accessibility statement with a contact path."
         }
       ],
-      "dateModified": "2026-11-15"
+      "dateModified": "2026-12-18"
     },
     {
       "file": "beta.html",
@@ -266,6 +246,19 @@
       "priority": "0.7",
       "changefreq": "monthly",
       "dateModified": "2026-11-04"
+    },
+    {
+      "file": "wcag.html",
+      "url": "/wcag",
+      "layout": "page",
+      "title": "WCAG 2.2 Explained for Online Stores | Accessrank",
+      "description": "WCAG 2.2 in plain English: the four principles, why Level AA is the target, and the seven failures that trip up online stores most often.",
+      "schema": [
+        "Article"
+      ],
+      "priority": "0.6",
+      "changefreq": "monthly",
+      "dateModified": "2026-12-18"
     },
     {
       "file": "guide-ada-website-compliance.html",

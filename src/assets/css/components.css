@@ -1073,3 +1073,49 @@ body.deck-open { overflow: hidden; }
 /* Store check results: the suggested plan. */
 .rs-plan .rs-plan-link { display: inline-block; margin-top: 2px; font-weight: 700; font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; }
 .rs-plan .rs-plan-link::after { content: " \2192"; }
+/* How it works: what's in the Evidence File (replaces the separate Evidence File section). Plain list, no tiles. */
+.process-file { max-width: none; margin: 40px 0 0; padding-top: 28px; border-top: 1px solid var(--hairline); }
+.process-file-title { margin: 0 0 6px; font-size: 20px; line-height: 1.3; color: var(--text); }
+.process-file-sub { margin: 0 0 18px; font-size: 15.5px; line-height: 1.55; color: var(--text-soft); }
+.process-file-sub a { color: var(--brand-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.process-file-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 28px; }
+.process-file-list li { font-size: 14.5px; line-height: 1.5; color: var(--text-soft); }
+.process-file-list strong { display: block; margin-bottom: 2px; color: var(--text); font-size: 15px; }
+.process-file-fine { margin: 18px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-faint); }
+@media (max-width: 1099px) { .process-file-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .process-file-list { grid-template-columns: 1fr; } .process-file { text-align: left; } }
+/* Tax credit line under the pricing toggles (replaces the separate tax credit section) */
+.price-credit { max-width: 1100px; margin: 0 auto 20px; text-align: center; font-size: 14.5px; line-height: 1.55; color: var(--text-soft); }
+.price-credit a { color: var(--brand-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 767px) { .site .price-credit { order: 0; margin: 4px 0 16px; } }
+/* Proof section: Evidence File (every plan), human testing and report, then Already served. Sits between pricing and the lawsuit band. */
+.proof { padding: 24px var(--edge) 32px; }
+.site[data-page="/"] .proof { max-width: 1280px; margin: 0 auto; box-sizing: border-box; }
+@media (min-width: 768px) { .site[data-page="/"] .proof { padding: 32px 64px 40px; } }
+.proof .price-proof { max-width: none; margin: 48px 0 0; }
+.proof .process-file { margin: 40px 0 0; }
+.proof-level { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--brand-text); }
+.proof .price-proof-title { text-align: left; font-size: 24px; }
+.proof .price-proof-sub { text-align: left; margin-left: 0; max-width: none; }
+.proof .process-file-title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; }
+.proof-ladder { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.proof-ladder li + li { border-left: 1px solid var(--hairline); }
+.proof-ladder a { display: block; height: 100%; padding: 18px 22px; text-decoration: none; color: inherit; }
+.proof-ladder a:hover .pl-what, .proof-ladder a:focus-visible .pl-what { text-decoration: underline; text-underline-offset: 3px; }
+.pl-who { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--text-soft); }
+.pl-what { display: block; font-size: 17px; font-weight: 700; line-height: 1.35; color: var(--text); }
+.pl-what::after { content: " \2193"; color: var(--brand-text); }
+@media (max-width: 767px) {
+  .proof-ladder { grid-template-columns: 1fr; }
+  .proof-ladder li + li { border-left: 0; border-top: 1px solid var(--hairline); }
+  .proof-ladder a { padding: 14px 0; }
+  .proof .price-proof-title, .proof .process-file-title { font-size: 21px; }
+}
+.site .proof-ladder a, .site .proof-ladder a span { text-decoration: none; }
+.site .proof-ladder a:hover .pl-what, .site .proof-ladder a:focus-visible .pl-what { text-decoration: underline; text-underline-offset: 3px; }
+.proof .process-file { border-top: 0; padding-top: 0; }
+/* Two-sentence section headings: each sentence starts its own line and wraps evenly. */
+.h2-line { display: block; text-wrap: balance; }
+/* Accented word in a section heading (brand color). */
+.h2-accent { color: var(--brand-text); }
+@media (max-width: 767px) { .site .process h2.process-h2 { font-size: 26px; line-height: 1.2; text-wrap: balance; } }

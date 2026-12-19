@@ -20,7 +20,7 @@ export default {
       flaps.push(FlapDigits(price, { value: p.monthly || 'Custom', clack: true, dur: T[4], sound }))
       lead.append(price)
       if (p.monthly) lead.append(el('span', { class: 'plan-per mono', text: '/mo' }))
-      const holdLabel = el('p', { class: 'plan-once label', text: p.monthly ? 'to hold your score' : 'plan to hold your score' })
+      const holdLabel = el('p', { class: 'plan-once label', text: p.id === 'starter' ? 'to hold your score' : p.monthly ? 'to hold and prove your score' : 'custom plan to hold and prove your score' })
       const setup = !p.monthly
         ? el('p', { class: 'plan-monthly mono', text: 'plus custom onboarding' })
         : p.once

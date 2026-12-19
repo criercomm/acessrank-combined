@@ -734,7 +734,7 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
   .site .feature-card { background: none; border: 0; border-bottom: 1px solid var(--keyline); border-radius: 0; box-shadow: none; padding: 16px 0; }
   .site .feature-kicker { font-size: 19px; margin-bottom: 8px; }
   .site .features-note { margin-top: 14px; }
-  .site .process { padding-top: 24px; }
+  .site .process { padding-top: 32px; }
 
   /* Evidence File: less air above the human-testing line. */
   /* A stray 36px/20px padding (from a shared rule at 720px) was adding the gap and indenting the list. */

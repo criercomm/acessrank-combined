@@ -150,8 +150,8 @@
   /* What each suggested plan costs, in the same words as the pricing cards. */
   var PLAN = {
     starter: '$79/mo to hold your score, plus $1,500 one-time onboarding payable over 3 months.',
-    growth: '$249/mo to hold your score, plus one-time onboarding priced on request.',
-    scale: '$599/mo to hold your score, plus one-time onboarding priced on request.',
+    growth: '$249/mo to hold and prove your score, plus one-time onboarding priced on request.',
+    scale: '$599/mo to hold and prove your score, plus one-time onboarding priced on request.',
   };
 
   var WHY = {

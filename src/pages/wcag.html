@@ -1,0 +1,59 @@
+<section class="doc-main">
+  <article class="doc">
+    <a class="back-link" href="/home">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 3 L4 7 L8.5 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Back to site
+    </a>
+    <header class="doc-head">
+      <nav class="doc-section-nav" aria-label="Page sections">
+        <a class="eyebrow-pill eyebrow-link" href="/about">Why we exist</a>
+        <a class="eyebrow-pill eyebrow-link" href="/guide/ada-website-compliance">ADA guide</a>
+        <a class="eyebrow-pill eyebrow-link" href="/methodology">How we score</a>
+        <span class="eyebrow-pill" aria-current="page">WCAG 2.2 explained</span>
+        <a class="eyebrow-pill eyebrow-link" href="/resources">Resources</a>
+      </nav>
+      <h1>WCAG 2.2, in plain English</h1>
+      <p class="updated">The standard ADA claims are measured against, and where online stores most often fall short</p>
+    </header>
+
+    <p class="doc-lede">WCAG 2.2, the Web Content Accessibility Guidelines, is the web accessibility standard published by the World Wide Web Consortium (W3C): 86 success criteria across three levels. The 55 at Levels A and AA are the target referenced by ADA guidance and settlement agreements, and the ones we score and fix.</p>
+
+    <section id="pour">
+      <h2>What are the four principles?</h2>
+      <p>Every criterion falls under one of four principles, known as <strong>POUR</strong>. Meet all four and your store works for the screen reader user, the keyboard-only user, the colorblind user, and Google&rsquo;s crawler.</p>
+      <ul>
+        <li><strong>Perceivable.</strong> Alt text, captions, color contrast: content users can see or hear.</li>
+        <li><strong>Operable.</strong> Full keyboard navigation, no traps, generous tap targets.</li>
+        <li><strong>Understandable.</strong> Clear labels, predictable patterns, helpful error messages.</li>
+        <li><strong>Robust.</strong> Semantic HTML and ARIA so assistive technology reads it correctly.</li>
+      </ul>
+    </section>
+
+    <section id="level-aa">
+      <h2>Why is Level AA the target?</h2>
+      <p>Level A is the floor, and not enough on its own. Level AAA is aspirational and unachievable for most ecommerce content. Department of Justice guidance and settlement agreements reference Level AA, so that is what we test and fix against.</p>
+    </section>
+
+    <section id="common-failures">
+      <h2>Which failures trip up online stores most often?</h2>
+      <p class="table-hint">Swipe sideways to see every column.</p>
+      <div class="table-scroll" role="region" aria-label="Common failures table" tabindex="0">
+      <table class="weight-table">
+        <caption class="visually-hidden">The seven WCAG failures we see most often on online stores</caption>
+        <thead><tr><th scope="col">Criterion</th><th scope="col">Failure</th><th scope="col">How common</th></tr></thead>
+        <tbody>
+          <tr><td>1.1.1 (A)</td><td><strong>Missing alt text.</strong> Product images without descriptive alternatives.</td><td>53% of home pages</td></tr>
+          <tr><td>1.4.3 (AA)</td><td><strong>Low contrast.</strong> Buttons, labels and body text below a 4.5:1 ratio.</td><td>84% of home pages</td></tr>
+          <tr><td>4.1.2 (A)</td><td><strong>Custom controls without ARIA.</strong> Variant pickers, cart drawers, filter chips.</td><td>Common in themes</td></tr>
+          <tr><td>2.1.1 (A)</td><td><strong>Keyboard traps in modals.</strong> Quick views and popups you can&rsquo;t tab out of.</td><td>Common in themes</td></tr>
+          <tr><td>3.3.2 (A)</td><td><strong>Forms without visible labels.</strong> Placeholder-only checkout fields.</td><td>51% of home pages</td></tr>
+          <tr><td>4.1.3 (AA)</td><td><strong>Cart updates not announced.</strong> Missing status messages for screen readers.</td><td>Common in themes</td></tr>
+          <tr><td>2.4.7 (AA)</td><td><strong>Focus indicator failures.</strong> Invisible or low-contrast keyboard focus rings.</td><td>Common in themes</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>Percentages are from the WebAIM Million 2026 study of one million home pages. &ldquo;Common&rdquo; marks frequent failure patterns in ecommerce themes that automated studies do not measure. Illustrative, not a guarantee of findings on your site.</p>
+      <p>Want to know which of these your store has? <a href="/home#audit">Run the free store check</a>, or see <a href="/methodology">how we score</a>.</p>
+    </section>
+  </article>
+</section>

@@ -135,8 +135,8 @@ export const copy = {
   s07: {
     title: ['Pay for results,', 'not promises.'],
     plans: [
-      { id: 'starter', name: 'Starter', once: '$1,500', monthly: '$79', who: 'Stock theme, a handful of apps', items: ['WCAG 2.2 AA code fixes, alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Evidence File and demand-letter response', 'Proof: add human testing and a report, from $2,500'], time: 'About 2 weeks' },
-      { id: 'growth', name: 'Growth', once: null, monthly: '$249', who: 'Customized theme, up to 15 apps', items: ['Everything in Starter', 'Regressions fixed within 5 business days', 'Store data rebuild, AI visibility at 30 and 60 days', 'Proof: yearly human testing and a report'], time: '2–4 weeks' },
+      { id: 'starter', name: 'Starter', once: '$1,500', monthly: '$79', who: 'Stock theme, a handful of apps', items: ['Code fixes, product data rebuild, alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Evidence File and demand-letter response', 'Proof: add human testing and a report, from $2,500'], time: 'About 2 weeks' },
+      { id: 'growth', name: 'Growth', once: null, monthly: '$249', who: 'Customized theme, up to 15 apps', items: ['Everything in Starter', 'Regressions fixed within 5 business days', 'AI visibility checks at 30 and 60 days', 'Proof: yearly human testing and a report'], time: '2–4 weeks' },
       { id: 'scale', name: 'Scale', once: null, monthly: '$599', who: 'Heavily customized theme, 15+ apps', items: ['Everything in Growth', 'Regressions fixed within 2 business days', 'Alt text up to 150/mo, named specialist', 'Proof: testing twice a year and a full-store report'], time: '4–6 weeks' },
       { id: 'enterprise', name: 'Enterprise', once: 'Custom', monthly: null, who: 'Large catalogs, multi-storefront, headless or custom', items: ['Everything in Scale', 'Contracted fix window, unlimited alt text', 'Security review, cross-storefront monitoring', 'Proof: human testing and reports by contract'], time: '8–12 weeks' },
     ],
