@@ -1119,3 +1119,6 @@ body.deck-open { overflow: hidden; }
 /* Accented word in a section heading (brand color). */
 .h2-accent { color: var(--brand-text); }
 @media (max-width: 767px) { .site .process h2.process-h2 { font-size: 26px; line-height: 1.2; text-wrap: balance; } }
+/* What we do: one line for food and beverage brands, under the three steps. */
+.process-food { max-width: 860px; margin: 32px auto 0; text-align: center; font-size: 16px; line-height: 1.6; color: var(--text-soft); text-wrap: balance; }
+.process-food strong { color: var(--text); }

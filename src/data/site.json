@@ -34,6 +34,10 @@
         {
           "label": "How we score",
           "href": "/methodology"
+        },
+        {
+          "label": "WCAG 2.2 explained",
+          "href": "/wcag"
         }
       ]
     },
@@ -232,7 +236,7 @@
       ],
       "priority": "0.6",
       "changefreq": "monthly",
-      "dateModified": "2026-11-13"
+      "dateModified": "2026-12-18"
     },
     {
       "file": "methodology.html",
@@ -245,7 +249,7 @@
       ],
       "priority": "0.7",
       "changefreq": "monthly",
-      "dateModified": "2026-11-04"
+      "dateModified": "2026-12-18"
     },
     {
       "file": "wcag.html",
@@ -271,7 +275,7 @@
       ],
       "priority": "0.8",
       "changefreq": "monthly",
-      "dateModified": "2026-12-04"
+      "dateModified": "2026-12-18"
     },
     {
       "file": "guide-accessibility-statement-template.html",
