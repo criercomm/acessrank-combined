@@ -952,7 +952,8 @@ body.deck-open { overflow: hidden; }
 .site .hero--check .hero-copy { max-width: 860px; text-align: center; }
 .site .hero--check .hero-def-q { margin: 0 0 8px; font-size: 15px; color: #FFD23F; text-align: center; }
 .site .hero--check .hero-def { margin: 0 auto; max-width: none; font-size: 16px; line-height: 1.65; color: rgba(240, 237, 229, 0.82); text-align: center; }
-.site .hero--check .audit-card { margin: 0; padding: 0; max-width: none; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.site[data-page="/"] .hero.hero--check .hero-audit .audit-card { margin: 0; padding: 28px; max-width: none; background: none; border: 1px solid rgba(240, 237, 229, 0.22); border-radius: 16px; box-shadow: none; }
+@media (max-width: 599px) { .site[data-page="/"] .hero.hero--check .hero-audit .audit-card { padding: 20px 16px; } }
 .site .hero--check .audit-top { display: block; }
 .site .hero--check .audit-intro { text-align: center; }
 .site .hero--check .audit-meta { display: none; }
@@ -1122,3 +1123,8 @@ body.deck-open { overflow: hidden; }
 /* What we do: one line for food and beverage brands, under the three steps. */
 .process-food { max-width: 860px; margin: 32px auto 0; text-align: center; font-size: 16px; line-height: 1.6; color: var(--text-soft); text-wrap: balance; }
 .process-food strong { color: var(--text); }
+/* "Why we started Accessrank" link at the end of the What is Accessrank? definition. */
+.site .hero--check .hero-def-link { color: #FFD23F; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.site .hero--check .hero-def-link::after { content: " \2192"; }
+/* Keyline around the overlay warning box (light mode already has one). */
+:root:not([data-theme="light"]) .overlay-card { border: 1px solid rgba(240, 237, 229, 0.22); }
