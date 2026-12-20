@@ -38,6 +38,10 @@
         {
           "label": "WCAG 2.2 explained",
           "href": "/wcag"
+        },
+        {
+          "label": "Blog",
+          "href": "/blog"
         }
       ]
     },

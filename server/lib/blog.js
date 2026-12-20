@@ -178,6 +178,8 @@ const sectionNav = `<nav class="doc-section-nav" aria-label="Page sections">
         <a class="eyebrow-pill eyebrow-link" href="/about">Why we exist</a>
         <a class="eyebrow-pill eyebrow-link" href="/guide/ada-website-compliance">ADA guide</a>
         <a class="eyebrow-pill eyebrow-link" href="/methodology">How we score</a>
+        <a class="eyebrow-pill eyebrow-link" href="/wcag">WCAG 2.2</a>
+        <a class="eyebrow-pill eyebrow-link" href="/human-testing">Human testing</a>
         <a class="eyebrow-pill eyebrow-link" href="/resources">Resources</a>
         <a class="eyebrow-pill eyebrow-link" href="/blog">Blog</a>
       </nav>`;
