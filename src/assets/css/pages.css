@@ -191,7 +191,7 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .doc h2 .num { color: var(--brand-text); font-family: 'JetBrains Mono', monospace; font-size: 15px; margin-right: 10px; }
 .doc h3 { font-size: 15px; font-weight: 600; color: var(--text); margin: 20px 0 8px; text-align: left; }
 .doc p { font-size: 14.5px; line-height: 1.65; color: var(--text-muted); margin: 0 0 14px; text-wrap: pretty; }
-.doc p a, .doc li a { color: var(--brand-text); }
+.doc p a:not(.btn), .doc li a:not(.btn) { color: var(--brand-text); }
 .doc ul { margin: 0 0 14px; padding-left: 20px; }
 .doc li { font-size: 14.5px; line-height: 1.6; color: var(--text-muted); margin-bottom: 7px; }
 .doc strong { color: var(--text-soft); font-weight: 600; }
