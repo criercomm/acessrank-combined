@@ -236,7 +236,7 @@ ${html}
     </div>
     ${related}
     <aside class="blog-cta" aria-label="Free accessibility check">
-      <p><strong>See what a scan sees on your store.</strong> Our free check tests your store against the WCAG 2.2 checks demand letters cite, and scores how readable it is for Google and AI assistants. It takes under a minute.</p>
+      <p><strong>How does your store score?</strong> Our free check runs the same kind of automated accessibility tests lawyers use, and shows how well Google and AI assistants can read your store. It takes under a minute.</p>
       <p><a class="btn btn-primary" href="/home#audit">Run the free check</a></p>
     </aside>
   </article>

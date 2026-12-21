@@ -174,7 +174,7 @@ export function leadNotificationEmail({ lead, result = null, kind = 'audit_repor
     ['Company', lead.company],
     ['Website', lead.website],
     ['Source', kind === 'checker' ? 'Free store check' : kind],
-    ['Asked about', { lawsuit: 'Served a demand letter', record: 'Sample Evidence File', call: 'Free call from the store check' }[lead.intent]],
+    ['Asked about', { lawsuit: 'Sued or served a demand letter', record: 'Sample Evidence File', call: 'Free call from the store check' }[lead.intent]],
     ['Plan', lead.plan],
     ['Platform', lead.platform],
     ['Store profile', result?.placement ? `${result.placement.label}: ${result.placement.reason}` : undefined],

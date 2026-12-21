@@ -145,7 +145,7 @@
 
   /* ------------------------------------------------------------ results --- */
 
-  // Why each common problem matters to shoppers (and in demand letters), and what fixing it takes.
+  // Why each common problem matters to shoppers (and in lawsuits), and what fixing it takes.
   // No step-by-step instructions: the fix is the work we sell. Other problems use FIX_DEFAULT.
   /* What each suggested plan costs, in the same words as the pricing cards. */
   var PLAN = {
@@ -155,8 +155,8 @@
   };
 
   var WHY = {
-    'image-alt': ['A screen reader says "image" and nothing else, so a blind shopper can\u2019t tell what the product looks like. One of the issues demand letters cite most.', 'A description for each image, product photos included, kept up as you add products.'],
-    'button-name': ['A blind shopper hears "button" and doesn\u2019t know whether it adds to cart or closes a pop-up. Frequently cited in demand letters.', 'Usually a quick change in your theme, once every unnamed button is found, including ones apps add.'],
+    'image-alt': ['A screen reader says "image" and nothing else, so a blind shopper can\u2019t tell what the product looks like. One of the issues lawsuits cite most.', 'A description for each image, product photos included, kept up as you add products.'],
+    'button-name': ['A blind shopper hears "button" and doesn\u2019t know whether it adds to cart or closes a pop-up. Frequently cited in lawsuits.', 'Usually a quick change in your theme, once every unnamed button is found, including ones apps add.'],
     'color-contrast': ['Shoppers with low vision can\u2019t read faint text, and prices and shipping terms are often the faintest.', 'Colour changes in your theme, checked on every page so the brand still looks right.'],
     'link-name': ['A screen reader announces "link" without saying where it goes.', 'Usually a quick change in your theme, once every unnamed link is found.'],
     'label': ['A screen reader can\u2019t say what a field is for, so shoppers can\u2019t complete sign-up, search or checkout.', 'Changes to each form in your theme and the apps that add forms.'],
@@ -179,7 +179,7 @@
     'html-has-lang': 'no page language set',
     'meta-viewport': 'zooming turned off on phones',
   };
-  var FIX_DEFAULT = ['Stops some shoppers who use screen readers or keyboards, and it is the kind of issue demand letters cite.', 'Changes in your theme or apps, checked by a person afterwards.'];
+  var FIX_DEFAULT = ['Stops some shoppers who use screen readers or keyboards, and it is the kind of issue lawsuits cite.', 'Changes in your theme or apps, checked by a person afterwards.'];
 
   function badge(text, kind) {
     var b = el('span', 'ar-badge', text);
@@ -360,7 +360,7 @@
 
     /* Accessibility: every issue, most serious first. */
     var as = rsSection('rs-access', 'Accessibility: ' + plural(issues, 'issue', 'issues'),
-      a11y.criteriaFailed + ' of ' + a11y.criteriaEvaluated + ' WCAG 2.2 checks not met. These are the problems ADA demand letters cite.');
+      a11y.criteriaFailed + ' of ' + a11y.criteriaEvaluated + ' WCAG 2.2 checks not met. These are the problems ADA lawsuits cite.');
     if (!list.length) as.appendChild(el('p', null, 'Automated testing found nothing to fix.'));
     list.forEach(function (i) {
       var it = el('div', 'rs-issue');
