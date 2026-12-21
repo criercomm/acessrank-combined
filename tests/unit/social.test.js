@@ -35,9 +35,11 @@ test('designs are cleaned to known layouts, themes and limits', () => {
   assert.equal(d.imageId, undefined);
 });
 
-test('story designs stay clear of Instagram’s header; other sizes keep even margins', () => {
+test('story designs stay clear of Instagram’s header; carousel sizes keep the sides clear for arrows', () => {
   assert.match(renderDesignHtml({ headline: 'x' }, 'story'), /\.frame\{[^}]*padding:250px 126px 126px/);
-  assert.match(renderDesignHtml({ headline: 'x' }, 'square'), /\.frame\{[^}]*padding:96px 96px 96px/);
+  assert.match(renderDesignHtml({ headline: 'x' }, 'square'), /\.frame\{[^}]*padding:96px 132px 96px/);
+  assert.match(renderDesignHtml({ headline: 'x' }, 'portrait'), /\.frame\{[^}]*padding:86px 119px 86px/);
+  assert.match(renderDesignHtml({ headline: 'x' }, 'landscape'), /\.frame\{[^}]*padding:72px 72px 72px/);
 });
 
 test('Instagram is given JPEG addresses; other platforms keep PNG', async () => {

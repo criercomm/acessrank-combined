@@ -60,8 +60,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * Raise this when the drawing of a layout changes. It is saved with each design, so pressing
  * "Save designs" on an older post renders it again with the new layout.
  * 2: Story designs start below Instagram's own header; wide numbers shrink to fit.
+ * 3: Carousel sizes (square, portrait) keep a clear strip at each side for the platforms' arrows.
  */
-const DESIGN_REV = 2;
+const DESIGN_REV = 3;
 
 /** Normalize what the builder sends: known layout and theme, strings only, trimmed to their limits. */
 export function cleanDesign(raw = {}) {
@@ -78,7 +79,11 @@ export function cleanDesign(raw = {}) {
 
 function mark(u, t) {
   const s = Math.round(64 * u);
-  return `<div class="brand"><svg width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FDC83A"/><path d="M8.5 16.5 L14 22 L23.5 10.5" fill="none" stroke="#16182B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span style="color:${t.text}">Accessrank</span></div>`;
+  // On the yellow theme a yellow box would vanish into the background, so the mark flips: yellow check in a dark box.
+  const onYellow = t.bg === '#FDC83A';
+  const box = onYellow ? '#16182B' : '#FDC83A';
+  const tick = onYellow ? '#FDC83A' : '#16182B';
+  return `<div class="brand"><svg width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="${box}"/><path d="M8.5 16.5 L14 22 L23.5 10.5" fill="none" stroke="${tick}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span style="color:${t.text}">Accessrank</span></div>`;
 }
 
 const lines = (text) => esc(text).replace(/\n/g, '<br>');
@@ -94,6 +99,9 @@ export function renderDesignHtml(rawDesign, format = 'square', { image = null } 
   const W = f.width; const H = f.height;
   const u = (Math.min(W, H) / 1000) * (format === 'story' ? 1.22 : 1);
   const pad = Math.round((format === 'story' ? 96 : 80) * u);
+  // LinkedIn and Instagram lay prev/next arrows over the left and right edges of a carousel on desktop,
+  // so square and portrait slides keep about 11% of the width clear at each side.
+  const padX = format === 'square' || format === 'portrait' ? Math.round(W * 0.11) : pad;
   // Instagram lays the account name and progress bar over the top of a Story, about 250px at this size.
   const padTop = format === 'story' ? 250 : pad;
   const tall = H / W;
@@ -148,7 +156,7 @@ export function renderDesignHtml(rawDesign, format = 'square', { image = null } 
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:${W}px;height:${H}px;overflow:hidden}
 body{background:${t.bg};color:${t.text};font-family:'IN',sans-serif;-webkit-font-smoothing:antialiased}
-.frame{position:absolute;inset:0;display:flex;flex-direction:column;padding:${padTop}px ${pad}px ${pad}px;gap:${Math.round(40 * u)}px}
+.frame{position:absolute;inset:0;display:flex;flex-direction:column;padding:${padTop}px ${padX}px ${pad}px;gap:${Math.round(40 * u)}px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:${Math.round(24 * u)}px}
 .kicker{font-family:'SG';font-weight:700;font-size:${Math.round(28 * u)}px;letter-spacing:${(0.12 * 28 * u).toFixed(1)}px;color:${t.accent};text-transform:uppercase}
 .brand{display:flex;align-items:center;gap:${Math.round(16 * u)}px;font-family:'SG';font-weight:700;font-size:${Math.round(34 * u)}px}
