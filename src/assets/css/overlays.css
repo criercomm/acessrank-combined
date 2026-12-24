@@ -40,6 +40,10 @@
 .ov-check-h{margin:0 0 14px;font-weight:700;letter-spacing:-0.02em;font-size:clamp(32px,4vw,48px);line-height:1.1;color:var(--ov-heading)}
 .ov-check-p{margin:0;font-size:19px;color:var(--ov-text)}
 .ov-check-widget{flex:1 1 440px;min-width:0}
+/* The check card stays white in dark mode, so its link takes the note's dark text color, not the page's light one. */
+:root:not([data-theme="light"]) .ov-check-widget .audit-note a{color:inherit}
+/* On phones the form stacks, which turned the fields' 200px flex width into a 200px height. */
+@media (max-width:480px){.ov-check-widget .url-form .url-input{flex:0 0 auto}}
 /* generated */
 .ov .ov-s1{max-width: 1120px; margin: 0 auto; padding: 72px 24px 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 40px 56px}
 .ov .ov-s2{flex: 1 1 100%; min-width: 0}
