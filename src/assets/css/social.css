@@ -78,8 +78,13 @@
 .social-vstatus { font-size: 13px; margin: 6px 0 10px; }
 .social-vstatus a { color: var(--brand-text); }
 .social-verror { color: var(--social-danger); }
-.social-picks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 12px; }
-.social-pick { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.social-picks { margin: 4px 0 16px; }
+.social-picks-head { font-size: 13px; font-weight: 700; margin: 12px 0 8px; }
+.social-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }
+.social-pick { font-size: 13px; line-height: 1.4; display: flex; gap: 10px; align-items: flex-start; min-width: 0; cursor: pointer; }
+.social-pick span { min-width: 0; overflow-wrap: anywhere; }
+/* The site's form styles stretch every input, which pushed each file name away from its box. */
+.social-variant .social-pick input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; padding: 0; }
 .field--check { flex-direction: row; align-items: center; gap: 8px; }
 .social-variant .row-actions { flex-wrap: wrap; }
 

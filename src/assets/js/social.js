@@ -768,9 +768,21 @@
           clear(picks);
           picks.hidden = mode.value !== 'uploads';
           if (!pool.length) picks.appendChild(h('p', { class: 'field-hint', text: 'Upload a file first.' }));
-          pool.forEach(function (m) {
-            var cb = h('input', { type: 'checkbox', id: fid + '-m-' + m.id, value: m.id }); cb.checked = v.mediaIds.indexOf(m.id) >= 0;
-            picks.appendChild(h('label', { class: 'social-pick', for: fid + '-m-' + m.id }, [cb, ' ' + m.name]));
+          // This post's own files (and any already ticked) come first, then the rest of the library.
+          // Each list keeps the library's order, because saved files go out in the order shown here.
+          function isOurs(m) { return m.postId === id || v.mediaIds.indexOf(m.id) >= 0; }
+          var ours = pool.filter(isOurs);
+          var rest = pool.filter(function (m) { return !isOurs(m); });
+          [['This post’s files', ours], ['Other files in the library', rest]].forEach(function (g, i) {
+            if (!g[1].length) return;
+            var headId = fid + '-picks-' + i;
+            var list = h('div', { class: 'social-pick-list', role: 'group', 'aria-labelledby': headId });
+            g[1].forEach(function (m) {
+              var cb = h('input', { type: 'checkbox', id: fid + '-m-' + m.id, value: m.id }); cb.checked = v.mediaIds.indexOf(m.id) >= 0;
+              list.appendChild(h('label', { class: 'social-pick', for: fid + '-m-' + m.id }, [cb, h('span', { text: m.name })]));
+            });
+            picks.appendChild(h('p', { class: 'social-picks-head', id: headId, text: g[0] }));
+            picks.appendChild(list);
           });
         }
         mode.addEventListener('change', renderPicks);
