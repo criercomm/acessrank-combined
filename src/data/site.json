@@ -220,6 +220,18 @@
       "dateModified": "2026-11-15"
     },
     {
+      "file": "widgets.html",
+      "url": "/widgets",
+      "canonicalUrl": "/overlays",
+      "excludeFromSitemap": true,
+      "layout": "page",
+      "title": "A sign isn't a ramp. A widget isn't a fix. | Accessrank",
+      "description": "Accessibility widgets sit on top of your website. The problems that can get you sued stay underneath. Check your store free and see what yours leaves unfixed.",
+      "priority": "0.5",
+      "changefreq": "monthly",
+      "dateModified": "2026-12-24"
+    },
+    {
       "file": "human-testing.html",
       "url": "/human-testing",
       "layout": "page",

@@ -346,7 +346,8 @@ async function build() {
       portalJsHref: `/assets/js/${portalJsName}`,
       heroJsHref: `/assets/js/${heroJsName}`,
       maxFileMb: process.env.PORTAL_MAX_FILE_MB || '25',
-      canonical: `${SITE_URL}${page.url === '/' ? '/' : page.url}`,
+      // canonicalUrl: an ad landing page that repeats another page points search engines at the original.
+      canonical: `${SITE_URL}${page.canonicalUrl ?? (page.url === '/' ? '/' : page.url)}`,
       siteUrl: SITE_URL,
       year: new Date().getFullYear(),
       isHome: page.url === '/',

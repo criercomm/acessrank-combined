@@ -140,3 +140,25 @@
 .ov .ov-src{margin: 8px 0 0; font-size: 13px; color: var(--ov-faint)}
 .ov .ov-about{font-size: .4em; font-weight: 600; letter-spacing: 0}
 .ov .ov-s31{white-space: nowrap}
+
+/* /widgets: the landing page for the "A sign isn't a ramp" ad. It shares the /overlays styles above.
+   Hero: words on the left, the ad's photo on the right, with a hard edge between them. */
+.ov-hero{border-bottom:1px solid var(--ov-hair)}
+.ov-hero-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,48%);grid-template-rows:1fr auto auto 1fr;min-height:clamp(600px,43vw,800px)}
+.ov-hero-h,.ov-hero-body{grid-column:1;padding:0 48px 0 max(24px,calc((100vw - 1120px)/2 + 24px))}
+.ov-hero-h{grid-row:2;font-size:clamp(40px,4.4vw,72px);line-height:1.05;margin:36px 0 22px}
+.ov-hero-body{grid-row:3;padding-bottom:36px}
+.ov-hero-pic{grid-column:2;grid-row:1 / -1;position:relative;display:block;overflow:hidden}
+.ov-hero-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 72%}
+.ov-hero-p{margin:0 0 26px;font-size:18px;line-height:1.5;color:var(--ov-muted)}
+.ov-hero .ov-s13{text-decoration:underline}
+.ov-why{display:flex;flex-wrap:wrap;align-items:center;gap:32px 56px;margin:0 0 56px}
+.ov-why-copy{flex:1 1 440px;min-width:0}
+.ov-why .ov-s35{margin:0}
+@media (max-width:860px){
+  .ov-hero-in{display:block;min-height:0}
+  .ov-hero-h{margin:0;padding:32px 24px 24px;font-size:clamp(38px,11.4vw,64px)}
+  .ov-hero-pic{aspect-ratio:1/1;max-height:70vh;width:100%}
+  .ov-hero-body{padding:26px 24px 44px}
+}
+.ov-wg .ov-s27{text-wrap:balance}
