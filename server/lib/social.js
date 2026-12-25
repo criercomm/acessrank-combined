@@ -51,6 +51,8 @@ const day = (v) => {
   const d = new Date(v);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+/** The calendar day an instant falls on in the engine's time zone, as YYYY-MM-DD. */
+const zonedDay = (v) => new Intl.DateTimeFormat('en-CA', { timeZone: config.social.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(v));
 const by = (session) => String(session?.name || session?.email || 'team').slice(0, 120);
 const str = (v, max) => String(v ?? '').replace(/\r/g, '').slice(0, max);
 
@@ -143,13 +145,18 @@ function assetOut(a, renders = []) {
 
 function postSummary(p, variants, approvals) {
   const state = approvalState(p, approvals);
+  const live = variants.filter((v) => v.enabled && (v.body || v.publish_status !== 'draft'));
+  const posted = live.filter((v) => v.publish_status === 'posted');
+  const firstPosted = posted.map((v) => iso(v.posted_at)).filter(Boolean).sort()[0];
   return {
+    // What has actually gone out, and the first day any of it did.
+    posted: { done: posted.length, total: live.length, on: firstPosted ? zonedDay(firstPosted) : null },
     id: p.id, date: day(p.plan_date), bucket: p.bucket, bucketLabel: BUCKETS[p.bucket]?.label ?? p.bucket, pillar: BUCKETS[p.bucket]?.pillar ?? '',
     title: p.title, angle: p.angle, cta: p.cta, status: p.status, version: p.version, updatedAt: iso(p.updated_at), updatedBy: p.updated_by_name,
     approvals: { done: state.approvedBy.length, complete: state.complete },
-    platforms: variants.filter((v) => v.enabled && (v.body || v.publish_status !== 'draft'))
+    platforms: live
       .sort((a, b) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform))
-      .map((v) => ({ platform: v.platform, status: v.publish_status, scheduledAt: iso(v.scheduled_at), url: v.external_url })),
+      .map((v) => ({ platform: v.platform, status: v.publish_status, scheduledAt: iso(v.scheduled_at), postedAt: iso(v.posted_at), url: v.external_url })),
   };
 }
 
@@ -232,7 +239,15 @@ export async function createPost(store, session, input = {}) {
   const repo = socialRepo(store);
   const fields = cleanPostInput({ bucket: 'lawsuit', cta: 'check', ...input });
   if (!fields.title) throw new PortalError('Give the post a working title.', { code: 'title_required', field: 'title' });
+  // Started from a library file: every platform that takes images begins with that file.
+  const file = /^[0-9a-f-]{36}$/i.test(String(input.mediaId ?? '')) ? await repo.getAsset(input.mediaId) : null;
+  if (input.mediaId && (!file || file.kind === 'design')) throw new PortalError('That file no longer exists.', { code: 'not_found', status: 404 });
   const post = await repo.insertPost({ ...fields, status: 'draft', created_by_name: by(session), updated_by_name: by(session) });
+  if (file) {
+    for (const platform of PLATFORM_ORDER.filter((k) => PLATFORMS[k].auto)) {
+      await repo.upsertVariant(post.id, platform, { media_mode: 'uploads', media_ids: [file.id], enabled: true });
+    }
+  }
   await note(repo, post.id, session, 'Created');
   return getPost(store, post.id);
 }
@@ -384,8 +399,25 @@ export async function previewDesign(store, rawDesign, format) {
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 const VIDEO_TYPES = { '.mp4': 'video/mp4', '.mov': 'video/quicktime' };
 
+/** Library files, each with the posts and platform versions that use it, so its row can say what has gone out. */
 export async function listMedia(store) {
-  return (await socialRepo(store).listAssets()).filter((a) => a.kind !== 'design').map((a) => assetOut(a));
+  const repo = socialRepo(store);
+  const [assets, variants] = await Promise.all([repo.listAssets(), repo.listAllVariants()]);
+  return assets.filter((a) => a.kind !== 'design').map((a) => {
+    const uses = new Map();
+    const use = (postId) => { if (!uses.has(postId)) uses.set(postId, { postId, platforms: [] }); return uses.get(postId); };
+    if (a.post_id) use(a.post_id);
+    for (const v of variants) {
+      if (!v.enabled || v.media_mode !== 'uploads' || !(v.media_ids ?? []).includes(a.id)) continue;
+      const u = use(v.post_id);
+      // Same rule as the calendar: a platform counts once something is written for it or it has gone out.
+      if (!v.body && v.publish_status === 'draft') continue;
+      u.platforms.push({ platform: v.platform, status: v.publish_status, postedAt: iso(v.posted_at), url: v.external_url });
+    }
+    for (const d of assets) if (d.kind === 'design' && d.layout?.imageId === a.id && d.post_id) use(d.post_id);
+    for (const u of uses.values()) u.platforms.sort((x, y) => PLATFORM_ORDER.indexOf(x.platform) - PLATFORM_ORDER.indexOf(y.platform));
+    return { ...assetOut(a), usedIn: [...uses.values()] };
+  });
 }
 
 export async function addMedia(store, session, { filename, data, postId = null }) {
@@ -560,24 +592,33 @@ export async function setHeld(store, session, id, held) {
   return getPost(store, id);
 }
 
-/** A version posted by hand: record where it went so the calendar stays true. */
-export async function markPosted(store, session, id, platform, url = '') {
+/**
+ * A version posted by hand: record where it went, and when, so the calendar stays true. This works
+ * without approvals, because it records something that has already happened.
+ */
+export async function markPosted(store, session, id, platform, url = '', date = '') {
   const repo = socialRepo(store);
   await postOrThrow(repo, id);
   const v = (await repo.listVariants(id)).find((x) => x.platform === platform);
   if (!v) throw new PortalError('That version doesn’t exist.', { code: 'not_found', status: 404 });
   const link = str(url, 500).trim();
   if (link && !/^https?:\/\//i.test(link)) throw new PortalError('Paste the post’s full address, starting with https://', { code: 'bad_link', field: 'url' });
-  await repo.updateVariant(v.id, { publish_status: 'posted', posted_at: new Date(), external_url: link, error: '' });
+  if (v.publish_status === 'posted' || v.publish_status === 'posting') throw new PortalError('This version has already gone out.', { code: 'already_posted', status: 409 });
+  const today = zonedDay(new Date());
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > today)) {
+    throw new PortalError('Pick the day it went out: today or earlier.', { code: 'bad_date', field: 'date' });
+  }
+  const at = date && date !== today ? zonedToUtc(date, '12:00') : new Date();
+  await repo.updateVariant(v.id, { publish_status: 'posted', posted_at: at, external_url: link, error: '' });
   await note(repo, id, session, 'Marked as posted', `${PLATFORMS[platform].label}${link ? `: ${link}` : ''}`);
   await settlePost(repo, id);
   return getPost(store, id);
 }
 
-/** When nothing is left waiting, a scheduled post becomes published. */
+/** When nothing is left waiting, the post becomes published, whether it was scheduled or posted by hand. */
 export async function settlePost(repo, postId) {
   const post = await repo.getPost(postId);
-  if (!post || post.status !== 'scheduled') return;
+  if (!post || post.status === 'published') return;
   const live = (await repo.listVariants(postId)).filter((v) => v.enabled && v.body.trim());
   if (live.length && live.every((v) => v.publish_status === 'posted')) {
     await repo.updatePost(postId, { status: 'published' });
@@ -651,7 +692,7 @@ export async function importPlan(store, session, { createBlogDraft } = {}) {
 export const BUILDER = {
   formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, { width: v.width, height: v.height, label: v.label, use: v.use }])),
   layouts: LAYOUTS, themes: Object.keys(THEMES), buckets: BUCKETS, ctas: CTAS,
-  platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, limit: v.limit, format: v.format, auto: v.auto, note: v.note ?? '', time: v.time }])),
+  platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, limit: v.limit, format: v.format, auto: v.auto, note: v.note ?? '', time: v.time, maxImages: v.maxImages }])),
   statuses: STATUSES,
 };
 

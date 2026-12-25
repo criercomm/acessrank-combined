@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources } from '../../server/lib/social.js';
+import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia } from '../../server/lib/social.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign, renderDesignHtml } from '../../server/lib/social-layouts.js';
 import { tick, mediaFor } from '../../server/lib/social-publish.js';
@@ -92,6 +92,39 @@ test('a post needs two approvals on the exact version, and an edit clears them',
   post = await markPosted(store, jp, post.id, 'x', '');
   assert.equal(post.status, 'published');
   assert.equal((await listPosts(store))[0].status, 'published');
+});
+
+test('a hand-posted draft can be recorded without approvals, on the day it went out', async () => {
+  const store = memStore();
+  let post = await createPost(store, jp, { title: 'Posted by hand' });
+  post = await saveVariant(store, jp, post.id, 'linkedin', { body: 'Hello' });
+  post = await saveVariant(store, jp, post.id, 'facebook', { body: 'Hello' });
+  await assert.rejects(markPosted(store, carlos, post.id, 'linkedin', '', '2999-01-01'), /today or earlier/);
+  post = await markPosted(store, carlos, post.id, 'linkedin', 'https://www.linkedin.com/feed/update/2', '2026-12-21');
+  assert.equal(post.status, 'draft');
+  assert.deepEqual(post.posted, { done: 1, total: 2, on: '2026-12-21' });
+  await assert.rejects(markPosted(store, carlos, post.id, 'linkedin'), /already gone out/);
+  await assert.rejects(saveVariant(store, jp, post.id, 'linkedin', { body: 'Changed' }), /already gone out/);
+  post = await markPosted(store, carlos, post.id, 'facebook', '', '2026-12-22');
+  assert.equal(post.status, 'published');
+  assert.deepEqual(post.posted, { done: 2, total: 2, on: '2026-12-21' });
+});
+
+test('a post can start from a library file, and the file says where it is used and posted', async () => {
+  const store = memStore();
+  const file = await addMedia(store, jp, { filename: 'Ad.png', data: Buffer.from('png') });
+  assert.deepEqual((await listMedia(store))[0].usedIn, []);
+  await assert.rejects(createPost(store, jp, { title: 'x', mediaId: '00000000-0000-4000-8000-000000000009' }), /no longer exists/);
+  let post = await createPost(store, jp, { title: 'From a file', mediaId: file.id });
+  assert.equal(post.date, null);
+  assert.deepEqual(post.variants.find((v) => v.platform === 'x').mediaIds, [file.id]);
+  assert.deepEqual(post.variants.find((v) => v.platform === 'linkedin_jp').mediaIds, []);
+  post = await saveVariant(store, jp, post.id, 'x', { body: 'Hi' });
+  await markPosted(store, jp, post.id, 'x', 'https://x.com/a/1', '2026-12-20');
+  const [use] = (await listMedia(store))[0].usedIn;
+  assert.equal(use.postId, post.id);
+  assert.equal(use.platforms.find((v) => v.platform === 'x').status, 'posted');
+  assert.equal(use.platforms.length, 1); // nothing is written for the others
 });
 
 test('unscheduling keeps approvals; text over a platform limit is refused', async () => {

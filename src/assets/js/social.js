@@ -64,7 +64,7 @@
   var igDateFmt = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   var monthFmt = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   var whenFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' });
-  function planDate(d) { return d ? dateFmt.format(new Date(d + 'T12:00:00Z')) : 'No date'; }
+  function planDate(d) { return d ? dateFmt.format(new Date(d + 'T12:00:00Z')) : 'Unscheduled'; }
   function when(iso) { return iso ? whenFmt.format(new Date(iso)) : ''; }
   function clock(t) { var hh = +t.slice(0, 2); return (hh % 12 || 12) + (t.slice(3) === '00' ? '' : ':' + t.slice(3)) + (hh < 12 ? ' a.m.' : ' p.m.'); }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
@@ -141,16 +141,21 @@
     var loading = root.querySelector('[data-social-loading]');
     var empty = root.querySelector('[data-social-empty]');
     var newForm = root.querySelector('[data-social-new-form]');
-    var filters = { status: root.querySelector('[data-filter="status"]'), bucket: root.querySelector('[data-filter="bucket"]') };
+    var filters = { status: root.querySelector('[data-filter="status"]'), bucket: root.querySelector('[data-filter="bucket"]'), posted: root.querySelector('[data-filter="posted"]') };
+    var mediaFilter = root.querySelector('[data-media-filter]');
     var mediaList = root.querySelector('[data-media-list]');
     var state = { posts: [], media: [], connections: {} };
-    var openPreview = igDialog(status, function () { return state.media; });
+    var openEditor = postDialog(status, function () { return state.media; }, function () { return load(); });
 
     function renderCalendar() {
       clear(cal);
       var shown = state.posts.filter(function (p) {
-        return (!filters.status.value || p.status === filters.status.value) && (!filters.bucket.value || p.bucket === filters.bucket.value);
+        return (!filters.status.value || p.status === filters.status.value) && (!filters.bucket.value || p.bucket === filters.bucket.value)
+          && (!filters.posted.value || postedState(p) === filters.posted.value);
       });
+      // A post that went out without a planned date belongs on the day it was posted, not under Unscheduled.
+      function shownDay(p) { return p.date || p.posted.on || ''; }
+      shown.sort(function (a, b) { return (shownDay(a) || '9999').localeCompare(shownDay(b) || '9999'); });
       count.textContent = '(' + state.posts.length + ')';
       empty.hidden = state.posts.length > 0;
       var pillars = { access: 0, rank: 0, story: 0 };
@@ -159,38 +164,33 @@
       mix.textContent = state.posts.length ? 'Mix: ' + pillars.access + ' Access, ' + pillars.rank + ' Rank' + (ar ? ' (' + Math.round(100 * pillars.access / ar) + '/' + Math.round(100 * pillars.rank / ar) + ')' : '') + ', ' + pillars.story + ' origin story.' : '';
       var month = null; var list = null;
       shown.forEach(function (p) {
-        var m = p.date ? monthFmt.format(new Date(p.date + 'T12:00:00Z')) : 'No date';
+        var day = shownDay(p);
+        var m = day ? monthFmt.format(new Date(day + 'T12:00:00Z')) : 'Unscheduled';
         if (m !== month) {
           month = m;
           cal.appendChild(h('h3', { class: 'social-month', text: m }));
+          if (!day) cal.appendChild(h('p', { class: 'field-hint', text: 'Written but not on the calendar. Give a post a date to schedule it, or mark it as posted once it’s out.' }));
           list = h('ul', { class: 'social-cal' });
           cal.appendChild(list);
         }
-        var first = null;
         var platforms = h('ul', { class: 'social-platforms', 'aria-label': 'Platforms' });
         p.platforms.forEach(function (v) {
           var label = (cfg.builder.platforms[v.platform] || {}).label || v.platform;
-          var inner = [h('span', { text: shortPlatform(v.platform) }), h('span', { class: 'visually-hidden', text: ': ' + VSTATUS[v.status] })];
-          if (v.platform !== 'instagram' && v.platform !== 'instagram_story') {
-            platforms.appendChild(h('li', { class: 'social-pill social-pill--' + v.status, title: label + ': ' + VSTATUS[v.status] }, inner));
-            return;
-          }
-          inner.push(h('span', { class: 'visually-hidden', text: '. Preview ' + p.title }));
-          var pill = h('button', { class: 'social-pill social-pill--button social-pill--' + v.status, type: 'button', 'aria-haspopup': 'dialog', title: 'Preview the ' + label + ' version (' + VSTATUS[v.status].toLowerCase() + ')' }, inner);
-          pill.addEventListener('click', function () { openPreview(p, v.platform, pill); });
+          var said = VSTATUS[v.status] + (v.postedAt ? ' ' + shortDay(v.postedAt) : '');
+          var pill = h('button', { class: 'social-pill social-pill--button social-pill--' + v.status, type: 'button', 'aria-haspopup': 'dialog', 'data-open-key': p.id + '-' + v.platform, title: label + ': ' + said }, [
+            h('span', { text: (v.status === 'posted' ? '✓ ' : '') + shortPlatform(v.platform) }), h('span', { class: 'visually-hidden', text: ': ' + said + '. Preview and edit ' + p.title }),
+          ]);
+          pill.addEventListener('click', function () { openEditor({ id: p.id }, v.platform, pill); });
           platforms.appendChild(h('li', {}, [pill]));
-          first = first || v.platform;
         });
-        var look = null;
-        if (first) {
-          look = h('button', { class: 'btn-small social-cal-preview', type: 'button', 'aria-haspopup': 'dialog' }, ['Preview', h('span', { class: 'visually-hidden', text: ' ' + p.title + ' on Instagram' })]);
-          look.addEventListener('click', function () { openPreview(p, first, look); });
-        }
+        var look = h('button', { class: 'btn-small social-cal-preview', type: 'button', 'aria-haspopup': 'dialog', 'data-open-key': p.id }, ['Preview and edit', h('span', { class: 'visually-hidden', text: ' ' + p.title })]);
+        look.addEventListener('click', function () { openEditor({ id: p.id }, p.platforms.length ? p.platforms[0].platform : 'linkedin', look); });
+        var out = postedState(p);
         list.appendChild(h('li', { class: 'social-cal-row' }, [
-          h('span', { class: 'social-cal-date', text: planDate(p.date) }),
+          h('span', { class: 'social-cal-date', text: planDate(day) }),
           h('span', { class: 'social-bucket social-bucket--' + p.pillar, text: p.bucketLabel }),
           h('a', { class: 'social-cal-title', href: '/portal/social-post?id=' + encodeURIComponent(p.id), text: p.title }),
-          h('span', { class: 'social-status social-status--' + p.status, text: STATUS_LABELS[p.status] + (p.status === 'review' ? ' · ' + p.approvals.done + ' approved' : '') }),
+          h('span', { class: 'social-status social-status--' + (out === 'no' ? p.status : 'published'), text: out === 'all' ? 'Posted' : out === 'some' ? 'Posted ' + p.posted.done + ' of ' + p.posted.total : STATUS_LABELS[p.status] + (p.status === 'review' ? ' · ' + p.approvals.done + ' approved' : '') }),
           h('div', { class: 'social-cal-end' }, [platforms, look]),
         ]));
       });
@@ -201,7 +201,9 @@
       clear(mediaList);
       root.querySelector('[data-media-count]').textContent = '(' + state.media.length + ')';
       if (!state.media.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
-      state.media.forEach(function (m) { mediaList.appendChild(mediaRow(m, state.posts, status, load)); });
+      var shown = state.media.filter(function (m) { return !mediaFilter.value || mediaState(m) === mediaFilter.value; });
+      shown.forEach(function (m) { mediaList.appendChild(mediaRow(m, state.posts, status, load, openEditor)); });
+      if (!shown.length) mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files match this filter.' }));
     }
 
     function renderConnections() {
@@ -260,6 +262,7 @@
       uploadFiles(e.target.files, '', status, function () { e.target.value = ''; load(); });
     });
     Object.keys(filters).forEach(function (k) { filters[k].addEventListener('change', renderCalendar); });
+    mediaFilter.addEventListener('change', renderMedia);
 
     return loadConfig().then(function () {
       fillBuckets(root, 'lawsuit');
@@ -273,8 +276,43 @@
     return { linkedin: 'LI', facebook: 'FB', instagram: 'IG', instagram_story: 'Story', x: 'X', linkedin_jp: 'JP', linkedin_carlos: 'CM' }[p] || p;
   }
 
-  /** One media library row: thumbnail, name, alt text, which post it belongs to, download, delete. */
-  function mediaRow(m, posts, status, reload) {
+  var dayFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
+  function shortDay(iso) { return iso ? dayFmt.format(new Date(iso)) : ''; }
+  /** 'all' when every platform version has gone out, 'some' when part of it has, otherwise 'no'. */
+  function postedState(p) { return !p.posted.done ? 'no' : p.posted.done === p.posted.total ? 'all' : 'some'; }
+  function wasPosted(m) { return (m.usedIn || []).some(function (u) { return u.platforms.some(function (v) { return v.status === 'posted'; }); }); }
+  function mediaState(m) { return wasPosted(m) ? 'posted' : (m.usedIn || []).length ? 'used' : 'unused'; }
+
+  /** Where a library file is used: each post it's in, with what has gone out and what hasn't. */
+  function mediaUses(m, posts, open) {
+    var box = h('div', { class: 'social-uses' });
+    (m.usedIn || []).forEach(function (u) {
+      var p = posts.filter(function (x) { return x.id === u.postId; })[0];
+      if (!p) return;
+      var out = u.platforms.filter(function (v) { return v.status === 'posted'; });
+      var rest = u.platforms.filter(function (v) { return v.status !== 'posted'; });
+      function name(v) { return (cfg.builder.platforms[v.platform] || {}).label || v.platform; }
+      var line = h('p', { class: 'social-use' }, [h('strong', { text: p.title }), ' · ' + (p.date ? planDate(p.date) : p.posted.on ? 'No planned date' : 'Unscheduled')]);
+      if (out.length) {
+        line.appendChild(h('span', { class: 'social-use-posted' }, [' · ✓ Posted: ']));
+        out.forEach(function (v, i) {
+          if (i) line.appendChild(document.createTextNode(', '));
+          var text = name(v) + ' ' + shortDay(v.postedAt);
+          line.appendChild(v.url ? h('a', { href: v.url, target: '_blank', rel: 'noopener', text: text }) : document.createTextNode(text));
+        });
+      }
+      if (rest.length) line.appendChild(document.createTextNode(' · Not posted: ' + rest.map(name).join(', ')));
+      if (!u.platforms.length) line.appendChild(document.createTextNode(' · No written version uses it yet'));
+      var btn = h('button', { class: 'btn-small', type: 'button', 'aria-haspopup': 'dialog', 'data-open-key': m.id + '-' + p.id }, ['Preview and edit', h('span', { class: 'visually-hidden', text: ' ' + p.title })]);
+      btn.addEventListener('click', function () { open({ id: p.id }, (u.platforms[0] || p.platforms[0] || { platform: 'linkedin' }).platform, btn); });
+      box.appendChild(h('div', { class: 'social-use-row' }, [line, btn]));
+    });
+    if (!box.firstChild) box.appendChild(h('p', { class: 'social-use', text: 'Not used in a post yet.' }));
+    return box;
+  }
+
+  /** One media library row: thumbnail, name, where it's used, alt text, download, delete. */
+  function mediaRow(m, posts, status, reload, open) {
     var alt = h('textarea', { rows: '2', maxlength: '1000', 'aria-label': 'Alt text for ' + m.name, value: m.altText });
     var postSel = null;
     if (posts) {
@@ -294,13 +332,19 @@
       if (!armed) { armed = true; del.textContent = 'Confirm delete'; setTimeout(function () { armed = false; del.textContent = 'Delete'; }, 4000); return; }
       api('DELETE', '/api/portal/social/media/' + m.id).then(function () { setStatus(status, m.name + ' deleted.', 'success'); reload(); }, function (e) { setStatus(status, e.message, 'error'); });
     });
+    var start = null;
+    if (open) {
+      start = h('button', { class: 'btn-small' + ((m.usedIn || []).length ? '' : ' btn-small--brand'), type: 'button', 'aria-haspopup': 'dialog', 'data-open-key': m.id }, [(m.usedIn || []).length ? 'New post with this file' : 'Preview and write a post', h('span', { class: 'visually-hidden', text: ': ' + m.name })]);
+      start.addEventListener('click', function () { open({ file: m }, 'linkedin', start); });
+    }
     return h('li', { class: 'social-media-row' }, [
       mediaThumb(m),
       h('div', { class: 'social-media-main' }, [
         h('p', { class: 'file-name', text: m.name }),
         h('p', { class: 'file-meta', text: (m.kind === 'video' ? 'Video' : 'Image') + ' · ' + formatBytes(m.bytes) + (m.notes ? ' · ' + m.notes : '') }),
+        open ? mediaUses(m, posts, open) : null,
         h('label', { class: 'social-mini-label', text: 'Alt text' }), alt,
-        h('div', { class: 'row-actions' }, [postSel, save, h('a', { class: 'btn-small', href: m.url + '?download=1', text: 'Download' }), del]),
+        h('div', { class: 'row-actions' }, [start, postSel, save, h('a', { class: 'btn-small', href: m.url + '?download=1', text: 'Download' }), del]),
       ]),
     ]);
   }
@@ -443,6 +487,7 @@
     }
     return {
       update: update,
+      go: function (i) { index = i; update(); },
       node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': story ? 'Instagram Story preview' : 'Instagram feed preview' }, [
         h('p', { class: 'ig-title', text: 'Preview' }), card, notes,
       ]),
@@ -494,41 +539,462 @@
     return { node: h('div', { class: 'ig-switcher' }, [tabs, box]), update: function () { Object.keys(views).forEach(function (k) { views[k].preview.update(); }); } };
   }
 
-  /** A pop-up over the calendar with a saved post's Instagram previews. */
-  function igDialog(status, library) {
-    var heading = h('h2', { id: 'ig-dialog-title' });
+  /* ================================ LinkedIn, Facebook and X previews === */
+
+  var FEEDS = {
+    linkedin: { name: 'Accessrank', sub: 'Company page', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'] },
+    facebook: { name: 'Accessrank', sub: 'Page', fold: 477, more: 'See more', actions: ['Like', 'Comment', 'Share'] },
+    x: { name: 'Accessrank', sub: '@accessrankai', fold: 0, actions: ['Reply', 'Repost', 'Like', 'Bookmark'] },
+    linkedin_jp: { name: 'JP Lincoln', sub: 'Personal account', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'], person: true },
+    linkedin_carlos: { name: 'Carlos Marruffo', sub: 'Personal account', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'], person: true },
+  };
+  /** The text as it goes out: the publisher adds the link at the end unless it's already in the text. */
+  function sentText(d) {
+    var text = d.body.trim();
+    return d.link && text.indexOf(d.link.replace(/^https?:\/\//, '')) < 0 ? (text ? text + '\n\n' : '') + d.link : text;
+  }
+
+  /** A live preview of a LinkedIn, Facebook or X version. `read()` is the same as for igPreview, plus `link` and `page`. */
+  function feedPreview(key, read) {
+    var f = FEEDS[key];
+    var expanded = false; var shownKey = null;
+    var text = h('div', { class: 'feed-text' });
+    var media = h('div', { class: 'feed-media' });
+    var comment = h('div', { class: 'feed-comment' });
+    var date = h('span');
+    var notes = h('ul', { class: 'ig-notes' });
+    var avatar = f.person ? h('span', { class: 'feed-initials', 'aria-hidden': 'true', text: f.name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2) }) : h('img', { class: 'ig-avatar', src: '/assets/img/apple-touch-icon.png', alt: '' });
+    var card = h('div', { class: 'ig-card feed-card' }, [
+      h('div', { class: 'ig-who' }, [avatar, h('div', {}, [h('strong', { text: f.name }), h('p', { class: 'feed-sub' }, [f.sub, date])])]),
+      text, media,
+      h('p', { class: 'feed-actions', 'aria-hidden': 'true' }, f.actions.map(function (a) { return h('span', { text: a }); })),
+      comment,
+    ]);
+    function tags(t) { return t.split(/([#@][\w.]*\w|https?:\/\/\S+)/).map(function (part, i) { return i % 2 ? h('span', { class: 'ig-tag', text: part }) : document.createTextNode(part); }); }
+    function renderText(d) {
+      clear(text);
+      var t = sentText(d);
+      text.hidden = !t;
+      var cut = f.fold && !expanded && t.length > f.fold;
+      tags(cut ? t.slice(0, f.fold).trim() + '… ' : t).forEach(function (n) { text.appendChild(n); });
+      if (f.fold && t.length > f.fold) {
+        var more = h('button', { class: 'ig-more', type: 'button', 'aria-expanded': expanded ? 'true' : 'false', text: expanded ? ' less' : f.more.replace('…', '') });
+        more.addEventListener('click', function () { expanded = !expanded; renderText(read()); text.querySelector('.ig-more').focus(); });
+        text.appendChild(more);
+      }
+    }
+    function renderMedia(d) {
+      var reshare = f.person && !d.media.length;
+      var list = reshare ? ((d.page && d.page.media) || []).slice(0, 1) : d.media;
+      var k = (reshare ? 'reshare|' + ((d.page && d.page.body) || '') : '') + list.map(function (m) { return m.url; }).join('|');
+      if (k === shownKey) return;
+      shownKey = k;
+      clear(media);
+      media.className = 'feed-media' + (reshare ? ' feed-media--reshare' : ' feed-media--' + Math.min(list.length, 4));
+      if (reshare) media.appendChild(h('p', { class: 'feed-sub', text: 'Reshares the Accessrank page post' }));
+      (reshare ? list : list.slice(0, 4)).forEach(function (m, i) {
+        var cell = h('div', { class: 'feed-cell' }, [m.kind === 'video'
+          ? h('video', { src: m.url, controls: true, playsinline: true, preload: 'metadata', 'aria-label': m.alt || 'Video for this post' })
+          : h('img', { src: m.url, alt: m.alt || 'Image ' + (i + 1) + ', no alt text yet' })]);
+        if (i === 3 && list.length > 4) cell.appendChild(h('span', { class: 'feed-extra', text: '+' + (list.length - 4) }));
+        media.appendChild(cell);
+      });
+      if (reshare && d.page && d.page.body) media.appendChild(h('p', { class: 'feed-quote', text: d.page.body.trim().slice(0, 120) + (d.page.body.trim().length > 120 ? '…' : '') }));
+    }
+    function update() {
+      var d = read();
+      renderText(d); renderMedia(d);
+      date.textContent = d.date ? ' · ' + d.date : '';
+      clear(comment); comment.hidden = !d.comment.trim();
+      comment.appendChild(h('strong', { text: f.name + ' ' })); tags(d.comment.trim()).forEach(function (n) { comment.appendChild(n); });
+      var list = [];
+      if (d.included === false) list.push('This version isn’t included, so it won’t be posted.');
+      if (!sentText(d) && !d.media.length) list.push('Nothing written for this platform yet.');
+      if (key === 'x' && d.media.some(function (m) { return m.kind === 'video'; })) list.push('Video posts to X go out by hand for now.');
+      if (d.media.some(function (m) { return !m.alt; })) list.push('Some images or videos here have no alt text yet.');
+      clear(notes); list.forEach(function (t) { notes.appendChild(h('li', { text: t })); }); notes.hidden = !list.length;
+    }
+    return { update: update, node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': (cfg.builder.platforms[key] || {}).label + ' preview' }, [card, notes]) };
+  }
+
+  /* ============================================ preview and edit pop-up === */
+
+  /**
+   * One pop-up for the calendar and the media library: every platform's version of a post, editable,
+   * with a live preview. `target` is { id } for a saved post, or { file } to start a new post from a
+   * library file; a new post is created only when something is saved.
+   */
+  function postDialog(status, library, changed) {
+    var heading = h('h2', { id: 'pe-title' });
     var meta = h('p', { class: 'file-meta' });
     var close = h('button', { class: 'btn-small', type: 'button', text: 'Close' });
+    var message = h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
     var content = h('div');
-    var edit = h('a', { text: 'Open this post' });
-    var day = h('span');
-    var opener = null;
-    var dialog = h('dialog', { class: 'ig-dialog', 'aria-labelledby': 'ig-dialog-title' }, [
-      h('div', { class: 'ig-dialog-inner' }, [h('div', { class: 'ig-dialog-head' }, [h('div', {}, [heading, meta]), close]), content]),
+    var opener = null; var post = null; var file = null; var panes = {}; var touched = false; var armed = false; var titleInput = null;
+    // The post's designed slides, shared by every platform, as they stand in this pop-up. `extra` holds files uploaded here.
+    var deck = { slides: [], dirty: false, editing: null }; var extra = [];
+    var dialog = h('dialog', { class: 'ig-dialog', 'aria-labelledby': 'pe-title' }, [
+      h('div', { class: 'ig-dialog-inner' }, [h('div', { class: 'pe-top' }, [h('div', { class: 'ig-dialog-head' }, [h('div', {}, [heading, meta]), close]), message]), content]),
     ]);
-    meta.appendChild(day); meta.appendChild(edit);
     document.body.appendChild(dialog);
-    close.addEventListener('click', function () { dialog.close(); });
-    // The dialog has no padding of its own, so a click that lands on it is a click outside the panel.
-    dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
-    dialog.addEventListener('close', function () { clear(content); if (opener && document.contains(opener)) opener.focus(); });
 
-    return function open(summary, platform, button) {
-      var done = busy(button);
-      api('GET', '/api/portal/social/posts/' + summary.id).then(function (d) {
-        var post = d.post; var reads = {};
-        var pool = library().concat(post.media);
-        post.variants.forEach(function (v) {
-          if ((v.platform !== 'instagram' && v.platform !== 'instagram_story') || !v.enabled) return;
-          reads[v.platform] = function () {
-            return { body: v.body, comment: v.firstComment, date: igDate(post.date), media: previewMedia(post.slides, v.mediaMode, v.mediaIds, cfg.builder.platforms[v.platform].format, pool, v.platform === 'instagram' ? 10 : 1) };
-          };
+    function dirty() { return deck.dirty || Object.keys(panes).some(function (k) { return panes[k].dirty; }); }
+    /** Closing with unsaved text asks once more first. */
+    function tryClose() {
+      if (dirty() && !armed) {
+        armed = true; close.textContent = 'Close without saving';
+        setStatus(message, 'You have unsaved changes. Save them, or press Close without saving.', 'error');
+        return;
+      }
+      dialog.close();
+    }
+    close.addEventListener('click', tryClose);
+    dialog.addEventListener('cancel', function (e) { if (dirty() && !armed) { e.preventDefault(); tryClose(); } });
+    // The dialog has no padding of its own, so a click that lands on it is a click outside the panel.
+    dialog.addEventListener('click', function (e) { if (e.target === dialog) tryClose(); });
+    dialog.addEventListener('close', function () {
+      clear(content); panes = {};
+      var back = opener; var key = back && back.getAttribute('data-open-key');
+      if (back && document.contains(back)) back.focus();
+      if (touched) {
+        // The lists behind are rebuilt and the post may have moved, so find the same control again by its key.
+        changed().then(function () { var now = key && document.querySelector('[data-open-key="' + key + '"]'); if (now) now.focus(); });
+      }
+    });
+
+    function variant(key) { return post.variants.filter(function (v) { return v.platform === key; })[0]; }
+    function pool() {
+      var all = library().slice();
+      (post.media || []).concat(extra).forEach(function (m) { if (!all.some(function (x) { return x.id === m.id; })) all.push(m); });
+      return all;
+    }
+
+    /* ---- slides ---- */
+
+    function loadDeck() {
+      deck = { dirty: false, editing: null, slides: post.slides.map(function (s) {
+        return { id: s.id, design: JSON.parse(JSON.stringify(s.design)), altText: s.altText || '', renders: s.renders || {}, saved: JSON.stringify(s.design), src: {} };
+      }) };
+    }
+    /** The picture for one slide at one size: the saved render, or a fresh one while it's being edited. */
+    function slideUrl(slide, fmt) {
+      var now = JSON.stringify(slide.design); var r = slide.renders[fmt];
+      if (now === slide.saved && r) return '/api/portal/social/renders/' + slide.id + '/' + fmt + '.png?v=' + encodeURIComponent(r.at);
+      var got = slide.src[fmt];
+      if (!got || got.of !== now) renderSoon(slide, fmt);
+      return got ? got.url : r ? '/api/portal/social/renders/' + slide.id + '/' + fmt + '.png?v=' + encodeURIComponent(r.at) : null;
+    }
+    function slideName(s) { return s.design.headline || s.design.quote || s.design.stat || cfg.builder.layouts[s.design.layout].label; }
+    var rendering = [];
+    function renderSoon(slide, fmt) {
+      var job = rendering.filter(function (j) { return j.slide === slide && j.fmt === fmt; })[0];
+      if (job) { clearTimeout(job.timer); } else { job = { slide: slide, fmt: fmt }; rendering.push(job); }
+      job.timer = setTimeout(function () {
+        rendering.splice(rendering.indexOf(job), 1);
+        var of = JSON.stringify(slide.design);
+        api('POST', '/api/portal/social/preview', { design: slide.design, format: fmt }).then(function (d) {
+          slide.src[fmt] = { of: of, url: d.src };
+          if (deck.slides.indexOf(slide) >= 0) Object.keys(panes).forEach(function (k) { if (!panes[k].node.hidden) { panes[k].refresh(); panes[k].paint(); } });
+        }, function (e) { slide.src[fmt] = { of: of, url: slide.src[fmt] ? slide.src[fmt].url : null }; setStatus(message, e.message, 'error'); });
+      }, 450);
+    }
+    function deckMedia(mode, fmt, max) {
+      return deck.slides.slice(0, mode === 'first' ? 1 : max).map(function (s) { return { kind: 'image', url: slideUrl(s, fmt), alt: s.altText }; }).filter(function (m) { return m.url; });
+    }
+    function readFor(key) { return panes[key] ? panes[key].read() : null; }
+
+    function renderHead() {
+      heading.textContent = post.id ? post.title || 'Untitled post' : 'New post from ' + file.name;
+      clear(meta);
+      if (!post.id) { meta.textContent = 'Saved as an unscheduled post the first time you press Save.'; return; }
+      var out = post.posted.done ? 'Posted ' + post.posted.done + ' of ' + post.posted.total : STATUS_LABELS[post.status];
+      meta.appendChild(document.createTextNode((post.date ? planDate(post.date) : post.posted.on ? 'No planned date' : 'Unscheduled') + ' · ' + out + ' · '));
+      meta.appendChild(h('a', { href: '/portal/social-post?id=' + encodeURIComponent(post.id), text: 'Open the full post' }));
+    }
+
+    function buildPane(key) {
+      var v = variant(key); var p = cfg.builder.platforms[key];
+      var fid = 'pe-' + key; var ids = v.mediaIds.slice(); var max = p.maxImages || 9; var person = !p.auto; var locked = v.status === 'posted' || v.status === 'posting';
+      var story = key === 'instagram_story'; var ig = story || key === 'instagram';
+      var pane = { dirty: false };
+      var on = h('input', { type: 'checkbox', id: fid + '-on' }); on.checked = v.enabled;
+      var body = h('textarea', { id: fid + '-body', rows: story || key === 'x' ? '4' : '9', value: v.body });
+      var counter = h('span', { class: 'social-counter' });
+      var link = h('input', { id: fid + '-link', type: 'url', value: v.link, placeholder: 'https://accessrank.ai/…' });
+      var comment = h('textarea', { id: fid + '-comment', rows: '2', value: v.firstComment });
+      var mode = h('select', { id: fid + '-mode' }); 
+      // A personal account reshares the page post unless something else was chosen for it.
+      fillSelect(mode, person ? MEDIA_MODES.map(function (m) { return m[0] === 'none' ? ['none', 'None (reshare the page post)'] : m; }) : MEDIA_MODES, person && !v.enabled && !v.body ? 'none' : v.mediaMode);
+      var strip = h('div', { class: 'pe-slides' });
+
+      pane.read = function () {
+        return {
+          body: body.value, link: link.value.trim(), comment: comment.value, included: on.checked,
+          date: igDate(post.date) || (v.postedAt ? shortDay(v.postedAt) : ''),
+          media: mode.value === 'designs' || mode.value === 'first' ? deckMedia(mode.value, p.format, max) : previewMedia([], mode.value, ids, p.format, pool(), max),
+          page: FEEDS[key] && FEEDS[key].person ? readFor('linkedin') : null,
+        };
+      };
+      var preview = ig ? igPreview(story, pane.read) : feedPreview(key, pane.read);
+
+      function refresh() {
+        var n = body.value.length + (key === 'x' && link.value && body.value.indexOf(link.value.replace(/^https?:\/\//, '')) < 0 ? link.value.length + 2 : 0);
+        counter.textContent = n.toLocaleString('en-US') + ' / ' + p.limit.toLocaleString('en-US');
+        counter.classList.toggle('is-over', n > p.limit);
+        preview.update();
+      }
+      pane.refresh = refresh;
+
+      /* The list under "Images or video": this post's slides, or this platform's files, in the order they go out. */
+      function fileChanged() { pane.dirty = true; armed = false; close.textContent = 'Close'; pane.tab.classList.add('is-dirty'); refresh(); }
+      function deckChanged() { deck.dirty = true; armed = false; close.textContent = 'Close'; Object.keys(panes).forEach(function (k) { panes[k].refresh(); }); }
+      function redraw(focusOn) {
+        renderStrip();
+        var el = focusOn && (strip.querySelector('[data-at="' + focusOn + '"]:not([disabled])') || strip.querySelector('[data-at="' + focusOn.replace(/^(up|down)/, function (w) { return w === 'up' ? 'down' : 'up'; }) + '"]:not([disabled])') || strip.querySelector('[data-at="add"]'));
+        if (el) el.focus();
+      }
+      /** One row: picture, name, and the buttons that act on it. */
+      function row(list, i, opts) {
+        var n = i + 1; var acts = h('div', { class: 'pe-slide-acts' });
+        function act(at, text, label, run, off) {
+          var b = h('button', { class: 'btn-small', type: 'button', 'aria-label': label, 'data-at': at + '-' + i, disabled: off || null, text: text });
+          b.addEventListener('click', run); acts.appendChild(b); return b;
+        }
+        function move(by) { var x = list.splice(i, 1)[0]; list.splice(i + by, 0, x); opts.changed(); redraw((by < 0 ? 'up-' : 'down-') + (i + by)); setStatus(message, opts.word + ' ' + n + ' is now ' + (n + by) + ' of ' + list.length + '. Save to keep it.'); }
+        if (!locked) {
+          if (opts.edit) act('edit', opts.editing ? 'Done' : 'Edit', (opts.editing ? 'Done editing slide ' : 'Edit slide ') + n, opts.edit).setAttribute('aria-expanded', opts.editing ? 'true' : 'false');
+          act('up', '↑', 'Move ' + opts.word.toLowerCase() + ' ' + n + ' earlier', function () { move(-1); }, i === 0);
+          act('down', '↓', 'Move ' + opts.word.toLowerCase() + ' ' + n + ' later', function () { move(1); }, i === list.length - 1);
+          act('del', 'Delete', opts.word === 'Slide' ? 'Delete slide ' + n : 'Remove file ' + n + ' from ' + p.label, function () {
+            list.splice(i, 1); if (opts.gone) opts.gone(); opts.changed(); redraw('del-' + Math.min(i, list.length - 1));
+            setStatus(message, opts.word === 'Slide' ? 'Slide ' + n + ' removed. It’s deleted from the post when you save.' : 'Removed from ' + p.label + '. The file stays in the library. Save to keep it.');
+          }).textContent = opts.word === 'Slide' ? 'Delete' : 'Remove';
+        }
+        return h('li', { class: 'pe-slide' + (opts.out ? ' is-out' : '') }, [h('div', { class: 'pe-slide-row' }, [
+          h('span', { class: 'pe-slide-pic' }, [opts.pic]), h('span', { class: 'pe-slide-name' }, [h('strong', { text: n + '. ' }), opts.name, opts.out ? h('span', { class: 'pe-slide-out', text: ' Not sent on ' + p.label }) : null]), acts,
+        ]), opts.panel || null]);
+      }
+
+      /** The fields for one slide, open under its row. */
+      function slideForm(slide, i) {
+        var d = slide.design; var box = h('div', { class: 'pe-slide-form' }); var pic = h('img', { class: 'pe-slide-big', alt: 'Slide ' + (i + 1) + ' as it will look' });
+        var first = slideUrl(slide, p.format); if (first) pic.src = first;
+        function field(id, label, input) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), input]); }
+        var lay = h('select', { id: fid + '-s-layout', 'data-first': '' }); fillSelect(lay, Object.keys(cfg.builder.layouts).map(function (k) { return [k, cfg.builder.layouts[k].label]; }), d.layout);
+        var theme = h('select', { id: fid + '-s-theme' }); fillSelect(theme, cfg.builder.themes.map(function (t) { return [t, t.charAt(0).toUpperCase() + t.slice(1)]; }), d.theme);
+        lay.addEventListener('change', function () { d.layout = lay.value; deckChanged(); renderStrip(); strip.querySelector('[data-first]').focus(); });
+        theme.addEventListener('change', function () { d.theme = theme.value; deckChanged(); });
+        box.appendChild(pic);
+        box.appendChild(h('div', { class: 'social-grid' }, [field(lay.id, 'Layout', lay), field(theme.id, 'Colors', theme)]));
+        cfg.builder.layouts[d.layout].fields.forEach(function (f) {
+          var id = fid + '-s-' + f; var input;
+          if (f === 'imageId') {
+            input = h('select', { id: id }); input.appendChild(option('', 'No photo', !d.imageId));
+            pool().filter(function (m) { return m.kind === 'image'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === d.imageId)); });
+          } else input = LONG_FIELDS[f] ? h('textarea', { id: id, rows: f === 'facts' ? '3' : '2', value: d[f] || '' }) : h('input', { id: id, type: 'text', value: d[f] === undefined ? (f === 'footer' ? 'accessrank.ai' : '') : d[f] });
+          input.addEventListener('input', function () { d[f] = input.value; deckChanged(); strip.querySelectorAll('[data-name]')[i].textContent = slideName(slide); });
+          box.appendChild(field(id, FIELD_LABELS[f] || f, input));
         });
-        heading.textContent = post.title || 'Untitled post';
-        day.textContent = planDate(post.date) + ' · ';
-        edit.href = '/portal/social-post?id=' + encodeURIComponent(post.id);
-        clear(content);
-        content.appendChild(Object.keys(reads).length ? igSwitcher(reads, platform).node : h('p', { text: 'Instagram is no longer included in this post.' }));
+        var alt = h('textarea', { id: fid + '-s-alt', rows: '2', value: slide.altText });
+        alt.addEventListener('input', function () { slide.altText = alt.value; deckChanged(); });
+        box.appendChild(field(alt.id, 'Alt text for this slide', alt));
+        return box;
+      }
+
+      function renderStrip() {
+        clear(strip); strip.hidden = mode.value === 'none';
+        if (strip.hidden) return;
+        var list = h('ol', { class: 'pe-slide-list' }); var foot = h('div', { class: 'pe-slide-add' }); var hint;
+        if (mode.value === 'uploads') {
+          var hasVideo = ids.some(function (x) { return pool().some(function (m) { return m.id === x && m.kind === 'video'; }); });
+          ids.forEach(function (x, i) {
+            var m = pool().filter(function (y) { return y.id === x; })[0];
+            var firstVideo = hasVideo && ids.filter(function (y) { return pool().some(function (z) { return z.id === y && z.kind === 'video'; }); })[0] === x;
+            list.appendChild(row(ids, i, { word: 'File', name: m ? m.name : 'A deleted file', pic: m ? mediaThumb(m) : h('span'), changed: fileChanged, out: hasVideo ? !firstVideo : i >= max }));
+          });
+          hint = hasVideo ? 'A post carries one video on its own, so the other files here won’t be sent.' : p.label + (max === 1 ? ' takes one image or video.' : ' takes up to ' + max + ' images, or one video.') + ' These files are only for ' + p.label + '.';
+          if (!locked) {
+            var full = ids.length >= max;
+            var rest = pool().filter(function (m) { return ids.indexOf(m.id) < 0; });
+            var pick = h('select', { id: fid + '-add', 'aria-label': 'Add a file from the library', 'data-at': 'add', disabled: full || !rest.length || null });
+            pick.appendChild(option('', full ? 'Full. Remove a file to add another' : rest.length ? 'Add a file from the library…' : 'No other files in the library', true));
+            rest.forEach(function (m) { pick.appendChild(option(m.id, m.name)); });
+            pick.addEventListener('change', function () { if (!pick.value) return; ids.push(pick.value); fileChanged(); redraw('add'); });
+            var up = h('input', { class: 'visually-hidden', type: 'file', id: fid + '-up', multiple: max > 1 || null, disabled: full || null, accept: 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime' });
+            up.addEventListener('change', function () {
+              var chosen = Array.prototype.slice.call(up.files); var room = max - ids.length;
+              var over = chosen.length > room ? ' ' + (chosen.length - room) + ' didn’t fit.' : ''; chosen = chosen.slice(0, room);
+              (function next(done) {
+                if (!chosen.length) { fileChanged(); redraw('add'); setStatus(message, plural(done, 'file') + ' uploaded to the library and added here.' + over + ' Save to keep ' + (done === 1 ? 'it' : 'them') + ' on ' + p.label + '.', 'success'); return; }
+                var f = chosen.shift(); setStatus(message, 'Uploading ' + f.name + '…', 'busy');
+                api('POST', '/api/portal/social/media?name=' + encodeURIComponent(f.name), null, f).then(function (d) { extra.push(d.media); touched = true; ids.push(d.media.id); next(done + 1); }, function (e) { fileChanged(); redraw('add'); setStatus(message, f.name + ': ' + e.message, 'error'); });
+              }(0));
+            });
+            foot.appendChild(pick); foot.appendChild(up); foot.appendChild(h('label', { class: 'btn-small upload-button' + (full ? ' is-disabled' : ''), for: up.id, text: 'Upload' }));
+          }
+        } else {
+          deck.slides.forEach(function (slide, i) {
+            var url = slideUrl(slide, p.format); var editing = deck.editing === slide && !locked;
+            list.appendChild(row(deck.slides, i, {
+              word: 'Slide', name: h('span', { 'data-name': '', text: slideName(slide) }), pic: h('img', { class: 'social-thumb', src: url || null, alt: '' }),
+              changed: deckChanged, out: mode.value === 'first' ? i > 0 : i >= max, editing: editing, panel: editing ? slideForm(slide, i) : null,
+              gone: function () { if (deck.editing === slide) deck.editing = null; },
+              edit: function () { deck.editing = editing ? null : slide; renderStrip(); if (preview.go) preview.go(i); (editing ? strip.querySelector('[data-at="edit-' + i + '"]') : strip.querySelector('[data-first]')).focus(); },
+            }));
+          });
+          var shares = post.variants.filter(function (x) { return x.platform !== key && x.enabled && (x.mediaMode === 'designs' || x.mediaMode === 'first') && (x.body || x.status !== 'draft'); });
+          var gone = shares.filter(function (x) { return x.status === 'posted'; });
+          function names(l) { return l.map(function (x) { return x.label; }).join(', '); }
+          hint = (shares.length ? 'These slides are shared: changes also show on ' + names(shares) + '.' : 'Slides belong to the post, so any other platform set to design slides uses them too.')
+            + (gone.length ? ' ' + names(gone) + ' already went out with the slides as they were; what’s live there won’t change.' : '');
+          if (!deck.slides.length) list = h('p', { class: 'field-hint', text: 'No slides yet.' });
+          if (!locked) {
+            var add = h('button', { class: 'btn-small', type: 'button', 'data-at': 'add', text: 'Add a slide', disabled: deck.slides.length >= 10 || null });
+            add.addEventListener('click', function () {
+              var last = deck.slides[deck.slides.length - 1];
+              var fresh = { design: { layout: 'headline', theme: last ? last.design.theme : 'navy', kicker: last ? last.design.kicker || '' : '', headline: '', footer: 'accessrank.ai' }, altText: '', renders: {}, saved: null, src: {} };
+              deck.slides.push(fresh); deck.editing = fresh; deckChanged(); renderStrip(); strip.querySelector('[data-first]').focus();
+            });
+            foot.appendChild(add);
+            if (deck.slides.length >= 10) foot.appendChild(h('span', { class: 'field-hint', text: 'A post can have up to 10 slides.' }));
+          }
+        }
+        strip.appendChild(list); if (foot.firstChild) strip.appendChild(foot); strip.appendChild(h('p', { class: 'field-hint', text: hint }));
+      }
+      pane.renderStrip = renderStrip;
+      pane.blank = function () { clear(strip); };
+      /** New pictures arrived: swap them in without rebuilding the fields someone is typing in. */
+      pane.paint = function () {
+        if (mode.value !== 'designs' && mode.value !== 'first') return;
+        Array.prototype.forEach.call(strip.querySelectorAll('.pe-slide'), function (li, i) {
+          var s = deck.slides[i]; var url = s && slideUrl(s, p.format); if (!url) return;
+          Array.prototype.forEach.call(li.querySelectorAll('.pe-slide-pic img, .pe-slide-big'), function (x) { if (x.getAttribute('src') !== url) x.src = url; });
+        });
+      };
+
+      var save = h('button', { class: 'btn-small btn-small--brand', type: 'button', text: 'Save ' + p.label });
+      save.addEventListener('click', function () {
+        var fields = { enabled: on.checked, body: body.value, firstComment: comment.value, link: link.value, mediaMode: mode.value, mediaIds: ids };
+        var slides = deck.dirty;
+        var done = busy(save, slides ? 'Rendering slides…' : 'Saving…');
+        if (slides) setStatus(message, 'Saving the slides and rendering every size…', 'busy');
+        // A new post from a file is created here, so opening the pop-up to look never leaves an empty post behind.
+        var ready = post.id ? Promise.resolve() : api('POST', '/api/portal/social/posts', { title: titleInput.value, mediaId: file.id }).then(function (d) { post = d.post; touched = true; titleInput.closest('.field').hidden = true; });
+        ready.then(function () {
+          if (!deck.dirty) return null;
+          return api('PUT', '/api/portal/social/posts/' + post.id + '/slides', { slides: deck.slides.map(function (s) { return { id: s.id, design: s.design, altText: s.altText }; }) })
+            .then(function (d) { post = d.post; touched = true; loadDeck(); });
+        }).then(function () { return api('PUT', '/api/portal/social/posts/' + post.id + '/variants/' + key, fields); }).then(function (d) {
+          post = d.post; touched = true; armed = false; close.textContent = 'Close';
+          done(); rebuild(key); renderHead();
+          setStatus(message, p.label + (slides ? ' and the slides saved.' : ' saved.'), 'success');
+          Object.keys(panes).forEach(function (k) { panes[k].refresh(); });
+          panes[key].focus();
+        }, function (e) { done(); if (post.id) renderHead(); setStatus(message, e.message, 'error'); });
+      });
+
+      var state = h('p', { class: 'social-vstatus' }, [
+        h('strong', { text: (v.status === 'posted' ? '✓ ' : '') + VSTATUS[v.status] }),
+        v.postedAt ? ' · ' + shortDay(v.postedAt) : v.scheduledAt ? ' · ' + when(v.scheduledAt) : '',
+        v.externalUrl ? ' · ' : '', v.externalUrl ? h('a', { href: v.externalUrl, target: '_blank', rel: 'noopener', text: 'View the post' }) : null,
+        locked ? ' · It has gone out, so it can’t be edited here.' : '',
+        v.error ? h('span', { class: 'social-verror', text: ' · ' + v.error }) : null,
+      ]);
+
+      var mark = null;
+      if (post.id && !locked && v.enabled && v.body) {
+        var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        var md = h('input', { id: fid + '-md', type: 'date', max: today, value: today });
+        var mu = h('input', { id: fid + '-mu', type: 'url', placeholder: 'https://…' });
+        var mb = h('button', { class: 'btn-small', type: 'button', text: 'Record as posted' });
+        mb.addEventListener('click', function () {
+          if (pane.dirty || deck.dirty) { setStatus(message, 'Save this version first, so the record matches what went out.', 'error'); return; }
+          var done = busy(mb, 'Saving…');
+          api('POST', '/api/portal/social/posts/' + post.id + '/variants/' + key + '/mark-posted', { url: mu.value, date: md.value }).then(function (d) {
+            post = d.post; touched = true; done(); rebuild(key); renderHead();
+            setStatus(message, p.label + ' marked as posted.', 'success');
+            panes[key].focus();
+          }, function (e) { done(); setStatus(message, e.message, 'error'); });
+        });
+        mark = h('details', { class: 'pe-mark' }, [h('summary', { text: 'Already posted by hand? Mark as posted' }),
+          h('div', { class: 'social-grid' }, [h('div', { class: 'field' }, [h('label', { for: fid + '-md', text: 'Day it went out' }), md]), h('div', { class: 'field' }, [h('label', { for: fid + '-mu', text: 'Link to the post (optional)' }), mu])]),
+          h('p', { class: 'field-hint', text: 'This version can’t be edited afterwards.' }), mb]);
+      }
+
+      var form = h('div', {}, [
+        state,
+        p.note ? h('p', { class: 'field-hint', text: p.note }) : null,
+        h('div', { class: 'field field--check' }, [on, h('label', { for: fid + '-on', text: 'Include this platform' })]),
+        h('div', { class: 'field' }, [h('label', { for: fid + '-body' }, [p.label + ' text ', counter]), body]),
+        story ? null : h('div', { class: 'social-grid' }, [
+          h('div', { class: 'field' }, [h('label', { for: fid + '-link', text: key === 'instagram' ? 'Link (for the bio)' : 'Link' }), link]),
+          h('div', { class: 'field' }, [h('label', { for: fid + '-comment', text: 'First comment (sources)' }), comment]),
+        ]),
+        h('div', { class: 'field' }, [h('label', { for: fid + '-mode', text: 'Images or video' }), mode]), strip,
+        !locked && ['approved', 'scheduled'].indexOf(post.status) >= 0 ? h('p', { class: 'field-hint pe-warn', text: 'This post is ' + post.status + '. Saving a change clears its approvals and takes it off the schedule.' }) : null,
+        locked ? null : h('div', { class: 'row-actions pe-save' }, [save]),
+      ]);
+      if (locked) Array.prototype.forEach.call(form.querySelectorAll('input, textarea, select'), function (x) { x.disabled = true; });
+      function edited() { pane.dirty = true; armed = false; close.textContent = 'Close'; pane.tab.classList.add('is-dirty'); Object.keys(panes).forEach(function (k) { panes[k].refresh(); }); }
+      form.addEventListener('input', edited); form.addEventListener('change', edited);
+      if (mark) form.appendChild(mark);
+      mode.addEventListener('change', renderStrip);
+      // Rows and slide fields record their own changes; they aren't edits to this platform's text.
+      ['input', 'change'].forEach(function (t) { strip.addEventListener(t, function (e) { e.stopPropagation(); }); });
+      // Filling in the "posted" details isn't an edit to the post.
+      if (mark) ['input', 'change'].forEach(function (t) { mark.addEventListener(t, function (e) { e.stopPropagation(); }); });
+      pane.focus = function () { pane.tab.focus(); };
+      pane.node = h('div', { class: 'pe-cols', role: 'group', 'aria-label': p.label }, [form, preview.node]);
+      pane.tab = h('button', { class: 'btn-small', type: 'button', 'aria-pressed': 'false' }, [(v.status === 'posted' ? '✓ ' : '') + p.label, v.status === 'posted' ? h('span', { class: 'visually-hidden', text: ' (posted)' }) : null]);
+      pane.tab.addEventListener('click', function () { show(key); });
+      return pane;
+    }
+
+    var tabs; var box;
+    function show(key) {
+      Object.keys(panes).forEach(function (k) {
+        var isOn = k === key; panes[k].node.hidden = !isOn;
+        panes[k].tab.classList.toggle('is-current', isOn); panes[k].tab.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        var video = panes[k].node.querySelector('video'); if (!isOn && video) video.pause();
+        // Slides are shared, so a platform catches up with changes made on another when it's opened.
+        if (isOn) { panes[k].renderStrip(); panes[k].refresh(); } else panes[k].blank();
+      });
+    }
+    /** Rebuild one platform after a save; text being written for the others is left alone. */
+    function rebuild(key) {
+      var old = panes[key]; var fresh = buildPane(key);
+      tabs.replaceChild(fresh.tab, old.tab); box.replaceChild(fresh.node, old.node);
+      panes[key] = fresh; fresh.refresh(); show(key);
+    }
+
+    function render(start) {
+      clear(content); panes = {}; loadDeck(); extra = []; renderHead(); setStatus(message, '');
+      armed = false; close.textContent = 'Close';
+      tabs = h('div', { class: 'social-format-tabs', role: 'group', 'aria-label': 'Platform' }); box = h('div');
+      if (!post.id) {
+        titleInput = h('input', { id: 'pe-name', type: 'text', maxlength: '200', value: file.name.replace(/\.[^.]+$/, '') });
+        content.appendChild(h('div', { class: 'field' }, [h('label', { for: 'pe-name', text: 'Working title' }), titleInput]));
+      }
+      content.appendChild(tabs); content.appendChild(box);
+      Object.keys(cfg.builder.platforms).forEach(function (key) { panes[key] = buildPane(key); tabs.appendChild(panes[key].tab); box.appendChild(panes[key].node); });
+      Object.keys(panes).forEach(function (k) { panes[k].refresh(); });
+      show(panes[start] ? start : 'linkedin');
+    }
+
+    /** What a post started from a file looks like before it's saved; matches createPost on the server. */
+    function blankPost(m) {
+      return { id: null, title: '', date: null, status: 'draft', slides: [], media: [], posted: { done: 0, total: 0, on: null },
+        variants: Object.keys(cfg.builder.platforms).map(function (key) {
+          var auto = cfg.builder.platforms[key].auto;
+          return { platform: key, enabled: auto, body: '', firstComment: '', link: '', mediaMode: auto ? 'uploads' : 'none', mediaIds: auto ? [m.id] : [], status: 'draft' };
+        }) };
+    }
+
+    return function open(target, platform, button) {
+      var done = busy(button);
+      (target.id ? api('GET', '/api/portal/social/posts/' + target.id).then(function (d) { return d.post; }) : Promise.resolve(blankPost(target.file))).then(function (p) {
+        post = p; file = target.file || null; touched = false;
+        render(platform);
         done(); opener = button;
         if (!dialog.open) dialog.showModal();
       }).catch(function (e) { done(); setStatus(status, e.message, 'error'); });
@@ -829,7 +1295,7 @@
           });
           actions.push(now);
         }
-        if (['manual', 'failed', 'queued', 'draft'].indexOf(v.status) >= 0 && v.body && approved) {
+        if (['manual', 'failed', 'queued', 'draft'].indexOf(v.status) >= 0 && v.body) {
           var mark = h('button', { class: 'btn-small', type: 'button', text: 'I posted this by hand' });
           mark.addEventListener('click', function () {
             var url = window.prompt('Paste the address of the post (optional):', '');

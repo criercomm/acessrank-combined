@@ -89,7 +89,7 @@ social.post('/posts/:id/schedule', wrap(async (req, res) => { res.json({ ok: tru
 social.post('/posts/:id/unschedule', wrap(async (req, res) => { res.json({ ok: true, post: await unschedule(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/hold', wrap(async (req, res) => { res.json({ ok: true, post: await setHeld(await getStore(), req.portal, req.params.id, req.body?.held !== false) }); }));
 social.post('/posts/:id/variants/:platform/mark-posted', wrap(async (req, res) => {
-  res.json({ ok: true, post: await markPosted(await getStore(), req.portal, req.params.id, req.params.platform, req.body?.url) });
+  res.json({ ok: true, post: await markPosted(await getStore(), req.portal, req.params.id, req.params.platform, req.body?.url, req.body?.date) });
 }));
 
 /** Post one approved version now, ahead of its time. */

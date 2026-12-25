@@ -22,21 +22,41 @@ The first time, press **Load the 2027 plan** on the Social page. It adds the Jan
    - JP's and Carlos's personal reshares: a 10 a.m. reminder.
 
    Any time can be changed per platform.
-4. **Posting.** Once a minute the scheduler posts what's due. A platform that isn't connected, or a personal account, turns into **Post by hand**: copy the text, download the images, post it, then press **I posted this by hand** and paste the link.
+4. **Posting.** Once a minute the scheduler posts what's due. A platform that isn't connected, or a personal account, turns into **Post by hand**: copy the text, download the images, post it, then record it with **Mark as posted** (or **I posted this by hand** on the post's page) and paste the link.
 
 Any edit to the copy, designs, sources or alt text after approval raises the version, clears both approvals and takes the post off the schedule. Team notes don't.
 
-## Instagram preview
+## Preview and edit
 
-Where to find it:
+**Preview and edit** opens a pop-up with every platform's version: the text, link, first comment and images on one side, a live preview on the other. It's in three places:
 
-- **Calendar:** press **Preview** on a post's row, or its **IG** or **Story** label. A pop-up shows the saved version.
-- **Post page:** at the top, beside Approve and schedule, with buttons to switch between feed and Story. The same previews sit beside the Instagram forms under Platform versions. Both update as you type.
+- **Calendar and Unscheduled:** on each post's row, or press a platform's label (LI, FB, IG…).
+- **Media library, on a file that's in a post:** beside each post the file is used in.
+- **Media library, on any file:** "Preview and write a post" starts a new unscheduled post with that file on every platform. Nothing is created until you save.
+
+Each platform saves on its own. Editing an approved or scheduled post clears its approvals, as it does on the post's own page.
+
+Under **Images or video** you can add, edit, reorder and delete what goes out:
+
+- **Design slides** (up to 10) are shared by every platform on the post that uses them. Saving any platform saves the slides and renders them at every size.
+- **Files from the media library** are chosen and ordered separately for each platform, up to its limit: LinkedIn 9, Facebook and Instagram 10, X 4, a Story 1. One video goes out on its own. You can upload from here too.
+- Rows marked **Not sent** are past that platform's limit.
+
+## What has been posted
+
+- Platforms the portal posts to are marked **Posted** by themselves, with the date and link.
+- Anything posted by hand has to be recorded: open the post and use **Mark as posted**, with the day and the link. This works on drafts too, without approvals.
+- A post's row shows **Posted 2 of 5** until every platform with text has gone out, then **Posted**. Posted platforms have a check mark.
+- A post with no date moves out of Unscheduled to the day it was first posted.
+- Each media library file lists the posts it's in and which platforms have gone out. Filter by **Not used yet**, **In a post, not posted** or **Posted**.
+
+## About the previews
+
+They're approximations. Each platform varies slightly by phone and app version. The Instagram previews also sit on the post's page, at the top beside Approve and schedule and next to the Instagram forms.
 
 - The feed preview shows the carousel, the caption cut where "more" appears (about 125 characters), and the first comment.
 - The Story preview shows Instagram's own header over the design, so you can see what it covers.
 - Notes under the preview flag unsaved designs, images or videos in the wrong shape, more than five hashtags, and web addresses that won't be clickable.
-- It's an approximation. Instagram varies slightly by phone and app version.
 
 ## Approvers
 
