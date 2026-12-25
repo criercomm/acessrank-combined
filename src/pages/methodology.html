@@ -18,38 +18,35 @@
       <p class="updated">The model behind every Accessrank scan, report and client summary</p>
     </header>
 
-    <p class="doc-lede">Every Accessrank report leads with one number: the accessibility score. It tells you how much of the web accessibility standard (WCAG 2.2, the rulebook ADA claims are measured against) your store meets, and nothing else is mixed into it. Two further numbers, SEO and AI assistants, sit beside it. This page explains what each one measures, how we work it out, and what none of them can tell you.</p>
+    <p class="doc-lede">Every report leads with one number: how much of WCAG 2.2 your store meets. That is the standard ADA claims are measured against. Two more scores, SEO and AI assistants, sit beside it and are never mixed in.</p>
 
     <section id="the-three-numbers">
       <h2>What do the three numbers mean?</h2>
-      <p>A sample store after fixes, so you can see what a real result looks like. The numbers are illustrative; your results will differ.</p>
       <div class="score-tiles">
         <div class="score-tile">
           <div class="score-tile-label">Accessibility score</div>
           <div class="score-tile-num">95<small> / 100</small></div>
-          <p>The headline number. How much of the accessibility standard the store meets, with the most serious requirements counting for more. 100 means every requirement we test is met.</p>
+          <p>How much of the accessibility standard the store meets. The most serious requirements count for more.</p>
         </div>
         <div class="score-tile">
           <div class="score-tile-label">SEO score</div>
           <div class="score-tile-num">93<small> / 100</small></div>
-          <p>Fourteen things a search engine looks for on a page, from the page title to the product facts written in for machines. Reported beside the accessibility score, never mixed into it.</p>
+          <p>Fourteen things a search engine looks for on a page.</p>
         </div>
         <div class="score-tile">
           <div class="score-tile-label">AI assistants</div>
           <div class="score-tile-num">88<small> / 100</small></div>
-          <p>Eight checks on whether AI assistants and shopping agents can read the page and use it, from the buttons to the page title. Also reported on its own.</p>
+          <p>Eight checks on whether AI assistants and shopping agents can read and use the page.</p>
         </div>
       </div>
-      <p class="score-fine">100 means every check we run passes, including the ones a person reviews. It does not guarantee conformance or protect against a claim.</p>
-      <p>The free store check loads up to three pages: the address you enter, plus a product page and a collection page when it can find them. The accessibility score covers every page it loads; the SEO and AI assistants scores come from the address you enter. Each score is colored by range: 90 and above is strong, 75 to 89 fair, 50 to 74 at risk, and under 50 high risk. Beside each score the check shows the count behind it: how many accessibility issues it found, and how many SEO and AI assistant checks need work.</p>
-      <div class="callout">
-        <p><strong>Why they stay separate.</strong> The number a plaintiff's lawyer or an insurer cares about is the accessibility result. A combined figure could look healthy while real accessibility failures remain, or look poor when the only problem is a missing page description. Keeping the three apart means each one answers one question.</p>
-      </div>
+      <p class="score-fine">A sample store after fixes. The numbers are illustrative; your results will differ. 100 means every check we run passes. It does not guarantee conformance or protect against a claim.</p>
+      <p>A score of 90 and above is strong, 75 to 89 fair, 50 to 74 at risk, and under 50 high risk. The free check loads up to three pages: the address you enter, plus a product page and a collection page when it can find them. The accessibility score covers every page it loads. The other two scores come from the address you enter.</p>
+      <p><strong>Why they stay separate.</strong> A combined score could look healthy while real accessibility failures remain.</p>
     </section>
 
     <section id="accessibility-score">
       <h2>How is the accessibility score calculated?</h2>
-      <p>We open every page we test in a real web browser (the same engine as Chrome, running on our servers without a screen), so the page is fully loaded exactly as a shopper would see it before we test it. We then run <strong>axe-core</strong>, the open-source testing engine most accessibility tools are built on. It checks the page against the requirements of WCAG 2.2, the standard. A requirement counts as met only if every check for it passes everywhere on the page; one failure anywhere and that requirement is not met. Each requirement then carries a weight, because some matter more than others.</p>
+      <p>We load each page in a real browser and test it with <strong>axe-core</strong>, the open-source engine most accessibility tools are built on. A requirement counts as met only if it passes everywhere on the page. Each one then carries a weight.</p>
 
       <p class="table-hint">Swipe sideways to see every column.</p>
       <div class="table-scroll" role="region" aria-label="Score weighting table" tabindex="0">
@@ -79,8 +76,7 @@
         <span class="formula-const">100</span>
       </div>
 
-      <h3>Worked example</h3>
-      <p>The same sample store, before and after the fixes.</p>
+      <h3>The same sample store, before and after the fixes</h3>
       <p class="table-hint">Swipe sideways to see every column.</p>
       <div class="table-scroll" role="region" aria-label="Worked example table" tabindex="0">
       <table class="example-table">
@@ -93,26 +89,25 @@
         </tbody>
       </table>
       </div>
-      <p>The sample store had 76 individual problems behind those 15 unmet requirements before the fixes. The problem count tells you the size of the fix; the score tells you how close the store is to meeting the standard. Both are reported, and they are never mixed.</p>
+      <p>Behind those 15 unmet requirements were 76 individual problems. The score shows how close the store is to the standard; the problem count shows the size of the fix.</p>
 
       <details class="more">
         <summary>Why we score by requirement, not by how many things are wrong</summary>
-        <p>If a product page has five images with no text description, it fails the requirement that every image have one, full stop. It does not matter that the same page has two thousand other elements that pass unrelated checks; those do not buy back the failure, because a shopper using a screen reader who lands on any of those five images still hits a wall. Scoring by counting elements would let a big page with a handful of serious failures, buried among thousands of trivial passes, report a flattering score. Scoring by requirement keeps it honest: it answers "how many of the things the standard actually asks for does this page get right?"</p>
-        <p>We still report how many elements each failure affects, as a separate figure. Five broken buttons repeated on every product page is a bigger job than one broken button on a single landing page, even though both count as one unmet requirement. Use the score to see how close a page is to the standard; use the counts to size the work.</p>
+        <p>If five product images have no text description, the page fails that requirement, even if two thousand other elements pass. A shopper using a screen reader still hits a wall. Counting elements would let a big page bury serious failures under thousands of trivial passes.</p>
       </details>
       <details class="more">
         <summary>Checks that need a person to decide</summary>
-        <p>A few checks cannot be settled by software alone. Whether an image description actually describes the image, rather than just existing, needs someone to look at it. Where the automated test cannot decide, we count that requirement as half met rather than guessing either way, and flag it for a person to review as part of the fix.</p>
+        <p>Software can tell whether an image description exists, not whether it describes the image. Where the test cannot decide, we count that requirement as half met and flag it for a person to review.</p>
       </details>
       <details class="more">
         <summary>Which versions of the standard we test against</summary>
-        <p>The tests cover WCAG versions 2.0, 2.1 and 2.2 at Levels A and AA, which together make up the current standard, plus a set of best-practice checks that are widely recommended but not part of the standard itself. Best-practice checks carry the lowest weight. For the technically minded: axe-core runs with the <code>wcag2a</code>, <code>wcag2aa</code>, <code>wcag21a</code>, <code>wcag21aa</code>, <code>wcag22aa</code> and <code>best-practice</code> rule sets.</p>
+        <p>WCAG 2.0, 2.1 and 2.2 at Levels A and AA, plus best-practice checks that are recommended but not part of the standard. The axe-core rule sets are <code>wcag2a</code>, <code>wcag2aa</code>, <code>wcag21a</code>, <code>wcag21aa</code>, <code>wcag22aa</code> and <code>best-practice</code>.</p>
       </details>
     </section>
 
     <section id="seo-score">
       <h2>How is the SEO score calculated?</h2>
-      <p>A checklist of 14 things search engines look for on a page, combined into a score out of 100. Each counts as met, partly met (half credit) or missing, and is weighted by how much it usually affects whether a page is understood by Google and how it looks when shared.</p>
+      <p>We check 14 things search engines look for. Each counts as met, partly met (half credit) or missing, weighted by how much it usually matters.</p>
       <ul class="signal-grid">
         <li>Page title</li>
         <li>Meta description</li>
@@ -129,12 +124,12 @@
         <li>Descriptive link text</li>
         <li>Favicon</li>
       </ul>
-      <p>Several of these overlap with accessibility: image descriptions, heading order, link text and page language count in both scores, because screen readers and search engines read the same structure. That is why SEO tends to improve once a site is fixed for accessibility, though the reverse is not always true.</p>
+      <p>Image descriptions, heading order, link text and page language count in both this score and the accessibility score, which is why SEO tends to improve once a site is fixed.</p>
     </section>
 
     <section id="agent-readiness">
       <h2>How is the AI assistants score calculated?</h2>
-      <p>Eight checks on whether AI assistants and shopping agents can read a page and act on it. A check is skipped when it does not apply (no forms on the page, say), so a page is never marked down for something it does not have. The score is the share of checks that pass.</p>
+      <p>The score is the share of eight checks that pass. A check that does not apply to your page is skipped, not marked down.</p>
       <ul class="signal-grid">
         <li>Buttons have names agents can read</li>
         <li>Links say where they go</li>
@@ -145,30 +140,27 @@
         <li>Descriptive page title and summary</li>
         <li>Page language is declared</li>
       </ul>
-      <p>On Growth and above, we add a fourth measure alongside these: an <strong>AI visibility baseline</strong>. We ask five AI assistants for brands in the client's category and record how many name the client. It is a count, not a score, re-run at 30 and 60 days, and it is never folded into any of the others.</p>
+      <p>On Growth and above we add an <strong>AI visibility baseline</strong>: we ask five AI assistants for brands in your category and count how many name you, then ask again at 30 and 60 days. It is a count, and it is never folded into a score.</p>
     </section>
 
     <section id="other-findings">
       <h2>What else does the free check look for?</h2>
-      <p>Three findings appear in the results without changing any score:</p>
+      <p>Three findings that do not change any score:</p>
       <ul>
-        <li><strong>Accessibility plug-ins.</strong> If your store runs an overlay widget, the check names it and explains why it doesn&rsquo;t fix the code underneath.</li>
-        <li><strong>Nutrition facts.</strong> When it opens a food or beverage product page, the check looks for nutrition facts shown only in a photo, which screen readers, Google and AI assistants can&rsquo;t read, and lists each product as readable text or photo only.</li>
-        <li><strong>A suggested plan.</strong> From your platform, theme and number of apps, the check suggests the plan a store like yours usually needs. We confirm it with you before you pay anything.</li>
+        <li><strong>Accessibility plug-ins.</strong> Whether your store runs an overlay widget, and why it doesn&rsquo;t fix the code underneath.</li>
+        <li><strong>Nutrition facts.</strong> Whether a food or beverage product shows them only in a photo, which screen readers, Google and AI assistants can&rsquo;t read.</li>
+        <li><strong>A suggested plan.</strong> Based on your platform, theme and apps. We confirm it with you before you pay anything.</li>
       </ul>
     </section>
 
     <section id="limitations">
       <span id="full-audit" aria-hidden="true"></span>
       <h2>What does a scan miss, and who checks it?</h2>
-      <div class="callout">
-        <p>Read this as carefully as your score.</p>
-      </div>
-      <p>Automated testing, ours included, is generally accepted to catch between a third and a half of real-world accessibility barriers. It cannot judge whether an image description is <em>meaningful</em>, only whether it exists; whether the order you tab through a page makes <em>sense</em>, only whether each item can be reached; whether an error message is <em>helpful</em>, only whether one appears.</p>
-      <p><strong>Every fix includes human review and an automated keyboard check.</strong> A person writes and checks your alt text and makes the other judgment calls software can&rsquo;t. Our software then tabs through your menu, product pages and cart, catching problems a page scan misses, like focus stuck behind a pop-up or a cart update nobody announces.</p>
-      <p><strong>Human testing goes further:</strong> a person works through your shopping path with a keyboard and a screen reader, then signs and dates the result, and we write an Accessibility Conformance Report from it. It is included from Growth, or added to Starter; see <a href="/human-testing">human testing</a>. Saying a site meets the standard means every applicable requirement is met, and backing that up takes a person, which is why a perfect automated score is a milestone, not a finish line.</p>
-      <p>All of it is collected in your Accessibility Evidence File: the baseline, every fix with its date and re-test, each monitoring scan and, where included, the results of human testing. <a href="/samples/accessibility-evidence-file">See a sample record</a>, taken from a real engagement with the store&rsquo;s details removed, or <a href="/samples/accessibility-evidence-file.pdf">download it as a PDF</a>.</p>
-      <p>A good Accessrank score is a strong, evidence-based signal that a site's code is in good shape. It is not, on its own, a legal guarantee of ADA or WCAG conformance, and we do not represent it as one. For the legal context this score sits in, see our <a href="/guide/ada-website-compliance">ADA guide</a> and our <a href="/disclosure">Disclosure</a>.</p>
+      <p>Automated testing, ours included, is generally accepted to catch between a third and a half of real-world accessibility barriers. It can tell whether an error message appears, not whether it helps.</p>
+      <p><strong>Every fix includes human review and an automated keyboard check.</strong> A person writes and checks your alt text and makes the calls software can&rsquo;t. Our software then tabs through your menu, product pages and cart.</p>
+      <p><strong><a href="/human-testing">Human testing</a> goes further.</strong> A person works through your shopping path with a keyboard and a screen reader, then signs and dates the result. It is included from Growth, or added to Starter. A perfect automated score is a milestone, not a finish line.</p>
+      <p>All of it is collected in your Accessibility Evidence File. <a href="/samples/accessibility-evidence-file">See a sample</a> or <a href="/samples/accessibility-evidence-file.pdf">download it as a PDF</a>.</p>
+      <p>A good score is strong evidence that your site&rsquo;s code is in good shape. It is not a legal guarantee of ADA or WCAG conformance. See our <a href="/guide/ada-website-compliance">ADA guide</a> and <a href="/disclosure">Disclosure</a>.</p>
     </section>
   </article>
 </section>

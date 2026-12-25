@@ -284,6 +284,44 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .perk p { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin: 0; }
 @media (max-width: 640px) { .doc-toc ul, .perks { grid-template-columns: 1fr; } .job { flex-direction: row; } }
 
+/* ---- "Why we exist" group (every page with the section tabs) ----
+   Same side margins as the home page (--edge). Each section puts its heading on the left and its copy on the right,
+   so the page fills the margins without over-long lines. */
+.doc:has(.doc-section-nav) { --doc-col: calc((100% - 56px) / 3); max-width: none; }
+.doc:has(.doc-section-nav) .doc-head h1 { font-size: clamp(32px, 4vw, 54px); text-wrap: balance; }
+.doc:has(.doc-section-nav) section#sources { padding-top: 32px; }
+.doc:has(.doc-section-nav) .example-table { font-size: 13px; }
+.doc:has(.doc-section-nav) .example-table :is(th, td) { padding: 10px 12px; }
+.doc:has(.doc-section-nav) .example-table tr.total td:last-child { font-size: 15px; }
+.doc:has(.doc-section-nav) .doc-head .updated { font-size: 15px; }
+.doc:has(.doc-section-nav) .doc-lede { font-size: clamp(17px, 1.6vw, 22px); line-height: 1.5; color: var(--text); margin-bottom: 44px; }
+.doc:has(.doc-section-nav) section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 56px; margin: 0; padding: 32px 0 24px; border-top: 1px solid var(--hairline-strong); }
+.doc:has(.doc-section-nav) section > * { grid-column: 2; min-width: 0; }
+.doc:has(.doc-section-nav) section > h2 { grid-column: 1; grid-row: 1 / span 40; font-size: 24px; line-height: 1.2; letter-spacing: -0.6px; text-wrap: balance; }
+.doc:has(.doc-section-nav) section > h2 .num { display: none; }
+.doc:has(.doc-section-nav) section > h3 { font-size: 17px; }
+.doc:has(.doc-section-nav) :is(section, .callout, .blog-body) :is(p, li) { font-size: 16px; }
+.doc:has(.doc-section-nav) section .score-fine { font-size: 14px; }
+.doc:has(.doc-section-nav) > .callout { margin: 8px 0 26px; }
+.doc:has(.doc-section-nav) .doc-toc { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 56px; }
+.doc:has(.doc-section-nav) .doc-toc-label { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--text); margin: 0; }
+.doc:has(.doc-section-nav) .doc-toc a { font-size: 16px; }
+.doc.blog-post:has(.doc-section-nav) :is(.blog-body, .blog-related, .blog-cta) { margin-left: calc(var(--doc-col) + 56px); }
+/* Scores and checklists as open columns rather than boxes. */
+.doc:has(.doc-section-nav) .score-tiles { gap: 32px; margin-top: 0; }
+.doc:has(.doc-section-nav) .score-tile { background: none; border: 0; border-radius: 0; padding: 0; }
+.doc:has(.doc-section-nav) .score-tile-label { font-family: inherit; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); white-space: normal; }
+.doc:has(.doc-section-nav) .score-tile p { font-size: 15px; }
+.doc:has(.doc-section-nav) .signal-grid { gap: 0 32px; }
+.doc:has(.doc-section-nav) .signal-grid li { background: none; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; padding: 10px 0; font-size: 15px; }
+.doc:has(.doc-section-nav) .table-scroll { overflow-x: auto; }
+@media (max-width: 1140px) and (min-width: 861px) { .doc:has(.doc-section-nav) .example-table .num-col { white-space: normal; } }
+@media (max-width: 860px) {
+  .doc:has(.doc-section-nav) :is(section, .doc-toc) { display: block; }
+  .doc:has(.doc-section-nav) .doc-toc-label { margin-bottom: 12px; }
+  .doc.blog-post:has(.doc-section-nav) :is(.blog-body, .blog-related, .blog-cta) { margin-left: 0; }
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 720px) {
   .topnav a:not(.free-audit), .topnav .divider { display: none; }

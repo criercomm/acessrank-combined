@@ -239,7 +239,7 @@
       "description": "What a person checks when they test your store with a keyboard and a screen reader, what a flow is, how often each plan includes it, and the cost if served.",
       "priority": "0.6",
       "changefreq": "monthly",
-      "dateModified": "2026-11-04"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "about.html",
@@ -252,7 +252,7 @@
       ],
       "priority": "0.6",
       "changefreq": "monthly",
-      "dateModified": "2026-12-21"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "methodology.html",
@@ -265,7 +265,7 @@
       ],
       "priority": "0.7",
       "changefreq": "monthly",
-      "dateModified": "2026-12-18"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "wcag.html",
@@ -278,7 +278,7 @@
       ],
       "priority": "0.6",
       "changefreq": "monthly",
-      "dateModified": "2026-12-18"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "guide-ada-website-compliance.html",
@@ -291,7 +291,7 @@
       ],
       "priority": "0.8",
       "changefreq": "monthly",
-      "dateModified": "2026-12-18"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "guide-accessibility-statement-template.html",
@@ -353,7 +353,7 @@
       "description": "Plain-English explainers on WCAG 2.2 AA, ADA compliance, accessibility scoring, and how accessibility work affects organic search.",
       "priority": "0.6",
       "changefreq": "weekly",
-      "dateModified": "2026-11-15"
+      "dateModified": "2026-12-24"
     },
     {
       "file": "blog.html",
