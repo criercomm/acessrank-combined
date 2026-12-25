@@ -1012,7 +1012,6 @@ body.deck-open { overflow: hidden; }
 .price-proof { max-width: 1100px; margin: 56px auto 0; padding-top: 40px; border-top: 1px solid var(--hairline); }
 .price-proof-title { margin: 0 0 10px; font-size: 26px; font-weight: 800; letter-spacing: -0.6px; color: var(--text); text-align: center; }
 .price-proof-sub { margin: 0 auto 8px; max-width: 820px; font-size: 16px; line-height: 1.6; color: var(--text-soft); text-align: center; }
-.price-proof .lo-defs { margin: 18px auto 18px; }
 .price-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; margin: 28px 0 0; padding-top: 22px; border-top: 1px solid var(--hairline); }
 .price-docs p { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--text-soft); }
 .price-docs strong { color: var(--text); }
@@ -1033,17 +1032,25 @@ body.deck-open { overflow: hidden; }
 .section-sub .sub-link { color: inherit; text-decoration: underline; text-decoration-color: var(--brand-text); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .section-sub .sub-link:hover strong { color: var(--brand-text); }
 /* Prove it: three steps, then what human testing catches. Open columns, no tiles. */
-.proof-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin: 28px 0 8px; }
-.proof-step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid var(--hairline); }
-.proof-num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--hairline-strong); font-size: 14px; font-weight: 700; color: var(--brand-text); }
-.proof-step strong { display: block; margin-bottom: 4px; font-size: 16px; color: var(--text); }
-.proof-step p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--text-soft); }
-.proof-beyond { margin: 28px 0 8px; padding: 20px 0 4px; border-top: 1px solid var(--hairline); }
-.proof-beyond h4 { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--text); text-align: left; }
-.proof-beyond ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 40px; margin: 0; padding: 0; list-style: none; }
-.proof-beyond li { position: relative; padding-left: 18px; font-size: 14.5px; line-height: 1.5; color: var(--text-soft); }
-.proof-beyond li::before { content: ''; position: absolute; left: 0; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-text); }
-@media (max-width: 760px) { .proof-steps, .proof-beyond ul { grid-template-columns: 1fr; } }
+.proof-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 40px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: ps; }
+.proof-steps li { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-soft); counter-increment: ps; }
+.proof-steps strong { display: block; margin-bottom: 3px; font-size: 16px; color: var(--text); }
+.proof-steps strong::before { content: counter(ps) ". "; color: var(--brand-text); }
+/* Two prices per option: testing only, and testing with a report. */
+.proof .lo--two { margin-top: 32px; }
+.site[data-page] .lo--two .lo-row { grid-template-columns: minmax(0, 1fr) 130px 170px; column-gap: 0; padding: 24px 0; }
+.site[data-page] .lo--two .lo-main { padding-right: 56px; }
+.site[data-page] .proof .lo--two .lo-desc { font-size: 16px; line-height: 1.6; }
+.site[data-page] .proof .lo--two .lo-name { font-size: 22px; }
+.site[data-page] .proof .lo--two .lo-amt { font-size: 28px; }
+.site[data-page] .proof .price-proof .lo-note { max-width: none; margin: 18px 0 0; text-align: left; font-size: 15px; }
+.price-proof-sub a { color: var(--brand-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1100px) { .site[data-page] .proof .lo--two .lo-row .lo-main { display: block; } .site[data-page] .proof .lo--two .lo-name { margin-bottom: 6px; } }
+@media (max-width: 800px) {
+  .site[data-page] .lo--two .lo-row { grid-template-columns: auto 1fr; gap: 12px 32px; }
+  .site[data-page] .lo--two .lo-main { grid-column: 1 / -1; padding-right: 0; }
+}
+@media (max-width: 760px) { .proof-steps { grid-template-columns: 1fr; } }
 
 /* Pricing: every plan includes (one line) */
 .price-includes { max-width: 1100px; margin: 8px auto 44px; }
@@ -1095,7 +1102,6 @@ body.deck-open { overflow: hidden; }
 @media (min-width: 768px) { .site[data-page="/"] .proof { padding: 32px 64px 40px; } }
 .proof .price-proof { max-width: none; margin: 48px 0 0; }
 .proof .process-file { margin: 40px 0 0; }
-.proof-level { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--brand-text); }
 .proof .price-proof-title { text-align: left; font-size: 24px; }
 .proof .price-proof-sub { text-align: left; margin-left: 0; max-width: none; }
 .proof .process-file-title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; }
