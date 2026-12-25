@@ -36,11 +36,12 @@ export const LAYOUTS = {
   compare: { label: 'Compare two things', fields: ['kicker', 'headline', 'badLabel', 'bad', 'goodLabel', 'good', 'footer'] },
   quote: { label: 'Owner quote', fields: ['kicker', 'quote', 'attribution', 'facts', 'source', 'footer'] },
   photo: { label: 'Photo with caption', fields: ['kicker', 'headline', 'body', 'imageId', 'footer'] },
+  ad: { label: 'Ad', fields: ['kicker', 'headline', 'body', 'source', 'button', 'imageId'] },
 };
 
 export const FIELD_LIMITS = {
   kicker: 40, headline: 140, body: 280, footer: 60, stat: 12, statLabel: 120, band: 14, bandLabel: 100,
-  source: 160, badLabel: 30, bad: 90, goodLabel: 30, good: 90, quote: 220, attribution: 120, facts: 300,
+  source: 160, badLabel: 30, bad: 90, goodLabel: 30, good: 90, quote: 220, attribution: 120, facts: 300, button: 60,
 };
 
 let fontCss = null;
@@ -74,7 +75,132 @@ export function cleanDesign(raw = {}) {
     out[field] = String(raw[field]).replace(/\r/g, '').slice(0, FIELD_LIMITS[field]).trim();
   }
   if (typeof raw.imageId === 'string' && /^[0-9a-f-]{36}$/i.test(raw.imageId)) out.imageId = raw.imageId;
+  if (layout === 'ad') { const ad = cleanAd(raw.ad); if (ad) out.ad = ad; }
   return out;
+}
+
+/* --------------------------------------------------------------- ads --- */
+
+/**
+ * An ad is words over a picture. Where they go is data, one entry per size, so the team edits only the
+ * words. `imageId` in an entry is a finished background for that size (the picture with its panels, and
+ * no words). Without one, the design's own photo is placed in `photo` and the rest is the panel color.
+ *
+ *   { imageId?, photo?: [x, y, w, h], headline | body | kicker | source: { x, y, w, h, size, color },
+ *     logo: { x, y, h, color }, button: { x, y, h, size, align, max } }
+ *
+ * An ad with neither is words alone on a color theme (renderCopyAdHtml).
+ * Text shrinks to stay inside its box. A button hangs from its left or right edge and is as wide as its words.
+ */
+const AD_TEXT = ['kicker', 'headline', 'body', 'source'];
+const NAVY = '#16182B'; const WHITE = '#FFFFFF'; const YELLOW = '#FDC83A';
+const AD_DEFAULT = {
+  square: { photo: [480, 0, 720, 1034], kicker: { x: 56, y: 60, w: 390, h: 32, size: 24, color: YELLOW }, headline: { x: 56, y: 104, w: 396, h: 440, size: 76, color: WHITE }, body: { x: 56, y: 570, w: 390, h: 380, size: 29, color: WHITE }, source: { x: 56, y: 970, w: 390, h: 50, size: 18, color: WHITE }, logo: { x: 56, y: 1089, h: 56, color: WHITE }, button: { x: 1144, y: 1081, h: 72, size: 31, align: 'right', max: 700 } },
+  portrait: { photo: [0, 0, 1080, 790], kicker: { x: 56, y: 822, w: 968, h: 32, size: 24, color: YELLOW }, headline: { x: 56, y: 858, w: 968, h: 190, size: 84, color: WHITE }, body: { x: 56, y: 1066, w: 968, h: 140, size: 33, color: WHITE }, source: { x: 56, y: 1212, w: 968, h: 26, size: 18, color: WHITE }, logo: { x: 56, y: 1264, h: 52, color: WHITE }, button: { x: 1024, y: 1255, h: 68, size: 30, align: 'right', max: 620 } },
+  story: { photo: [0, 0, 1080, 1040], kicker: { x: 56, y: 1076, w: 968, h: 34, size: 26, color: YELLOW }, headline: { x: 56, y: 1116, w: 968, h: 220, size: 96, color: WHITE }, body: { x: 56, y: 1360, w: 968, h: 170, size: 38, color: WHITE }, source: { x: 56, y: 1536, w: 968, h: 26, size: 20, color: WHITE }, logo: { x: 56, y: 1588, h: 52, color: WHITE }, button: { x: 1024, y: 1580, h: 68, size: 30, align: 'right', max: 620 } },
+  landscape: { photo: [760, 0, 840, 900], kicker: { x: 70, y: 54, w: 620, h: 32, size: 24, color: YELLOW }, headline: { x: 70, y: 92, w: 640, h: 370, size: 92, color: WHITE }, body: { x: 70, y: 488, w: 600, h: 150, size: 31, color: WHITE }, source: { x: 70, y: 646, w: 600, h: 26, size: 18, color: WHITE }, logo: { x: 70, y: 690, h: 54, color: WHITE }, button: { x: 70, y: 768, h: 64, size: 29, align: 'left', max: 620 } },
+};
+
+function cleanAd(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  const num = (v, max) => (Number.isFinite(+v) ? Math.max(0, Math.min(max, Math.round(+v))) : 0);
+  const color = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : WHITE);
+  for (const [key, f] of Object.entries(FORMATS)) {
+    const a = raw[key];
+    if (!a || typeof a !== 'object') continue;
+    const o = {};
+    if (/^[0-9a-f-]{36}$/i.test(String(a.imageId ?? ''))) o.imageId = String(a.imageId);
+    for (const k of AD_TEXT) if (a[k]) o[k] = { x: num(a[k].x, f.width), y: num(a[k].y, f.height), w: num(a[k].w, f.width), h: num(a[k].h, f.height), size: num(a[k].size, 300), color: color(a[k].color) };
+    if (a.logo) o.logo = { x: num(a.logo.x, f.width), y: num(a.logo.y, f.height), h: num(a.logo.h, 300), color: color(a.logo.color) };
+    if (a.button) o.button = { x: num(a.button.x, f.width), y: num(a.button.y, f.height), h: num(a.button.h, 300), size: num(a.button.size, 120), align: a.button.align === 'right' ? 'right' : 'left', max: num(a.button.max, f.width) || f.width };
+    out[key] = o;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The picture a design needs at one size: an ad's own background for that size, or the photo it names. */
+export function imageIdFor(design, format) {
+  return (design.layout === 'ad' && design.ad?.[format]?.imageId) || design.imageId || null;
+}
+
+// **Words between double stars** are bold in the copy. A bold label ("**Access:**") also takes the accent color.
+const rich = (s) => lines(s).replace(/\*\*(.+?)\*\*/g, (m, w) => (w.endsWith(':') ? `<b class="label">${w}</b>` : `<b>${w}</b>`));
+
+// Each typed line is its own block, so a line that wraps does not leave one word alone.
+const spans = (html) => html.split('<br>').map((l) => `<span>${l}</span>`).join('');
+
+/** An ad with no photo: the words fill the panel, on one of the four color themes. */
+function renderCopyAdHtml(d, format) {
+  const f = FORMATS[format];
+  const t = THEMES[d.theme];
+  const onYellow = d.theme === 'yellow';
+  const v = { square: { pad: 84, top: 84, foot: 72, max: 100, body: 40 }, portrait: { pad: 84, top: 84, foot: 80, max: 106, body: 42 }, story: { pad: 84, top: 270, foot: 330, max: 104, body: 44 }, landscape: { pad: 90, top: 66, foot: 56, max: 98, body: 36 } }[format];
+  // A button that ends in an arrow is drawn as an underlined link; any other is a solid button.
+  const link = /\s*(→|->)$/.test(d.button || '');
+  const word = (d.button || '').replace(/\s*(→|->)$/, '');
+  const button = !word ? '' : link
+    ? `<div class="cta link"><span>${esc(word)}</span><svg width="44" height="36" viewBox="0 0 44 36"><path d="M3 18 H39 M25 4 L39 18 L25 32" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`
+    : `<div class="cta solid">${esc(word)}</div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${fonts()}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:${f.width}px;height:${f.height}px;overflow:hidden}
+body{display:flex;flex-direction:column;background:${t.bg};color:${t.text};padding:${v.top}px ${v.pad}px ${v.foot}px;font-family:'SG',sans-serif;-webkit-font-smoothing:antialiased}
+.kicker{font-size:27px;line-height:1.2;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${t.accent};flex:none}
+.mid{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:36px 0;overflow:hidden}
+h1{font-size:${v.max}px;line-height:1.06;font-weight:700;letter-spacing:-0.02em}h1 span{display:block;text-wrap:balance}
+.body{font:500 ${v.body}px/1.36 'IN',sans-serif;color:${t.muted};margin-top:40px}.body span{display:block;min-height:.68em;text-wrap:pretty}
+.body b{font-weight:700;color:${t.text}}.body b.label{color:${t.accent}}
+.source{font:500 27px/1.3 'IN',sans-serif;color:${t.muted};margin-top:36px}
+.foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:30px;border-top:2px solid ${t.rule};padding-top:38px}
+.logo{display:flex;align-items:center;gap:17px;font-size:39px;font-weight:700;white-space:nowrap}
+.cta{flex:none;white-space:nowrap;font-weight:700}
+.cta.link{display:flex;align-items:center;gap:18px;font-size:38px}.cta.link span{border-bottom:4px solid currentColor;padding-bottom:3px;line-height:1.15}
+.cta.solid{font-size:30px;line-height:66px;padding:0 24px;border-radius:8px;background:${onYellow ? NAVY : YELLOW};color:${onYellow ? YELLOW : NAVY}}
+</style></head><body>${d.kicker ? `<div class="kicker">${esc(d.kicker)}</div>` : ''}
+<div class="mid">${d.headline ? `<h1>${spans(lines(d.headline))}</h1>` : ''}${d.body ? `<p class="body">${spans(rich(d.body))}</p>` : ''}${d.source ? `<p class="source">${lines(d.source)}</p>` : ''}</div>
+<div class="foot"><div class="logo"><svg width="68" height="68" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="${onYellow ? NAVY : YELLOW}"/><path d="M8.5 16.5 L14 22 L23.5 10.5" fill="none" stroke="${onYellow ? YELLOW : NAVY}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Accessrank</div>${button}</div>
+<script>
+window.__fit=function(){var n=0,m=document.querySelector('.mid'),h=document.querySelector('h1'),b=document.querySelector('.body'),c=document.querySelector('.cta'),k=0;
+function px(e){return parseFloat(getComputedStyle(e).fontSize)}
+function over(){return m.scrollHeight>m.clientHeight+1||m.scrollWidth>m.clientWidth+1}
+while(over()&&k++<120){if(h&&(!b||px(h)>px(b)*1.7))h.style.fontSize=px(h)-2+'px';else if(b){b.style.fontSize=px(b)-1+'px'}else break;n++;}
+k=0;while(c&&document.querySelector('.foot').scrollWidth>document.querySelector('.foot').clientWidth&&k++<40){c.style.fontSize=px(c)-1+'px';n++;}
+document.body.setAttribute('data-fitted',String(n));};
+</script></body></html>`;
+}
+
+function renderAdHtml(d, format, image) {
+  if (!image?.data && !d.ad?.[format]?.imageId) return renderCopyAdHtml(d, format);
+  const f = FORMATS[format] ?? FORMATS.square;
+  const own = d.ad?.[format];
+  const spec = own?.imageId ? own : { ...AD_DEFAULT[format], ...(own ?? {}) };
+  const src = image?.data ? `data:${image.contentType};base64,${Buffer.from(image.data).toString('base64')}` : '';
+  const [px, py, pw, ph] = own?.imageId ? [0, 0, f.width, f.height] : spec.photo;
+  const pic = src ? `<img class="pic" src="${src}" alt="" style="left:${px}px;top:${py}px;width:${pw}px;height:${ph}px">` : '';
+  const text = AD_TEXT.map((k) => (d[k] && spec[k]
+    ? `<div class="t ${k}" style="left:${spec[k].x}px;top:${spec[k].y}px;width:${spec[k].w}px;height:${spec[k].h}px;font-size:${spec[k].size}px;color:${spec[k].color}"><p>${k === 'body' ? rich(d[k]) : lines(d[k])}</p></div>` : '')).join('');
+  const L = spec.logo;
+  const logo = L ? `<div class="logo" style="left:${L.x}px;top:${L.y}px;height:${L.h}px;font-size:${(L.h * 0.82).toFixed(1)}px;gap:${Math.round(L.h * 0.27)}px;color:${L.color}"><svg width="${L.h}" height="${L.h}" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="${YELLOW}"/><path d="M8.5 16.5 L14 22 L23.5 10.5" fill="none" stroke="${NAVY}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Accessrank</div>` : '';
+  const b = spec.button;
+  const button = b && d.button ? `<div class="btn" style="${b.align === 'right' ? `right:${f.width - b.x}px` : `left:${b.x}px`};top:${b.y}px;height:${b.h}px;font-size:${b.size}px;max-width:${b.max}px;padding:0 ${Math.round(b.size * 0.85)}px">${esc(d.button)}</div>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${fonts()}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:${f.width}px;height:${f.height}px;overflow:hidden}
+body{position:relative;background:${NAVY};font-family:'SG',sans-serif;font-weight:500;-webkit-font-smoothing:antialiased}
+.pic{position:absolute;display:block;object-fit:cover}
+.t{position:absolute;overflow:hidden;line-height:1.36}
+.headline{font-weight:700;line-height:1.06;letter-spacing:-0.02em}.body b{font-weight:700}
+.kicker{font-weight:700;letter-spacing:.1em;text-transform:uppercase;line-height:1.2}
+.logo{position:absolute;display:flex;align-items:center;font-weight:700;line-height:1;letter-spacing:-0.01em;white-space:nowrap}
+.btn{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:8px;background:${YELLOW};color:${NAVY};font-weight:700;white-space:nowrap;overflow:hidden}
+</style></head><body>${pic}${text}${logo}${button}
+<script>
+window.__fit=function(){var n=0;function small(e){e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)*0.97)+'px';}
+[].forEach.call(document.querySelectorAll('.t'),function(e){var k=0;while((e.scrollHeight>e.clientHeight+Math.ceil(parseFloat(getComputedStyle(e).fontSize)*0.12)||e.scrollWidth>e.clientWidth+1)&&k++<80){small(e);n++;}});
+var b=document.querySelector('.btn'),j=0;while(b&&b.scrollWidth>b.clientWidth&&j++<60){small(b);n++;}
+document.body.setAttribute('data-fitted',String(n));};
+</script></body></html>`;
 }
 
 function mark(u, t) {
@@ -94,6 +220,7 @@ const lines = (text) => esc(text).replace(/\n/g, '<br>');
  */
 export function renderDesignHtml(rawDesign, format = 'square', { image = null } = {}) {
   const d = cleanDesign(rawDesign);
+  if (d.layout === 'ad') return renderAdHtml(d, FORMATS[format] ? format : 'square', image);
   const f = FORMATS[format] ?? FORMATS.square;
   const t = THEMES[d.theme];
   const W = f.width; const H = f.height;
@@ -270,4 +397,4 @@ export async function imagesToPdf(images, title) {
   }
 }
 
-export default { FORMATS, THEMES, LAYOUTS, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg, imagesToPdf };
+export default { FORMATS, THEMES, LAYOUTS, imageIdFor, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg, imagesToPdf };

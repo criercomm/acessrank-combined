@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
 import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia } from '../../server/lib/social.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
-import { cleanDesign, renderDesignHtml } from '../../server/lib/social-layouts.js';
+import { cleanDesign, imageIdFor, renderDesignHtml } from '../../server/lib/social-layouts.js';
 import { tick, mediaFor } from '../../server/lib/social-publish.js';
 
 // The in-memory store, shaped like store.js's MemoryStore as far as the social repo is concerned.
@@ -40,6 +40,30 @@ test('story designs stay clear of Instagram’s header; carousel sizes keep the 
   assert.match(renderDesignHtml({ headline: 'x' }, 'square'), /\.frame\{[^}]*padding:96px 132px 96px/);
   assert.match(renderDesignHtml({ headline: 'x' }, 'portrait'), /\.frame\{[^}]*padding:86px 119px 86px/);
   assert.match(renderDesignHtml({ headline: 'x' }, 'landscape'), /\.frame\{[^}]*padding:72px 72px 72px/);
+});
+
+test('an ad keeps its layout data, cleaned, and draws its words over the background for each size', () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const raw = { layout: 'ad', headline: 'A sign isn’t a ramp.\nA widget isn’t a fix.', body: 'One **two** <b>three</b>', button: 'Check your store', ad: {
+    square: { imageId: id, headline: { x: -5, y: 99999, w: 400, h: 300, size: 74, color: 'red' }, body: { x: 1, y: 2, w: 3, h: 4, size: 5, color: '#16182b' }, button: { x: 1144, y: 1081, h: 72, size: 31, align: 'right', max: 700 } }, nope: { imageId: id } } };
+  const d = cleanDesign(raw);
+  assert.deepEqual(d.ad.square.headline, { x: 0, y: 1200, w: 400, h: 300, size: 74, color: '#FFFFFF' });
+  assert.equal(d.ad.nope, undefined);
+  assert.equal(imageIdFor(d, 'square'), id);
+  assert.equal(imageIdFor(d, 'story'), null);
+  const html = renderDesignHtml(raw, 'square');
+  assert.match(html, /A sign isn’t a ramp\.<br>A widget/);
+  assert.match(html, /One <b>two<\/b> &lt;b&gt;three/);
+  assert.match(html, /right:56px;top:1081px/);
+  // Without backgrounds of its own, an ad falls back to the standard arrangement around one photo.
+  assert.match(renderDesignHtml({ layout: 'ad', headline: 'x', button: 'Go' }, 'landscape', { image: { data: Buffer.from('x'), contentType: 'image/jpeg' } }), /class="pic" src="[^"]+" alt="" style="left:760px/);
+  // With no photo at all it is words on a color theme, and an arrow turns the button into a link.
+  const copy = renderDesignHtml({ layout: 'ad', theme: 'blue', headline: 'x', body: '**Access:** y', button: 'Go →' }, 'portrait');
+  assert.match(copy, /background:#3156B0/);
+  assert.match(copy, /<b class="label">Access:<\/b> y/);
+  assert.match(copy, /class="cta link"><span>Go<\/span>/);
+  assert.doesNotMatch(copy, /class="pic"/);
+  assert.equal(cleanDesign({ layout: 'headline', ad: raw.ad }).ad, undefined);
 });
 
 test('Instagram is given JPEG addresses; other platforms keep PNG', async () => {

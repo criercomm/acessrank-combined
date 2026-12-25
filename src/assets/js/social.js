@@ -98,8 +98,19 @@
   var FIELD_LABELS = {
     kicker: 'Small label at the top', headline: 'Headline', body: 'Supporting line', footer: 'Footer (bottom right)', stat: 'Big number', statLabel: 'What the number means',
     band: 'Second number', bandLabel: 'What the second number means', source: 'Source line', badLabel: 'First label', bad: 'First item', goodLabel: 'Second label', good: 'Second item',
-    quote: 'Quote', attribution: 'Who said it, and where', facts: 'Facts, one per line (up to 3)', imageId: 'Photo from the media library',
+    quote: 'Quote', attribution: 'Who said it, and where', facts: 'Facts, one per line (up to 3)', imageId: 'Photo from the media library', button: 'Button',
   };
+  /** An ad's fields say where the words appear, and an ad with its own backgrounds has no photo to pick. */
+  var AD_LABELS = { kicker: 'Small label at the top (optional)', headline: 'Headline in the ad', body: 'Copy in the ad', source: 'Source line (optional)', button: 'Button' };
+  var AD_HINT = 'These words are drawn into the image at all four sizes. Press Enter for a line break, and put **double stars** around copy to make it bold. End the button with → to draw it as a link.';
+  function fieldLabel(design, f) { return (design.layout === 'ad' && AD_LABELS[f]) || FIELD_LABELS[f] || f; }
+  function designFields(design) {
+    var own = design.layout === 'ad' && design.ad && Object.keys(design.ad).some(function (k) { return design.ad[k].imageId; });
+    return cfg.builder.layouts[design.layout].fields.filter(function (f) {
+      if (!own) return true;
+      return f !== 'imageId' && (design[f] || Object.keys(design.ad).some(function (k) { return design.ad[k][f]; }));
+    });
+  }
   var LONG_FIELDS = { body: 1, statLabel: 1, quote: 1, facts: 1, bad: 1, good: 1, headline: 1, source: 1, bandLabel: 1 };
 
   var cfg = null;
@@ -524,6 +535,8 @@
   }
   function igDate(date) { return date ? igDateFmt.format(new Date(date + 'T12:00:00Z')) : ''; }
 
+  /** Named by where the words show up in the post. A Story has no caption, so its text is only a note. */
+  function bodyLabel(key) { return key === 'instagram_story' ? 'Story note (not posted)' : key === 'instagram' ? 'Copy below the image (caption)' : 'Copy above the image'; }
   function tabName(key) { return { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', instagram_story: 'Story', x: 'X', linkedin_jp: 'JP’s LinkedIn', linkedin_carlos: 'Carlos’s LinkedIn' }[key] || key; }
   /** The preview for one platform, whichever it is. */
   function channelPreview(key, read) {
@@ -755,6 +768,8 @@
       deck = { dirty: false, editing: null, slides: post.slides.map(function (s) {
         return { id: s.id, design: JSON.parse(JSON.stringify(s.design)), altText: s.altText || '', renders: s.renders || {}, saved: JSON.stringify(s.design), src: {} };
       }) };
+      // A single ad opens with its text fields showing, since the words are what people come to change.
+      if (deck.slides.length === 1 && deck.slides[0].design.layout === 'ad') deck.editing = deck.slides[0];
     }
     /** The picture for one slide at one size: the saved render, or a fresh one while it's being edited. */
     function slideUrl(slide, fmt) {
@@ -856,6 +871,7 @@
         ]), opts.panel || null]);
       }
 
+      function firstField() { return strip.querySelector('.pe-slide-form select, .pe-slide-form input, .pe-slide-form textarea'); }
       /** The fields for one slide, open under its row. */
       function slideForm(slide, i) {
         var d = slide.design; var box = h('div', { class: 'pe-slide-form' }); var pic = h('img', { class: 'pe-slide-big', alt: 'Slide ' + (i + 1) + ' as it will look' });
@@ -866,15 +882,18 @@
         lay.addEventListener('change', function () { d.layout = lay.value; deckChanged(); renderStrip(); strip.querySelector('[data-first]').focus(); });
         theme.addEventListener('change', function () { d.theme = theme.value; deckChanged(); });
         box.appendChild(pic);
-        box.appendChild(h('div', { class: 'social-grid' }, [field(lay.id, 'Layout', lay), field(theme.id, 'Colors', theme)]));
-        cfg.builder.layouts[d.layout].fields.forEach(function (f) {
+        // An ad's look is set; only its words are meant to change here.
+        if (d.layout === 'ad' && d.ad) theme.disabled = lay.disabled = true;
+        if (!(d.layout === 'ad' && d.ad)) box.appendChild(h('div', { class: 'social-grid' }, [field(lay.id, 'Layout', lay), field(theme.id, d.layout === 'ad' ? 'Colors (ads with no photo)' : 'Colors', theme)]));
+        if (d.layout === 'ad') box.appendChild(h('p', { class: 'field-hint', text: AD_HINT }));
+        designFields(d).forEach(function (f) {
           var id = fid + '-s-' + f; var input;
           if (f === 'imageId') {
             input = h('select', { id: id }); input.appendChild(option('', 'No photo', !d.imageId));
             pool().filter(function (m) { return m.kind === 'image'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === d.imageId)); });
           } else input = LONG_FIELDS[f] ? h('textarea', { id: id, rows: f === 'facts' ? '3' : '2', value: d[f] || '' }) : h('input', { id: id, type: 'text', value: d[f] === undefined ? (f === 'footer' ? 'accessrank.ai' : '') : d[f] });
           input.addEventListener('input', function () { d[f] = input.value; deckChanged(); strip.querySelectorAll('[data-name]')[i].textContent = slideName(slide); });
-          box.appendChild(field(id, FIELD_LABELS[f] || f, input));
+          box.appendChild(field(id, fieldLabel(d, f), input));
         });
         var alt = h('textarea', { id: fid + '-s-alt', rows: '2', value: slide.altText });
         alt.addEventListener('input', function () { slide.altText = alt.value; deckChanged(); });
@@ -920,7 +939,7 @@
               word: 'Slide', name: h('span', { 'data-name': '', text: slideName(slide) }), pic: h('img', { class: 'social-thumb', src: url || null, alt: '' }),
               changed: deckChanged, out: mode.value === 'first' ? i > 0 : i >= max, editing: editing, panel: editing ? slideForm(slide, i) : null,
               gone: function () { if (deck.editing === slide) deck.editing = null; },
-              edit: function () { deck.editing = editing ? null : slide; renderStrip(); if (preview.go) preview.go(i); (editing ? strip.querySelector('[data-at="edit-' + i + '"]') : strip.querySelector('[data-first]')).focus(); },
+              edit: function () { deck.editing = editing ? null : slide; renderStrip(); if (preview.go) preview.go(i); (editing ? strip.querySelector('[data-at="edit-' + i + '"]') : firstField()).focus(); },
             }));
           });
           var shares = post.variants.filter(function (x) { return x.platform !== key && x.enabled && (x.mediaMode === 'designs' || x.mediaMode === 'first') && (x.body || x.status !== 'draft'); });
@@ -934,7 +953,7 @@
             add.addEventListener('click', function () {
               var last = deck.slides[deck.slides.length - 1];
               var fresh = { design: { layout: 'headline', theme: last ? last.design.theme : 'navy', kicker: last ? last.design.kicker || '' : '', headline: '', footer: 'accessrank.ai' }, altText: '', renders: {}, saved: null, src: {} };
-              deck.slides.push(fresh); deck.editing = fresh; deckChanged(); renderStrip(); strip.querySelector('[data-first]').focus();
+              deck.slides.push(fresh); deck.editing = fresh; deckChanged(); renderStrip(); firstField().focus();
             });
             foot.appendChild(add);
             if (deck.slides.length >= 10) foot.appendChild(h('span', { class: 'field-hint', text: 'A post can have up to 10 slides.' }));
@@ -1006,10 +1025,10 @@
         state,
         p.note ? h('p', { class: 'field-hint', text: p.note }) : null,
         h('div', { class: 'field field--check' }, [on, h('label', { for: fid + '-on', text: 'Include this platform' })]),
-        h('div', { class: 'field' }, [h('label', { for: fid + '-body' }, [p.label + ' text ', counter]), body]),
+        h('div', { class: 'field' }, [h('label', { for: fid + '-body' }, [bodyLabel(key) + ' ', counter]), body]),
         story ? null : h('div', { class: 'social-grid' }, [
           h('div', { class: 'field' }, [h('label', { for: fid + '-link', text: key === 'instagram' ? 'Link (for the bio)' : 'Link' }), link]),
-          h('div', { class: 'field' }, [h('label', { for: fid + '-comment', text: 'First comment (sources)' }), comment]),
+          h('div', { class: 'field' }, [h('label', { for: fid + '-comment', text: 'Copy below the post (first comment)' }), comment]),
         ]),
         h('div', { class: 'field' }, [h('label', { for: fid + '-mode', text: 'Images or video' }), mode]), strip,
         !locked && ['approved', 'scheduled'].indexOf(post.status) >= 0 ? h('p', { class: 'field-hint pe-warn', text: 'This post is ' + post.status + '. Saving a change clears its approvals and takes it off the schedule.' }) : null,
@@ -1025,6 +1044,15 @@
       // Filling in the "posted" details isn't an edit to the post.
       if (mark) ['input', 'change'].forEach(function (t) { mark.addEventListener(t, function (e) { e.stopPropagation(); }); });
       pane.focus = function () { pane.tab.focus(); };
+      // Press the copy in the preview to go to its field. The fields are in the tab order already, so this is a shortcut for the mouse.
+      if (!locked) {
+        preview.node.classList.add('is-editable');
+        preview.node.addEventListener('click', function (e) {
+          if (e.target.closest('button, a')) return;
+          var to = e.target.closest('.ig-comment, .feed-comment') ? comment : e.target.closest('.ig-caption, .feed-text') ? body : null;
+          if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'center' }); }
+        });
+      }
       pane.node = h('div', { class: 'pe-cols', role: 'group', 'aria-label': p.label }, [form, preview.node]);
       pane.tab = h('button', { class: 'btn-small', type: 'button', 'aria-pressed': 'false' }, [(v.status === 'posted' ? '✓ ' : '') + tabName(key), v.status === 'posted' ? h('span', { class: 'visually-hidden', text: ' (posted)' }) : null]);
       pane.tab.addEventListener('click', function () { show(key); });
@@ -1158,6 +1186,8 @@
       fillSelect(layoutSel, Object.keys(cfg.builder.layouts).map(function (k) { return [k, cfg.builder.layouts[k].label]; }), d.layout);
       var themeSel = h('select', { 'aria-label': 'Colors for slide ' + (index + 1) });
       fillSelect(themeSel, cfg.builder.themes.map(function (t) { return [t, t.charAt(0).toUpperCase() + t.slice(1)]; }), d.theme);
+      // An ad with its own backgrounds would lose them in another layout.
+      if (d.layout === 'ad' && d.ad) layoutSel.disabled = themeSel.disabled = true;
       var fields = h('div', { class: 'social-slide-fields' });
       var img = h('img', { class: 'social-preview', alt: 'Preview of slide ' + (index + 1) });
       var formatTabs = h('div', { class: 'social-format-tabs', role: 'group', 'aria-label': 'Preview size' });
@@ -1175,7 +1205,8 @@
 
       function buildFields() {
         clear(fields);
-        cfg.builder.layouts[slide.design.layout].fields.forEach(function (f) {
+        if (slide.design.layout === 'ad') fields.appendChild(h('p', { class: 'field-hint', text: AD_HINT }));
+        designFields(slide.design).forEach(function (f) {
           var fid = 'slide' + index + '-' + f;
           var input;
           if (f === 'imageId') {
@@ -1189,7 +1220,7 @@
           }
           input.addEventListener('input', function () { slide.design[f] = input.value; dirtySlides = true; refreshPreview(); });
           input.addEventListener('change', function () { slide.design[f] = input.value; dirtySlides = true; refreshPreview(); });
-          fields.appendChild(h('div', { class: 'field' }, [h('label', { for: fid, text: FIELD_LABELS[f] || f }), input]));
+          fields.appendChild(h('div', { class: 'field' }, [h('label', { for: fid, text: fieldLabel(slide.design, f) }), input]));
         });
         var altId = 'slide' + index + '-alt';
         var alt = h('textarea', { id: altId, rows: '2', value: slide.altText || '' });
@@ -1414,10 +1445,10 @@
           statusLine,
           p.note ? h('p', { class: 'field-hint', text: p.note }) : null,
           h('div', { class: 'field field--check' }, [enabled, h('label', { for: fid + '-on', text: 'Include this platform' })]),
-          h('div', { class: 'field' }, [h('label', { for: fid + '-body' }, [p.label + ' text ', counter]), body]),
+          h('div', { class: 'field' }, [h('label', { for: fid + '-body' }, [bodyLabel(key) + ' ', counter]), body]),
           key === 'instagram_story' ? null : h('div', { class: 'social-grid' }, [
             h('div', { class: 'field' }, [h('label', { for: fid + '-link', text: key === 'instagram' ? 'Link (for the bio; Instagram captions can’t link)' : 'Link' }), link]),
-            h('div', { class: 'field' }, [h('label', { for: fid + '-comment', text: 'First comment (sources)' }), comment]),
+            h('div', { class: 'field' }, [h('label', { for: fid + '-comment', text: 'Copy below the post (first comment)' }), comment]),
           ]),
           p.auto ? h('div', { class: 'social-grid' }, [
             h('div', { class: 'field' }, [h('label', { for: fid + '-mode', text: 'Images or video' }), mode]),

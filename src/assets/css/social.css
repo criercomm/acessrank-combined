@@ -131,6 +131,7 @@
 .pe-slide-acts .btn-small { padding-left: 10px; padding-right: 10px; }
 .pe-slide-acts .btn-small:disabled { opacity: 0.4; }
 .pe-slide-form { padding: 12px 0 0; }
+.pe-slide-form .field-hint, .social-slide-fields .field-hint { margin: 0 0 14px; }
 .pe-slide-big { display: block; width: 100%; max-width: 300px; height: auto; max-height: 340px; object-fit: contain; object-position: left; margin: 0 0 14px; border-radius: 6px; }
 .pe-slide-big:not([src]) { display: none; }
 .pe-slide-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -265,3 +266,7 @@
 .social-blog-row .link-button { justify-self: start; text-align: left; }
 
 .social-sources-actions { margin-top: 8px; flex-wrap: wrap; justify-content: flex-start; }
+
+/* Copy in the pop-up's preview goes to its field when pressed. */
+.is-editable .ig-caption, .is-editable .feed-text, .is-editable .feed-comment { cursor: text; }
+.is-editable .ig-caption:hover, .is-editable .feed-text:hover, .is-editable .feed-comment:hover { outline: 2px solid #3156B0; outline-offset: -2px; }

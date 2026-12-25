@@ -39,6 +39,7 @@ Each platform saves on its own. Editing an approved or scheduled post clears its
 Under **Images or video** you can add, edit, reorder and delete what goes out:
 
 - **Design slides** (up to 10) are shared by every platform on the post that uses them. Saving any platform saves the slides and renders them at every size.
+- **Ads** use the Ad layout: headline, copy and button are fields, and the words are drawn into the image at all four sizes. A new ad takes one photo from the library, or none for a copy-only ad on a color theme. A button that ends in → is drawn as a link. An ad can also carry its own wordless background and text positions for each size (`design.ad` in `server/lib/social-layouts.js`); those backgrounds are uploaded with the note `ad-background`, which keeps them out of the media library.
 - **Files from the media library** are chosen and ordered separately for each platform, up to its limit: LinkedIn 9, Facebook and Instagram 10, X 4, a Story 1. One video goes out on its own. You can upload from here too.
 - Rows marked **Not sent** are past that platform's limit.
 

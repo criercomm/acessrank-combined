@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import config from './config.js';
 import { log } from './logger.js';
 import { socialRepo } from './social-repo.js';
-import { FORMATS, LAYOUTS, THEMES, cleanDesign, renderDesignPng } from './social-layouts.js';
+import { FORMATS, LAYOUTS, THEMES, cleanDesign, imageIdFor, renderDesignPng } from './social-layouts.js';
 import { PortalError, sanitizeFilename } from './portal.js';
 
 /**
@@ -43,6 +43,9 @@ export const BUCKETS = {
 };
 export const CTAS = { check: 'Run the free check', beta: 'Apply for the beta', follow: 'Follow' };
 const STATUSES = ['idea', 'draft', 'review', 'approved', 'scheduled', 'published', 'held'];
+
+/** The note that marks an image as the wordless background of an ad: part of the design, not a file to post. */
+export const AD_BACKGROUND = 'ad-background';
 
 const iso = (v) => (v ? new Date(v).toISOString() : null);
 const day = (v) => {
@@ -189,7 +192,7 @@ export async function getPost(store, id) {
       scheduled_at: null, publish_status: 'draft', external_url: '', error: '', posted_at: null,
     }))),
     slides: assets.filter((a) => a.kind === 'design').sort((a, b) => a.slide - b.slide).map((a) => assetOut(a, renders)),
-    media: assets.filter((a) => a.kind !== 'design').map((a) => assetOut(a)),
+    media: assets.filter((a) => a.kind !== 'design' && a.notes !== AD_BACKGROUND).map((a) => assetOut(a)),
     log: logRows.map((l) => ({ at: iso(l.at), actor: l.actor, action: l.action, detail: l.detail })),
   };
 }
@@ -330,9 +333,10 @@ export async function saveVariant(store, session, postId, platform, input = {}) 
 
 /* ------------------------------------------------------------- designs --- */
 
-async function imageFor(repo, design) {
-  if (!design.imageId) return null;
-  const asset = await repo.getAsset(design.imageId, true);
+async function imageFor(repo, design, format) {
+  const id = imageIdFor(design, format);
+  if (!id) return null;
+  const asset = await repo.getAsset(id, true);
   if (!asset || asset.kind !== 'image' || !asset.data) return null;
   return { contentType: asset.content_type, data: asset.data };
 }
@@ -341,8 +345,8 @@ export async function renderSlide(store, assetId) {
   const repo = socialRepo(store);
   const asset = await repo.getAsset(assetId);
   if (!asset || asset.kind !== 'design') return;
-  const image = await imageFor(repo, asset.layout);
   for (const format of Object.keys(FORMATS)) {
+    const image = await imageFor(repo, asset.layout, format);
     const out = await renderDesignPng(asset.layout, format, { image });
     await repo.putRender(assetId, format, out);
   }
@@ -389,7 +393,7 @@ export async function saveSlides(store, session, postId, slides = []) {
 
 export async function previewDesign(store, rawDesign, format) {
   const design = cleanDesign(rawDesign);
-  const image = await imageFor(socialRepo(store), design);
+  const image = await imageFor(socialRepo(store), design, FORMATS[format] ? format : 'square');
   const { png, width, height } = await renderDesignPng(design, FORMATS[format] ? format : 'square', { image });
   return { png, width, height };
 }
@@ -403,7 +407,7 @@ const VIDEO_TYPES = { '.mp4': 'video/mp4', '.mov': 'video/quicktime' };
 export async function listMedia(store) {
   const repo = socialRepo(store);
   const [assets, variants] = await Promise.all([repo.listAssets(), repo.listAllVariants()]);
-  return assets.filter((a) => a.kind !== 'design').map((a) => {
+  return assets.filter((a) => a.kind !== 'design' && a.notes !== AD_BACKGROUND).map((a) => {
     const uses = new Map();
     const use = (postId) => { if (!uses.has(postId)) uses.set(postId, { postId, platforms: [] }); return uses.get(postId); };
     if (a.post_id) use(a.post_id);
