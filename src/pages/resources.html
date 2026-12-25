@@ -1,9 +1,5 @@
 <section class="doc-main">
   <article class="doc">
-    <a class="back-link" href="/home">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 3 L4 7 L8.5 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Back to site
-    </a>
     <header class="doc-head">
       <nav class="doc-section-nav" aria-label="Page sections">
         <a class="eyebrow-pill eyebrow-link" href="/about">Why we exist</a>
@@ -14,36 +10,45 @@
         <span class="eyebrow-pill" aria-current="page">Resources</span>
         <a class="eyebrow-pill eyebrow-link" href="/blog">Blog</a>
       </nav>
-      <h1>The explainers we maintain</h1>
-      <p class="updated">Plain-English references on accessibility law, scoring, and WCAG</p>
+      <h1>Plain-English guides for online stores</h1>
     </header>
 
-    <p class="doc-lede">The references we keep accurate and current. Shorter answers and news go on <a href="/blog">the blog</a>.</p>
+    <p class="doc-lede">What the law asks for, what your store needs, and how we work. Shorter answers and news go on <a href="/blog">the blog</a>.</p>
 
     <section id="guides">
-      <h2>Guides</h2>
-      <ul>
-        <li><strong><a href="/guide/ada-website-compliance">ADA website compliance guide</a></strong>: what the law requires of an online store.</li>
-        <li><strong><a href="/guide/ada-compliance-checklist">ADA website compliance checklist</a></strong>: the checks that matter most, in plain language.</li>
-        <li><strong><a href="/guide/shopify-ada-compliance">Is my Shopify store ADA compliant?</a></strong>: what Shopify covers and what it leaves to you.</li>
-        <li><strong><a href="/guide/accessibility-statement-template">Free accessibility statement template</a></strong>: copy it, fill in the brackets and publish it.</li>
-        <li><strong><a href="/guide/ai-shopping-assistants">Getting recommended by ChatGPT and AI shopping assistants</a></strong>: how they choose, and what to improve.</li>
-        <li><strong><a href="/methodology">How we score your site</a></strong>: the exact model behind every report.</li>
-        <li><strong><a href="/wcag">WCAG 2.2 explained</a></strong>: the four principles and the most common failures.</li>
+      <h2>The law</h2>
+      <ul class="go-list">
+        <li><a href="/guide/ada-website-compliance"><span class="go-title">ADA compliance guide</span><span class="go-desc">What the law requires of an online store</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/guide/ada-compliance-checklist"><span class="go-title">ADA compliance checklist</span><span class="go-desc">The checks that matter most, in plain language</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/guide/accessibility-statement-template"><span class="go-title">Accessibility statement template</span><span class="go-desc">Copy it, fill in the brackets and publish it</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/wcag"><span class="go-title">WCAG 2.2 explained</span><span class="go-desc">The four principles and the most common failures</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+      </ul>
+    </section>
+
+    <section id="your-store">
+      <h2>Your store</h2>
+      <ul class="go-list">
+        <li><a href="/guide/shopify-ada-compliance"><span class="go-title">Is my Shopify store ADA compliant?</span><span class="go-desc">What Shopify covers and what it leaves to you</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/overlays"><span class="go-title">Using an accessibility widget?</span><span class="go-desc">Why it can&rsquo;t protect you</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/guide/ai-shopping-assistants"><span class="go-title">Get recommended by AI assistants</span><span class="go-desc">How they choose, and what to improve</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
       </ul>
     </section>
 
     <section id="on-homepage">
-      <h2>On the homepage</h2>
-      <ul>
-        <li><strong><a href="/home#process">How it works</a></strong>: four steps, from the free check to a store that stays fixed.</li>
-        <li><strong><a href="/home#faq">Frequently asked questions</a></strong>: plans, timelines and how we work.</li>
+      <h2>How we work</h2>
+      <ul class="go-list">
+        <li><a href="/home#process"><span class="go-title">How it works</span><span class="go-desc">Four steps, from the free check to a store that stays fixed</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/methodology"><span class="go-title">How we score</span><span class="go-desc">The exact model behind every report</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/human-testing"><span class="go-title">Human testing</span><span class="go-desc">What a person checks, and what it costs</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/home#pricing"><span class="go-title">Plans and prices</span><span class="go-desc">What each plan includes</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
+        <li><a href="/home#faq"><span class="go-title">Frequently asked questions</span><span class="go-desc">Quick answers on plans and timelines</span><span class="go-arrow" aria-hidden="true">&rarr;</span></a></li>
       </ul>
     </section>
 
-    <section id="more">
+    <section class="doc-next" id="next-step">
       <h2>Missing something?</h2>
-      <p>Email <a href="mailto:info@accessrank.ai">info@accessrank.ai</a> and tell us what to cover. To have us look at your own store, <a href="/signup">start a free scan</a> or <a href="/contact-sales">talk to sales</a>.</p>
+      <p>Email <a href="mailto:info@accessrank.ai">info@accessrank.ai</a> and tell us what to cover, or have us look at your own store.</p>
+      <p class="doc-actions"><a class="btn btn-primary" href="/home#audit">Check your store free</a> <a class="btn btn-secondary" href="/contact-sales">Talk to sales</a></p>
     </section>
   </article>
 </section>

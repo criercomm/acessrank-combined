@@ -1,9 +1,5 @@
 <section class="doc-main">
   <article class="doc">
-    <a class="back-link" href="/home">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 3 L4 7 L8.5 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Back to site
-    </a>
     <header class="doc-head">
       <nav class="doc-section-nav" aria-label="Page sections">
         <a class="eyebrow-pill eyebrow-link" href="/about">Why we exist</a>
@@ -15,20 +11,18 @@
         <a class="eyebrow-pill eyebrow-link" href="/blog">Blog</a>
       </nav>
       <h1>WCAG 2.2, in plain English</h1>
-      <p class="updated">The standard ADA claims are measured against, and where online stores most often fall short</p>
     </header>
 
-    <p class="doc-lede">WCAG 2.2, the Web Content Accessibility Guidelines, is the web accessibility standard published by the World Wide Web Consortium (W3C). It has 86 success criteria across three levels. We score and fix the 55 at Levels A and AA.</p>
+    <p class="doc-lede">WCAG 2.2, the Web Content Accessibility Guidelines, is the standard ADA claims are measured against. It is published by the World Wide Web Consortium (W3C) and has 86 success criteria across three levels. We score and fix the 55 at Levels A and AA.</p>
 
     <section id="pour">
       <h2>What are the four principles?</h2>
-      <p>Every criterion falls under one of four principles, known as <strong>POUR</strong>.</p>
-      <ul>
-        <li><strong>Perceivable.</strong> Alt text, captions and color contrast: content people can see or hear.</li>
-        <li><strong>Operable.</strong> Everything works with a keyboard, with no traps.</li>
-        <li><strong>Understandable.</strong> Clear labels and helpful error messages.</li>
-        <li><strong>Robust.</strong> Code that screen readers and other assistive technology read correctly.</li>
-      </ul>
+      <dl class="doc-defs">
+        <div><dt>Perceivable</dt><dd>Alt text, captions and color contrast: content people can see or hear.</dd></div>
+        <div><dt>Operable</dt><dd>Everything works with a keyboard, with no traps.</dd></div>
+        <div><dt>Understandable</dt><dd>Clear labels and helpful error messages.</dd></div>
+        <div><dt>Robust</dt><dd>Code that screen readers and other assistive technology read correctly.</dd></div>
+      </dl>
     </section>
 
     <section id="level-aa">
@@ -36,8 +30,9 @@
       <p>Level A is the floor, and not enough on its own. Level AAA is out of reach for most ecommerce content. Department of Justice guidance and settlement agreements reference Level AA, so that is what we test and fix against.</p>
     </section>
 
-    <section id="common-failures">
+    <section id="common-failures" class="wide">
       <h2>Which failures trip up online stores most often?</h2>
+      <p>Percentages are from the WebAIM Million 2026 study of one million home pages. &ldquo;Common&rdquo; marks patterns we see in ecommerce themes that automated studies do not measure. Not a guarantee of findings on your site.</p>
       <p class="table-hint">Swipe sideways to see every column.</p>
       <div class="table-scroll" role="region" aria-label="Common failures table" tabindex="0">
       <table class="weight-table">
@@ -54,8 +49,12 @@
         </tbody>
       </table>
       </div>
-      <p>Percentages are from the WebAIM Million 2026 study of one million home pages. &ldquo;Common&rdquo; marks patterns we see in ecommerce themes that automated studies do not measure. Not a guarantee of findings on your site.</p>
-      <p>Want to know which of these your store has? <a href="/home#audit">Run the free store check</a>.</p>
+    </section>
+
+    <section class="doc-next" id="next-step">
+      <h2>Which of these does your store have?</h2>
+      <p>The free check finds the ones software can see. The checklist helps you look for the rest.</p>
+      <p class="doc-actions"><a class="btn btn-primary" href="/home#audit">Check your store free</a> <a class="btn btn-secondary" href="/guide/ada-compliance-checklist">Use the checklist</a></p>
     </section>
   </article>
 </section>
