@@ -152,7 +152,7 @@ function postSummary(p, variants, approvals) {
     // What has actually gone out, and the first day any of it did.
     posted: { done: posted.length, total: live.length, on: firstPosted ? zonedDay(firstPosted) : null },
     id: p.id, date: day(p.plan_date), bucket: p.bucket, bucketLabel: BUCKETS[p.bucket]?.label ?? p.bucket, pillar: BUCKETS[p.bucket]?.pillar ?? '',
-    title: p.title, angle: p.angle, cta: p.cta, status: p.status, version: p.version, updatedAt: iso(p.updated_at), updatedBy: p.updated_by_name,
+    title: p.title, angle: p.angle, cta: p.cta, status: p.status, version: p.version, createdAt: iso(p.created_at), updatedAt: iso(p.updated_at), updatedBy: p.updated_by_name,
     approvals: { done: state.approvedBy.length, complete: state.complete },
     platforms: live
       .sort((a, b) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform))

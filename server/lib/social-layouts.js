@@ -245,4 +245,29 @@ export async function toJpeg(data, contentType) {
   }
 }
 
-export default { FORMATS, THEMES, LAYOUTS, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg };
+/**
+ * Images as a PDF, one per page: what LinkedIn needs for a swipe carousel. Every page takes the first
+ * image's shape. The PDF is tagged, so each page's alt text goes with it.
+ */
+export async function imagesToPdf(images, title) {
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const browser = await getBrowser();
+  const context = await browser.newContext({ viewport: { width: 1200, height: 1200 }, deviceScaleFactor: 1 });
+  try {
+    const page = await context.newPage();
+    await page.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
+    await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title></head><body>${
+      images.map((m, i) => `<div><img src="data:${m.contentType};base64,${m.data.toString('base64')}" alt="${esc(m.alt || `Page ${i + 1}`)}"></div>`).join('')}</body></html>`, { waitUntil: 'load' });
+    const { width, height } = await page.evaluate(async () => {
+      await Promise.all([...document.images].map((img) => img.decode()));
+      const first = document.images[0];
+      return { width: 1080, height: Math.round(1080 * first.naturalHeight / first.naturalWidth) };
+    });
+    await page.addStyleTag({ content: `@page{size:${width}px ${height}px;margin:0}html,body{margin:0}div{width:${width}px;height:${height}px;overflow:hidden;break-after:page}div:last-child{break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}` });
+    return await page.pdf({ width: `${width}px`, height: `${height}px`, printBackground: true, preferCSSPageSize: true, tagged: true });
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+export default { FORMATS, THEMES, LAYOUTS, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg, imagesToPdf };

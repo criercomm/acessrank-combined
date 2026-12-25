@@ -155,7 +155,11 @@
       });
       // A post that went out without a planned date belongs on the day it was posted, not under Unscheduled.
       function shownDay(p) { return p.date || p.posted.on || ''; }
-      shown.sort(function (a, b) { return (shownDay(a) || '9999').localeCompare(shownDay(b) || '9999'); });
+      shown.sort(function (a, b) { 
+        // Dated posts run in calendar order; unscheduled ones follow, newest first.
+        if (!shownDay(a) && !shownDay(b)) return (b.createdAt || '').localeCompare(a.createdAt || '');
+        return (shownDay(a) || '9999').localeCompare(shownDay(b) || '9999');
+      });
       count.textContent = '(' + state.posts.length + ')';
       empty.hidden = state.posts.length > 0;
       var pillars = { access: 0, rank: 0, story: 0 };
@@ -359,6 +363,7 @@
     comment: 'M4 5h16v11h-8l-4.500 4v-4H4z',
     share: 'M5 12h13M12.500 6.500 18 12l-5.500 5.500',
     save: 'M6.500 4h11v16.500L12 16l-5.500 4.500z',
+    repost: 'M4 11V8.500h13.500M14.500 5l3.500 3.500-3.500 3.500M20 13v2.500H6.500M9.500 19 6 15.500 9.500 12',
     prev: 'M14.500 6 8.500 12l6 6',
     next: 'M9.500 6l6 6-6 6',
   };
@@ -381,13 +386,19 @@
     return text.length > cut ? cut : -1;
   }
 
+  /** Previews open with all the copy showing; this says how much of it people see before they tap "more". */
+  function foldNote(first) {
+    first = first.replace(/\s+/g, ' ').trim();
+    return 'Before “more”, people see: “' + (first.length > 90 ? '…' + first.slice(-80) : first) + '”';
+  }
+
   /**
    * A live preview of the Instagram feed post or Story. `read()` returns what the form holds now:
    * { body, comment, date, media: [{ kind, url, alt }], unsaved }. The media must already be in the
    * order and number the publisher would send (see mediaFor in server/lib/social-publish.js).
    */
   function igPreview(story, read) {
-    var index = 0; var expanded = false; var shownKey = null; var ratioNote = '';
+    var index = 0; var expanded = true; var shownKey = null; var ratioNote = '';
     var frame = h('div', { class: 'ig-media' });
     var dots = h('span', { class: 'ig-dots', 'aria-hidden': 'true' });
     var caption = h('p', { class: 'ig-caption' });
@@ -448,9 +459,10 @@
     function renderCaption(d) {
       clear(caption); clear(comment);
       var text = d.body.trim();
-      caption.hidden = !text; comment.hidden = !d.comment.trim();
+      comment.hidden = !d.comment.trim();
       var cut = expanded ? -1 : igFold(text);
       caption.appendChild(h('strong', { text: IG_HANDLE + ' ' }));
+      if (!text) caption.appendChild(h('span', { class: 'feed-none', text: 'No caption written yet' }));
       igText(cut < 0 ? text : text.slice(0, cut).trim() + '… ').forEach(function (n) { caption.appendChild(n); });
       if (igFold(text) >= 0) {
         var more = h('button', { class: 'ig-more', type: 'button', 'aria-expanded': expanded ? 'true' : 'false', text: expanded ? ' less' : 'more' });
@@ -470,6 +482,7 @@
       if (story) {
         list.push('Only the image or video is posted. The Story text and any link sticker aren’t added automatically; to include a link sticker, post the Story by hand.');
       } else {
+        if (igFold(d.body.trim()) >= 0) list.push(foldNote(d.body.trim().slice(0, igFold(d.body.trim()))));
         var tags = (d.body.match(/#\w+/g) || []).length;
         if (tags > IG_HASHTAGS) list.push(tags + ' hashtags. Instagram now limits posts to ' + IG_HASHTAGS + '.');
         if (/(https?:\/\/|www\.)\S+/i.test(d.body)) list.push('The web address in this caption won’t be clickable on Instagram.');
@@ -511,11 +524,16 @@
   }
   function igDate(date) { return date ? igDateFmt.format(new Date(date + 'T12:00:00Z')) : ''; }
 
-  /** The feed and Story previews behind one pair of buttons. `reads` is { instagram, instagram_story }, each a read() for igPreview. */
-  function igSwitcher(reads, start, onSwitch) {
-    var tabs = h('div', { class: 'social-format-tabs', role: 'group', 'aria-label': 'Which Instagram preview' });
-    var box = h('div');
-    var views = {};
+  function tabName(key) { return { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', instagram_story: 'Story', x: 'X', linkedin_jp: 'JP’s LinkedIn', linkedin_carlos: 'Carlos’s LinkedIn' }[key] || key; }
+  /** The preview for one platform, whichever it is. */
+  function channelPreview(key, read) {
+    return key === 'instagram' || key === 'instagram_story' ? igPreview(key === 'instagram_story', read) : feedPreview(key, read);
+  }
+
+  /** Every platform's preview behind one row of buttons. `reads` is { platform: read() }, in the order to show them. */
+  function channelSwitcher(reads, start, onSwitch) {
+    var tabs = h('div', { class: 'social-format-tabs', role: 'group', 'aria-label': 'Which platform to preview' });
+    var box = h('div'); var views = {};
     function show(key) {
       Object.keys(views).forEach(function (k) {
         var on = k === key;
@@ -526,13 +544,12 @@
       });
       if (onSwitch) onSwitch(key);
     }
-    [['instagram', 'Instagram feed'], ['instagram_story', 'Instagram Story']].forEach(function (t) {
-      if (!reads[t[0]]) return;
-      var button = h('button', { class: 'btn-small', type: 'button', text: t[1] });
-      button.addEventListener('click', function () { show(t[0]); });
-      var preview = igPreview(t[0] === 'instagram_story', reads[t[0]]);
+    Object.keys(reads).forEach(function (key) {
+      var button = h('button', { class: 'btn-small', type: 'button', text: tabName(key) });
+      button.addEventListener('click', function () { show(key); });
+      var preview = channelPreview(key, reads[key]);
       preview.update();
-      views[t[0]] = { button: button, preview: preview };
+      views[key] = { button: button, preview: preview };
       tabs.appendChild(button); box.appendChild(preview.node);
     });
     show(views[start] ? start : Object.keys(views)[0]);
@@ -542,11 +559,11 @@
   /* ================================ LinkedIn, Facebook and X previews === */
 
   var FEEDS = {
-    linkedin: { name: 'Accessrank', sub: 'Company page', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'] },
-    facebook: { name: 'Accessrank', sub: 'Page', fold: 477, more: 'See more', actions: ['Like', 'Comment', 'Share'] },
-    x: { name: 'Accessrank', sub: '@accessrankai', fold: 0, actions: ['Reply', 'Repost', 'Like', 'Bookmark'] },
-    linkedin_jp: { name: 'JP Lincoln', sub: 'Personal account', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'], person: true },
-    linkedin_carlos: { name: 'Carlos Marruffo', sub: 'Personal account', fold: 210, more: '…more', actions: ['Like', 'Comment', 'Repost', 'Send'], person: true },
+    linkedin: { name: 'Accessrank', sub: 'Just now', fold: 210, more: '…more', actions: [['Like', 'like'], ['Comment', 'comment'], ['Repost', 'repost'], ['Send', 'share']] },
+    facebook: { name: 'Accessrank', sub: 'Just now', fold: 477, more: 'See more', actions: [['Like', 'like'], ['Comment', 'comment'], ['Share', 'share']] },
+    x: { name: 'Accessrank', sub: '@accessrankai · now', fold: 0, actions: [['Reply', 'comment'], ['Repost', 'repost'], ['Like', 'like'], ['Bookmark', 'save']] },
+    linkedin_jp: { name: 'JP Lincoln', sub: 'Just now', fold: 210, more: '…more', actions: [['Like', 'like'], ['Comment', 'comment'], ['Repost', 'repost'], ['Send', 'share']], person: true },
+    linkedin_carlos: { name: 'Carlos Marruffo', sub: 'Just now', fold: 210, more: '…more', actions: [['Like', 'like'], ['Comment', 'comment'], ['Repost', 'repost'], ['Send', 'share']], person: true },
   };
   /** The text as it goes out: the publisher adds the link at the end unless it's already in the text. */
   function sentText(d) {
@@ -557,24 +574,23 @@
   /** A live preview of a LinkedIn, Facebook or X version. `read()` is the same as for igPreview, plus `link` and `page`. */
   function feedPreview(key, read) {
     var f = FEEDS[key];
-    var expanded = false; var shownKey = null;
+    var expanded = true; var shownKey = null;
     var text = h('div', { class: 'feed-text' });
     var media = h('div', { class: 'feed-media' });
     var comment = h('div', { class: 'feed-comment' });
-    var date = h('span');
     var notes = h('ul', { class: 'ig-notes' });
     var avatar = f.person ? h('span', { class: 'feed-initials', 'aria-hidden': 'true', text: f.name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2) }) : h('img', { class: 'ig-avatar', src: '/assets/img/apple-touch-icon.png', alt: '' });
-    var card = h('div', { class: 'ig-card feed-card' }, [
-      h('div', { class: 'ig-who' }, [avatar, h('div', {}, [h('strong', { text: f.name }), h('p', { class: 'feed-sub' }, [f.sub, date])])]),
+    var card = h('div', { class: 'ig-card feed-card feed-card--' + key.split('_')[0] }, [
+      h('div', { class: 'ig-who' }, [avatar, h('div', {}, [h('strong', { text: f.name }), h('p', { class: 'feed-sub', text: f.sub })])]),
       text, media,
-      h('p', { class: 'feed-actions', 'aria-hidden': 'true' }, f.actions.map(function (a) { return h('span', { text: a }); })),
+      h('p', { class: 'feed-actions', 'aria-hidden': 'true' }, f.actions.map(function (a) { return h('span', {}, [igIcon(a[1]), key === 'x' ? null : a[0]]); })),
       comment,
     ]);
     function tags(t) { return t.split(/([#@][\w.]*\w|https?:\/\/\S+)/).map(function (part, i) { return i % 2 ? h('span', { class: 'ig-tag', text: part }) : document.createTextNode(part); }); }
     function renderText(d) {
       clear(text);
       var t = sentText(d);
-      text.hidden = !t;
+      if (!t) { text.appendChild(h('span', { class: 'feed-none', text: 'No text written yet' })); return; }
       var cut = f.fold && !expanded && t.length > f.fold;
       tags(cut ? t.slice(0, f.fold).trim() + '… ' : t).forEach(function (n) { text.appendChild(n); });
       if (f.fold && t.length > f.fold) {
@@ -583,38 +599,102 @@
         text.appendChild(more);
       }
     }
+    /* Several images: a grid the way this platform lays it out, or pages you swipe through. LinkedIn does
+       both. A post sent from here is a photo grid; a PDF uploaded by hand is a carousel. */
+    var isLinkedIn = key.indexOf('linkedin') === 0;
+    var asPages = isLinkedIn && !(((cfg.connections || {}).linkedin || {}).connected);
+    var page = 0; var opened = false;
+    var choice = h('div', { class: 'feed-choice', role: 'group', 'aria-label': 'How the pages are posted' });
+    [['Swipe carousel', true], ['Photo grid', false]].forEach(function (c) {
+      var b = h('button', { class: 'btn-small', type: 'button', text: c[0] });
+      b.addEventListener('click', function () { asPages = c[1]; opened = false; page = 0; update(); });
+      choice.appendChild(b);
+    });
+    // The PDF is made from what's saved, so it waits while the images or slides have changes.
+    var pdf = h('button', { class: 'btn-small feed-pdf', type: 'button', text: 'Download as PDF' });
+    var pdfNote = h('span', { class: 'feed-pdf-note', role: 'status' });
+    choice.appendChild(pdf);
+    pdf.addEventListener('click', function () {
+      var url = read().pdf; if (!url) return;
+      var done = busy(pdf, 'Making the PDF…'); pdfNote.textContent = '';
+      fetch(url, { credentials: 'same-origin' }).then(function (res) {
+        if (!res.ok) return res.json().catch(function () { return {}; }).then(function (e) { throw new Error(e.error || 'The PDF couldn’t be made. Please try again.'); });
+        var name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+        return res.blob().then(function (blob) {
+          var href = URL.createObjectURL(blob); var a = h('a', { href: href, download: name ? name[1] : 'LinkedIn Carousel.pdf' });
+          card.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(href); }, 10000);
+          pdfNote.textContent = 'Downloaded. In LinkedIn, start a post, choose Add a document and upload it.';
+        });
+      }).catch(function (e) { pdfNote.textContent = e.message; }).then(done);
+    });
+    var GRIDS = { linkedin: 5, facebook: 5, x: 4 };
+
+    function renderPages(box, list) {
+      if (page >= list.length) page = 0;
+      var m = list[page];
+      var frame = h('div', { class: 'feed-pages' }, [h('img', { src: m.url, alt: m.alt || 'Page ' + (page + 1) + ', no alt text yet' }), h('span', { class: 'ig-count', text: (page + 1) + ' / ' + list.length })]);
+      [['prev', -1, 'Previous page'], ['next', 1, 'Next page']].forEach(function (b) {
+        var to = page + b[1]; if (to < 0 || to >= list.length) return;
+        var btn = h('button', { class: 'ig-step ig-step--' + b[0], type: 'button', 'aria-label': b[2], 'data-step': b[0] }, [igIcon(b[0])]);
+        btn.addEventListener('click', function () { page = to; update(); (media.querySelector('[data-step="' + b[0] + '"]') || media.querySelector('[data-step]')).focus(); });
+        frame.appendChild(btn);
+      });
+      box.appendChild(frame);
+      if (!opened) return;
+      var back = h('button', { class: 'ig-more feed-back', type: 'button', text: 'Back to the post' });
+      back.addEventListener('click', function () { var was = page; opened = false; update(); var cells = media.querySelectorAll('.feed-cell'); if (cells.length) cells[Math.min(was, cells.length - 1)].focus(); });
+      box.appendChild(back);
+    }
+    function renderGrid(box, list) {
+      var most = GRIDS[key.split('_')[0]]; var shown = list.slice(0, most);
+      var grid = h('div', { class: 'feed-grid feed-grid--' + key.split('_')[0] + ' feed-grid--' + shown.length });
+      shown.forEach(function (m, i) {
+        var hidden = i === most - 1 ? list.length - most : 0;
+        var cell = h('button', { class: 'feed-cell', type: 'button', 'aria-label': 'Open image ' + (i + 1) + ' of ' + list.length + (hidden > 0 ? ', and ' + hidden + ' more' : '') }, [
+          h('img', { src: m.url, alt: '' }), hidden > 0 ? h('span', { class: 'feed-extra', text: '+' + hidden }) : null]);
+        cell.addEventListener('click', function () { opened = true; page = i; update(); (media.querySelector('[data-step="next"]') || media.querySelector('[data-step]')).focus(); });
+        grid.appendChild(cell);
+      });
+      box.appendChild(grid);
+    }
     function renderMedia(d) {
       var reshare = f.person && !d.media.length;
-      var list = reshare ? ((d.page && d.page.media) || []).slice(0, 1) : d.media;
-      var k = (reshare ? 'reshare|' + ((d.page && d.page.body) || '') : '') + list.map(function (m) { return m.url; }).join('|');
+      var list = reshare ? (d.page && d.page.media) || [] : d.media;
+      var many = list.length > 1;
+      choice.hidden = !(isLinkedIn && many);
+      pdf.hidden = reshare; pdfNote.hidden = reshare || !many;
+      if (!pdf.hasAttribute('aria-busy')) pdf.disabled = !d.pdf;
+      if (!d.pdf) pdfNote.textContent = 'Save the slides to download them as a PDF.'; else if (/^Save the slides/.test(pdfNote.textContent)) pdfNote.textContent = '';
+      Array.prototype.slice.call(choice.children, 0, 2).forEach(function (b, i) { var on = (i === 0) === asPages; b.classList.toggle('is-current', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      var k = [reshare ? 'reshare' + ((d.page && d.page.body) || '') : '', asPages, opened, page].concat(list.map(function (m) { return m.url; })).join('|');
       if (k === shownKey) return;
       shownKey = k;
       clear(media);
-      media.className = 'feed-media' + (reshare ? ' feed-media--reshare' : ' feed-media--' + Math.min(list.length, 4));
+      media.className = 'feed-media' + (reshare ? ' feed-media--reshare' : '');
+      media.hidden = !list.length && !reshare;
       if (reshare) media.appendChild(h('p', { class: 'feed-sub', text: 'Reshares the Accessrank page post' }));
-      (reshare ? list : list.slice(0, 4)).forEach(function (m, i) {
-        var cell = h('div', { class: 'feed-cell' }, [m.kind === 'video'
-          ? h('video', { src: m.url, controls: true, playsinline: true, preload: 'metadata', 'aria-label': m.alt || 'Video for this post' })
-          : h('img', { src: m.url, alt: m.alt || 'Image ' + (i + 1) + ', no alt text yet' })]);
-        if (i === 3 && list.length > 4) cell.appendChild(h('span', { class: 'feed-extra', text: '+' + (list.length - 4) }));
-        media.appendChild(cell);
-      });
+      if (many && (asPages || opened)) renderPages(media, list);
+      else if (many) renderGrid(media, list);
+      else if (list[0]) media.appendChild(list[0].kind === 'video'
+        ? h('video', { src: list[0].url, controls: true, playsinline: true, preload: 'metadata', 'aria-label': list[0].alt || 'Video for this post' })
+        : h('img', { src: list[0].url, alt: list[0].alt || 'Image 1, no alt text yet' }));
       if (reshare && d.page && d.page.body) media.appendChild(h('p', { class: 'feed-quote', text: d.page.body.trim().slice(0, 120) + (d.page.body.trim().length > 120 ? '…' : '') }));
     }
     function update() {
       var d = read();
       renderText(d); renderMedia(d);
-      date.textContent = d.date ? ' · ' + d.date : '';
       clear(comment); comment.hidden = !d.comment.trim();
       comment.appendChild(h('strong', { text: f.name + ' ' })); tags(d.comment.trim()).forEach(function (n) { comment.appendChild(n); });
       var list = [];
       if (d.included === false) list.push('This version isn’t included, so it won’t be posted.');
-      if (!sentText(d) && !d.media.length) list.push('Nothing written for this platform yet.');
+      if (f.fold && sentText(d).length > f.fold) list.push(foldNote(sentText(d).slice(0, f.fold)));
+      if (key === 'linkedin' && d.media.length > 1) list.push(asPages ? 'LinkedIn shows swipeable pages only when a PDF is uploaded by hand: use Download as PDF. Posted from here, it goes out as the photo grid.' : 'This is how it looks when it’s posted from here.');
       if (key === 'x' && d.media.some(function (m) { return m.kind === 'video'; })) list.push('Video posts to X go out by hand for now.');
       if (d.media.some(function (m) { return !m.alt; })) list.push('Some images or videos here have no alt text yet.');
       clear(notes); list.forEach(function (t) { notes.appendChild(h('li', { text: t })); }); notes.hidden = !list.length;
     }
-    return { update: update, node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': (cfg.builder.platforms[key] || {}).label + ' preview' }, [card, notes]) };
+    // While a slide is being edited, turn to its page.
+    return { update: update, go: function (i) { page = i; update(); }, node: h('div', { class: 'ig-preview', role: 'group', 'aria-label': (cfg.builder.platforms[key] || {}).label + ' preview' }, [choice, pdfNote, card, notes]) };
   }
 
   /* ============================================ preview and edit pop-up === */
@@ -715,7 +795,7 @@
     function buildPane(key) {
       var v = variant(key); var p = cfg.builder.platforms[key];
       var fid = 'pe-' + key; var ids = v.mediaIds.slice(); var max = p.maxImages || 9; var person = !p.auto; var locked = v.status === 'posted' || v.status === 'posting';
-      var story = key === 'instagram_story'; var ig = story || key === 'instagram';
+      var story = key === 'instagram_story';
       var pane = { dirty: false };
       var on = h('input', { type: 'checkbox', id: fid + '-on' }); on.checked = v.enabled;
       var body = h('textarea', { id: fid + '-body', rows: story || key === 'x' ? '4' : '9', value: v.body });
@@ -733,9 +813,10 @@
           date: igDate(post.date) || (v.postedAt ? shortDay(v.postedAt) : ''),
           media: mode.value === 'designs' || mode.value === 'first' ? deckMedia(mode.value, p.format, max) : previewMedia([], mode.value, ids, p.format, pool(), max),
           page: FEEDS[key] && FEEDS[key].person ? readFor('linkedin') : null,
+          pdf: post.id && !deck.dirty && mode.value === v.mediaMode && ids.join() === v.mediaIds.join() ? '/api/portal/social/posts/' + post.id + '/variants/' + key + '/carousel.pdf' : null,
         };
       };
-      var preview = ig ? igPreview(story, pane.read) : feedPreview(key, pane.read);
+      var preview = channelPreview(key, pane.read);
 
       function refresh() {
         var n = body.value.length + (key === 'x' && link.value && body.value.indexOf(link.value.replace(/^https?:\/\//, '')) < 0 ? link.value.length + 2 : 0);
@@ -945,7 +1026,7 @@
       if (mark) ['input', 'change'].forEach(function (t) { mark.addEventListener(t, function (e) { e.stopPropagation(); }); });
       pane.focus = function () { pane.tab.focus(); };
       pane.node = h('div', { class: 'pe-cols', role: 'group', 'aria-label': p.label }, [form, preview.node]);
-      pane.tab = h('button', { class: 'btn-small', type: 'button', 'aria-pressed': 'false' }, [(v.status === 'posted' ? '✓ ' : '') + p.label, v.status === 'posted' ? h('span', { class: 'visually-hidden', text: ' (posted)' }) : null]);
+      pane.tab = h('button', { class: 'btn-small', type: 'button', 'aria-pressed': 'false' }, [(v.status === 'posted' ? '✓ ' : '') + tabName(key), v.status === 'posted' ? h('span', { class: 'visually-hidden', text: ' (posted)' }) : null]);
       pane.tab.addEventListener('click', function () { show(key); });
       return pane;
     }
@@ -1201,7 +1282,7 @@
 
     var previews = [];
     var topBox = root.querySelector('[data-ig-top]');
-    var topShown = 'instagram';
+    var topShown = 'linkedin';
     function updatePreviews() { previews.forEach(function (p) { p.update(); }); }
     // Editing a design marks the previews out of date until the designs are saved.
     ['input', 'change', 'click'].forEach(function (type) { slidesBox.addEventListener(type, updatePreviews); });
@@ -1209,7 +1290,8 @@
     function renderVariants() {
       clear(variantsBox);
       previews = [];
-      var reads = {};
+      var reads = {}; var all = {};
+      var anyWritten = state.post.variants.some(function (x) { return x.enabled && x.body; });
       var approved = state.post.approval.complete;
       state.post.variants.forEach(function (v) {
         var key = v.platform;
@@ -1346,27 +1428,31 @@
           h('div', { class: 'row-actions' }, actions),
         ];
         var story = key === 'instagram_story';
-        if (story || key === 'instagram') {
-          reads[key] = function () {
-            return {
-              body: body.value, comment: comment.value, date: igDate(state.post.date), included: enabled.checked,
-              media: previewMedia(state.post.slides, mode.value, pickedIds(), fmt, pool, story ? 1 : 10),
-              unsaved: dirtySlides && (mode.value === 'designs' || mode.value === 'first'),
-            };
+        var person = !p.auto;
+        var read = function () {
+          return {
+            body: body.value, link: link.value.trim(), comment: comment.value, date: igDate(state.post.date), included: enabled.checked,
+            media: previewMedia(state.post.slides, person && !v.body && !v.enabled ? 'none' : mode.value, pickedIds(), fmt, pool, p.maxImages || 9),
+            page: person && all.linkedin ? all.linkedin() : null,
+            pdf: !dirtySlides && mode.value === v.mediaMode && (mode.value !== 'uploads' || pickedIds().slice().sort().join() === v.mediaIds.slice().sort().join()) ? '/api/portal/social/posts/' + id + '/variants/' + key + '/carousel.pdf' : null,
+            unsaved: dirtySlides && (mode.value === 'designs' || mode.value === 'first'),
           };
-          var preview = igPreview(story, reads[key]);
-          previews.push(preview);
-          var left = h('div', { class: 'social-variant-form' }, form);
-          left.addEventListener('input', updatePreviews); left.addEventListener('change', updatePreviews);
-          preview.update();
-          form = [h('div', { class: 'social-variant-cols' }, [left, preview.node])];
-        }
+        };
+        all[key] = read;
+        // The switcher at the top of the page shows what's going out, or everything if nothing is written yet.
+        if (v.enabled && (v.body || v.status !== 'draft' || !anyWritten)) reads[key] = read;
+        var preview = channelPreview(key, read);
+        previews.push(preview);
+        var left = h('div', { class: 'social-variant-form' }, form);
+        left.addEventListener('input', updatePreviews); left.addEventListener('change', updatePreviews);
+        preview.update();
+        form = [h('div', { class: 'social-variant-cols' }, [left, preview.node])];
         variantsBox.appendChild(h('details', { class: 'social-variant', open: v.body ? true : null }, [
           h('summary', {}, [h('span', { class: 'social-variant-name', text: p.label }), h('span', { class: 'social-pill social-pill--' + v.status, text: VSTATUS[v.status] })]),
         ].concat(form)));
       });
       // The same previews again at the top of the page, next to the approval buttons.
-      var top = igSwitcher(reads, topShown, function (key) { topShown = key; });
+      var top = channelSwitcher(Object.keys(reads).length ? reads : all, topShown, function (key) { topShown = key; });
       previews.push(top);
       clear(topBox); topBox.appendChild(top.node);
     }

@@ -52,7 +52,11 @@ Under **Images or video** you can add, edit, reorder and delete what goes out:
 
 ## About the previews
 
-They're approximations. Each platform varies slightly by phone and app version. The Instagram previews also sit on the post's page, at the top beside Approve and schedule and next to the Instagram forms.
+They show each post the way it sits in that platform's feed: copy above the image on LinkedIn, Facebook and X, and below it on Instagram. They open with all the copy showing; press **less** to see where the feed cuts it, which the note under the preview also says. They're approximations, and vary slightly by phone and app version.
+
+Posts with several images look the way each platform shows them: pages to swipe on Instagram, and a photo grid on Facebook, X and LinkedIn (press an image to step through them). LinkedIn also has a **Swipe carousel** view, which is how a PDF uploaded by hand looks. The portal itself posts LinkedIn images as a grid. To post a carousel, press **Download as PDF** on the LinkedIn preview, upload the file to LinkedIn as a document, then record it with **Mark as posted**. The PDF has one page per slide and carries each slide's alt text.
+
+The post's own page has the same previews: at the top beside Approve and schedule, with a button per platform, and next to each platform's form.
 
 - The feed preview shows the carousel, the caption cut where "more" appears (about 125 characters), and the first comment.
 - The Story preview shows Instagram's own header over the design, so you can see what it covers.

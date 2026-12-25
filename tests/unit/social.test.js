@@ -117,6 +117,7 @@ test('a post can start from a library file, and the file says where it is used a
   await assert.rejects(createPost(store, jp, { title: 'x', mediaId: '00000000-0000-4000-8000-000000000009' }), /no longer exists/);
   let post = await createPost(store, jp, { title: 'From a file', mediaId: file.id });
   assert.equal(post.date, null);
+  assert.match(post.createdAt, /^\d{4}-\d{2}-\d{2}T/); // unscheduled posts are listed newest first by this
   assert.deepEqual(post.variants.find((v) => v.platform === 'x').mediaIds, [file.id]);
   assert.deepEqual(post.variants.find((v) => v.platform === 'linkedin_jp').mediaIds, []);
   post = await saveVariant(store, jp, post.id, 'x', { body: 'Hi' });

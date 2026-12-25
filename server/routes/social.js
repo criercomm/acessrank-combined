@@ -9,7 +9,8 @@ import {
   schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, getSavedSources, setSavedSources, PLATFORMS,
 } from '../lib/social.js';
 import { socialRepo } from '../lib/social-repo.js';
-import { connectionStatus, runVariant, testConnection } from '../lib/social-publish.js';
+import { connectionStatus, runVariant, testConnection, mediaFor } from '../lib/social-publish.js';
+import { imagesToPdf } from '../lib/social-layouts.js';
 import { listBlog, getBlog, createBlog, updateBlog, setBlogPublished, deleteBlog, previewHtml, blogDraftCreator } from '../lib/blog.js';
 
 /**
@@ -80,6 +81,23 @@ social.put('/posts/:id/variants/:platform', wrap(async (req, res) => {
 
 social.put('/posts/:id/slides', bigJson, wrap(async (req, res) => {
   res.json({ ok: true, post: await saveSlides(await getStore(), req.portal, req.params.id, req.body?.slides ?? []) });
+}));
+
+/** The saved LinkedIn images as a PDF, to upload to LinkedIn by hand as a swipe carousel. */
+social.get('/posts/:id/variants/:platform/carousel.pdf', wrap(async (req, res) => {
+  const store = await getStore();
+  const post = await getPost(store, req.params.id);
+  const variant = post.variants.find((v) => v.platform === req.params.platform && v.platform.startsWith('linkedin'));
+  if (!variant) throw new PortalError('Only LinkedIn versions can be downloaded as a PDF.', { code: 'bad_platform', status: 400 });
+  // Read as the page version, because personal accounts have no image limit of their own.
+  const images = await mediaFor(socialRepo(store), { platform: 'linkedin', post_id: post.id, media_mode: variant.mediaMode, media_ids: variant.mediaIds });
+  if (!images.length || images.some((m) => m.kind === 'video')) throw new PortalError('This version has no slides or images to put in a PDF.', { code: 'nothing_to_pdf', status: 409 });
+  // "Our client got sued. So we built it." becomes "Our Client Got Sued So We Built It LinkedIn Carousel.pdf".
+  const name = post.title.replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()).slice(0, 90).trim() || 'Post';
+  const pdf = await imagesToPdf(images, post.title);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', contentDisposition(`${name} LinkedIn Carousel.pdf`));
+  res.send(Buffer.from(pdf));
 }));
 
 social.post('/posts/:id/review', wrap(async (req, res) => { res.json({ ok: true, post: await submitForReview(await getStore(), req.portal, req.params.id) }); }));
