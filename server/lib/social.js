@@ -140,7 +140,7 @@ function assetOut(a, renders = []) {
   const mine = renders.filter((r) => r.asset_id === a.id);
   return {
     id: a.id, kind: a.kind, slide: a.slide, name: a.name, postId: a.post_id ?? null, contentType: a.content_type, bytes: a.bytes,
-    altText: a.alt_text, notes: a.notes, design: a.kind === 'design' ? a.layout : null, updatedAt: iso(a.updated_at),
+    altText: a.alt_text, notes: a.notes, finished: Boolean(a.kind === 'image' && a.layout?.finished), design: a.kind === 'design' ? a.layout : null, updatedAt: iso(a.updated_at),
     renders: Object.fromEntries(mine.map((r) => [r.format, { width: r.width, height: r.height, at: iso(r.rendered_at) }])),
     url: a.kind === 'design' ? null : `/api/portal/social/media/${a.id}`,
   };
@@ -165,8 +165,11 @@ function postSummary(p, variants, approvals) {
 
 export async function listPosts(store) {
   const repo = socialRepo(store);
-  const [posts, variants, approvals] = await Promise.all([repo.listPosts(), repo.listAllVariants(), repo.listAllApprovals()]);
-  return posts.map((p) => postSummary(p, variants.filter((v) => v.post_id === p.id), approvals.filter((a) => a.post_id === p.id)));
+  const [posts, variants, approvals, assets] = await Promise.all([repo.listPosts(), repo.listAllVariants(), repo.listAllApprovals(), repo.listAssets()]);
+  return posts.map((p) => ({
+    ...postSummary(p, variants.filter((v) => v.post_id === p.id), approvals.filter((a) => a.post_id === p.id)),
+    designs: assets.filter((a) => a.kind === 'design' && a.post_id === p.id).length,
+  }));
 }
 
 async function postOrThrow(repo, id) {
@@ -281,15 +284,71 @@ export async function updatePost(store, session, id, input = {}) {
   return getPost(store, id);
 }
 
-export async function deletePost(store, session, id) {
+/** "Ad: Check what’s in your website." → "Check Whats In Your Website": letters, digits and spaces only. */
+function fileTitle(title) {
+  const words = String(title ?? '').replace(/^Ad:\s*/i, '').replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  let name = '';
+  for (const w of words) {
+    if (`${name} ${w}`.length > 60) break;
+    name = `${name} ${w[0].toUpperCase()}${w.slice(1)}`.trim();
+  }
+  return name || 'Post';
+}
+
+/**
+ * Copies a post's finished images into the media library, every slide at every size, as PNG files of their own.
+ * They no longer depend on the post. An image that is already there unchanged is not saved twice.
+ */
+export async function saveFinished(store, session, postId) {
+  const repo = socialRepo(store);
+  const post = await postOrThrow(repo, postId);
+  const slides = (await repo.listAssets(postId)).filter((a) => a.kind === 'design').sort((a, b) => a.slide - b.slide);
+  if (!slides.length) throw new PortalError('This post has no designs to save.', { code: 'no_designs', status: 409 });
+  const library = (await repo.listAssets()).filter((a) => a.kind === 'image');
+  const have = new Set(library.map((a) => a.layout?.finished?.hash).filter(Boolean));
+  const names = new Set(library.map((a) => a.name));
+  let saved = 0; let already = 0;
+  for (const [i, slide] of slides.entries()) {
+    for (const format of Object.keys(FORMATS)) {
+      let r = await repo.getRender(slide.id, format);
+      if (!r) { await renderSlide(store, slide.id); r = await repo.getRender(slide.id, format); }
+      const data = Buffer.from(r.png);
+      const hash = crypto.createHash('sha256').update(data).digest('hex');
+      if (have.has(hash)) { already++; continue; }
+      const base = `${fileTitle(post.title)}${slides.length > 1 ? ` Slide ${i + 1}` : ''} ${format[0].toUpperCase()}${format.slice(1)}`;
+      let name = `${base}.png`;
+      for (let n = 2; names.has(name); n++) name = `${base} V${n}.png`;
+      await repo.insertAsset({
+        post_id: null, kind: 'image', name, content_type: 'image/png', data, bytes: data.length, alt_text: slide.alt_text, added_by_name: by(session),
+        layout: { finished: { hash, format, post: post.title } },
+      });
+      have.add(hash); names.add(name); saved++;
+    }
+  }
+  if (saved) await note(repo, postId, session, 'Saved to the library', `${saved} image${saved === 1 ? '' : 's'}`);
+  return { saved, already };
+}
+
+export async function deletePost(store, session, id, { keepImages = false } = {}) {
   const repo = socialRepo(store);
   const post = await postOrThrow(repo, id);
   const variants = await repo.listVariants(id);
   if (variants.some((v) => v.publish_status === 'posted')) {
     throw new PortalError('Part of this post is already published. Hold it instead of deleting it, so the record stays.', { code: 'has_posted', status: 409 });
   }
+  if (variants.some((v) => v.publish_status === 'posting')) {
+    throw new PortalError('This post is going out right now, so it can’t be deleted.', { code: 'posting', status: 409 });
+  }
+  // Saved first: if this fails, nothing has been deleted.
+  const kept = keepImages && (await repo.listAssets(post.id)).some((a) => a.kind === 'design') ? await saveFinished(store, session, post.id) : null;
+  // Deleting a post takes its designs with it. Uploaded photos and videos belong to the library, and other
+  // posts may use them, so they are let go of first.
+  for (const a of await repo.listAssets(post.id)) {
+    if (a.kind !== 'design' && a.notes !== AD_BACKGROUND) await repo.updateAsset(a.id, { post_id: null });
+  }
   await repo.deletePost(post.id);
   log.info('social post deleted', { id, by: by(session) });
+  return { kept };
 }
 
 export async function saveVariant(store, session, postId, platform, input = {}) {

@@ -142,6 +142,44 @@
     }());
   }
 
+  /* --------------------------------------------- saving and deleting --- */
+
+  function savedText(r) {
+    if (!r.saved) return 'These images are already in the media library.';
+    return plural(r.saved, 'image') + ' saved to the media library' + (r.already ? '. The other ' + r.already + ' were already there.' : '.');
+  }
+
+  /** Deleting can't be undone, so it names the post and asks first. `gone` runs once the post is deleted. */
+  function deleteDialog(p, opener, gone) {
+    var note = h('p', { class: 'form-status', role: 'alert' });
+    var no = h('button', { class: 'btn-small', type: 'button', text: 'Keep post' });
+    var yes = h('button', { class: 'btn-small btn-small--danger', type: 'button', text: 'Delete post' });
+    var keep = p.designs ? h('input', { type: 'checkbox', id: 'del-keep' }) : null;
+    if (keep) keep.checked = true;
+    var dialog = h('dialog', { class: 'ig-dialog social-delete', 'aria-labelledby': 'del-title', 'aria-describedby': 'del-text' }, [
+      h('h2', { id: 'del-title', text: 'Delete this post?' }),
+      h('p', { class: 'social-delete-name', text: p.title }),
+      h('p', { id: 'del-text', text: (p.status === 'scheduled' ? 'It’s scheduled, and deleting it means it won’t go out. ' : '') + 'Its copy' + (p.designs ? ', editable designs' : '') + ' and approvals are deleted for good. Photos and videos uploaded to it stay in the media library.' }),
+      keep ? h('div', { class: 'field field--check' }, [keep, h('label', { for: 'del-keep', text: 'Save the finished images to the media library' })]) : null,
+      note, h('div', { class: 'row-actions' }, [no, yes]),
+    ]);
+    var deleted = false; var working = false;
+    document.body.appendChild(dialog);
+    no.addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (e) { if (e.target === dialog && !working) dialog.close(); });
+    dialog.addEventListener('cancel', function (e) { if (working) e.preventDefault(); });
+    dialog.addEventListener('close', function () { dialog.remove(); if (!deleted) opener.focus(); });
+    yes.addEventListener('click', function () {
+      var saving = keep && keep.checked;
+      var done = busy(yes, saving ? 'Saving and deleting…' : 'Deleting…'); working = true; no.disabled = true; if (keep) keep.disabled = true;
+      api('DELETE', '/api/portal/social/posts/' + p.id + (saving ? '?keepImages=1' : '')).then(function (r) {
+        deleted = true; dialog.close();
+        gone('“' + p.title + '” deleted.' + (r.kept ? ' ' + savedText(r.kept) : ''));
+      }, function (e) { working = false; no.disabled = false; if (keep) keep.disabled = false; done(); setStatus(note, e.message, 'error'); });
+    });
+    dialog.showModal(); no.focus();
+  }
+
   /* ========================================================== calendar === */
 
   function initCalendar(root) {
@@ -154,9 +192,27 @@
     var newForm = root.querySelector('[data-social-new-form]');
     var filters = { status: root.querySelector('[data-filter="status"]'), bucket: root.querySelector('[data-filter="bucket"]'), posted: root.querySelector('[data-filter="posted"]') };
     var mediaFilter = root.querySelector('[data-media-filter]');
+    var kindFilter = root.querySelector('[data-media-kind]');
     var mediaList = root.querySelector('[data-media-list]');
     var state = { posts: [], media: [], connections: {} };
     var openEditor = postDialog(status, function () { return state.media; }, function () { return load(); });
+
+    function askDelete(p, opener) {
+      deleteDialog(p, opener, function (said) {
+        var rows = Array.prototype.slice.call(cal.querySelectorAll('.social-cal-row'));
+        var at = rows.map(function (r) { return r.getAttribute('data-post'); }).indexOf(p.id);
+        var next = rows[at + 1] || rows[at - 1]; var nextId = next && next.getAttribute('data-post');
+        function land() {
+          var row = nextId && cal.querySelector('[data-post="' + nextId + '"]');
+          (row ? row.querySelector('.social-cal-delete') || row.querySelector('.social-cal-preview') : root.querySelector('[data-social-new]')).focus({ preventScroll: true });
+        }
+        state.posts = state.posts.filter(function (x) { return x.id !== p.id; });
+        renderCalendar(); land();
+        setStatus(status, said, 'success');
+        // The library has changed too: which posts use each file, and any images just saved.
+        Promise.resolve(load()).then(function () { if (document.activeElement === document.body) land(); });
+      });
+    }
 
     function renderCalendar() {
       clear(cal);
@@ -200,13 +256,17 @@
         });
         var look = h('button', { class: 'btn-small social-cal-preview', type: 'button', 'aria-haspopup': 'dialog', 'data-open-key': p.id }, ['Preview and edit', h('span', { class: 'visually-hidden', text: ' ' + p.title })]);
         look.addEventListener('click', function () { openEditor({ id: p.id }, p.platforms.length ? p.platforms[0].platform : 'linkedin', look); });
+        // A post that has gone out anywhere is kept as the record, so it has no Delete.
+        var del = p.posted.done ? h('span', { class: 'social-cal-nodel', 'aria-hidden': 'true' })
+          : h('button', { class: 'btn-small social-cal-delete', type: 'button', 'aria-haspopup': 'dialog' }, ['Delete', h('span', { class: 'visually-hidden', text: ' ' + p.title })]);
+        if (!p.posted.done) del.addEventListener('click', function () { askDelete(p, del); });
         var out = postedState(p);
-        list.appendChild(h('li', { class: 'social-cal-row' }, [
+        list.appendChild(h('li', { class: 'social-cal-row', 'data-post': p.id }, [
           h('span', { class: 'social-cal-date', text: planDate(day) }),
           h('span', { class: 'social-bucket social-bucket--' + p.pillar, text: p.bucketLabel }),
           h('a', { class: 'social-cal-title', href: '/portal/social-post?id=' + encodeURIComponent(p.id), text: p.title }),
           h('span', { class: 'social-status social-status--' + (out === 'no' ? p.status : 'published'), text: out === 'all' ? 'Posted' : out === 'some' ? 'Posted ' + p.posted.done + ' of ' + p.posted.total : STATUS_LABELS[p.status] + (p.status === 'review' ? ' · ' + p.approvals.done + ' approved' : '') }),
-          h('div', { class: 'social-cal-end' }, [platforms, look]),
+          h('div', { class: 'social-cal-end' }, [platforms, look, del]),
         ]));
       });
       if (state.posts.length && !shown.length) cal.appendChild(h('p', { class: 'portal-empty', text: 'Nothing matches these filters.' }));
@@ -216,9 +276,9 @@
       clear(mediaList);
       root.querySelector('[data-media-count]').textContent = '(' + state.media.length + ')';
       if (!state.media.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
-      var shown = state.media.filter(function (m) { return !mediaFilter.value || mediaState(m) === mediaFilter.value; });
+      var shown = state.media.filter(function (m) { return (!mediaFilter.value || mediaState(m) === mediaFilter.value) && (!kindFilter.value || mediaKind(m) === kindFilter.value); });
       shown.forEach(function (m) { mediaList.appendChild(mediaRow(m, state.posts, status, load, openEditor)); });
-      if (!shown.length) mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files match this filter.' }));
+      if (!shown.length) mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files match these filters.' }));
     }
 
     function renderConnections() {
@@ -278,6 +338,7 @@
     });
     Object.keys(filters).forEach(function (k) { filters[k].addEventListener('change', renderCalendar); });
     mediaFilter.addEventListener('change', renderMedia);
+    kindFilter.addEventListener('change', renderMedia);
 
     return loadConfig().then(function () {
       fillBuckets(root, 'lawsuit');
@@ -296,6 +357,8 @@
   /** 'all' when every platform version has gone out, 'some' when part of it has, otherwise 'no'. */
   function postedState(p) { return !p.posted.done ? 'no' : p.posted.done === p.posted.total ? 'all' : 'some'; }
   function wasPosted(m) { return (m.usedIn || []).some(function (u) { return u.platforms.some(function (v) { return v.status === 'posted'; }); }); }
+  /** A finished ad has its words drawn in; a photo can be used to build a new one. */
+  function mediaKind(m) { return m.kind === 'video' ? 'video' : m.finished ? 'finished' : 'photo'; }
   function mediaState(m) { return wasPosted(m) ? 'posted' : (m.usedIn || []).length ? 'used' : 'unused'; }
 
   /** Where a library file is used: each post it's in, with what has gone out and what hasn't. */
@@ -356,7 +419,7 @@
       mediaThumb(m),
       h('div', { class: 'social-media-main' }, [
         h('p', { class: 'file-name', text: m.name }),
-        h('p', { class: 'file-meta', text: (m.kind === 'video' ? 'Video' : 'Image') + ' · ' + formatBytes(m.bytes) + (m.notes ? ' · ' + m.notes : '') }),
+        h('p', { class: 'file-meta', text: { video: 'Video', finished: 'Finished image', photo: 'Photo' }[mediaKind(m)] + ' · ' + formatBytes(m.bytes) + (m.notes ? ' · ' + m.notes : '') }),
         open ? mediaUses(m, posts, open) : null,
         h('label', { class: 'social-mini-label', text: 'Alt text' }), alt,
         h('div', { class: 'row-actions' }, [start, postSel, save, h('a', { class: 'btn-small', href: m.url + '?download=1', text: 'Download' }), del]),
@@ -890,7 +953,7 @@
           var id = fid + '-s-' + f; var input;
           if (f === 'imageId') {
             input = h('select', { id: id }); input.appendChild(option('', 'No photo', !d.imageId));
-            pool().filter(function (m) { return m.kind === 'image'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === d.imageId)); });
+            pool().filter(function (m) { return mediaKind(m) === 'photo'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === d.imageId)); });
           } else input = LONG_FIELDS[f] ? h('textarea', { id: id, rows: f === 'facts' ? '3' : '2', value: d[f] || '' }) : h('input', { id: id, type: 'text', value: d[f] === undefined ? (f === 'footer' ? 'accessrank.ai' : '') : d[f] });
           input.addEventListener('input', function () { d[f] = input.value; deckChanged(); strip.querySelectorAll('[data-name]')[i].textContent = slideName(slide); });
           box.appendChild(field(id, fieldLabel(d, f), input));
@@ -948,6 +1011,14 @@
           hint = (shares.length ? 'These slides are shared: changes also show on ' + names(shares) + '.' : 'Slides belong to the post, so any other platform set to design slides uses them too.')
             + (gone.length ? ' ' + names(gone) + ' already went out with the slides as they were; what’s live there won’t change.' : '');
           if (!deck.slides.length) list = h('p', { class: 'field-hint', text: 'No slides yet.' });
+          else if (post.id) {
+            var toLib = h('button', { class: 'btn-small', type: 'button', 'data-at': 'library', text: 'Save images to library' });
+            toLib.addEventListener('click', function () {
+              if (deck.dirty) { setStatus(message, 'Save this post first, so the library gets the images as they are now.', 'error'); return; }
+              var done = busy(toLib, 'Saving images…');
+              api('POST', '/api/portal/social/posts/' + post.id + '/save-images').then(function (r) { touched = true; setStatus(message, savedText(r), 'success'); }, function (e) { setStatus(message, e.message, 'error'); }).then(done);
+            });
+          }
           if (!locked) {
             var add = h('button', { class: 'btn-small', type: 'button', 'data-at': 'add', text: 'Add a slide', disabled: deck.slides.length >= 10 || null });
             add.addEventListener('click', function () {
@@ -958,6 +1029,7 @@
             foot.appendChild(add);
             if (deck.slides.length >= 10) foot.appendChild(h('span', { class: 'field-hint', text: 'A post can have up to 10 slides.' }));
           }
+          if (toLib) foot.appendChild(toLib);
         }
         strip.appendChild(list); if (foot.firstChild) strip.appendChild(foot); strip.appendChild(h('p', { class: 'field-hint', text: hint }));
       }
@@ -1212,7 +1284,7 @@
           if (f === 'imageId') {
             input = h('select', { id: fid });
             input.appendChild(option('', 'No photo', !slide.design.imageId));
-            state.library.filter(function (m) { return m.kind === 'image'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === slide.design.imageId)); });
+            state.library.filter(function (m) { return mediaKind(m) === 'photo'; }).forEach(function (m) { input.appendChild(option(m.id, m.name, m.id === slide.design.imageId)); });
           } else if (LONG_FIELDS[f]) {
             input = h('textarea', { id: fid, rows: f === 'facts' ? '3' : '2', value: slide.design[f] || '' });
           } else {
@@ -1288,6 +1360,12 @@
       var last = state.slides[state.slides.length - 1];
       state.slides.push({ design: { layout: 'headline', theme: last ? last.design.theme : 'navy', kicker: last ? last.design.kicker : '', headline: '', footer: 'accessrank.ai' }, altText: '', format: 'square' });
       dirtySlides = true; renderSlides();
+    });
+    var toLibrary = root.querySelector('[data-slides-library]');
+    toLibrary.addEventListener('click', function () {
+      if (dirtySlides) { setStatus(status, 'Save the designs first, so the library gets the images as they are now.', 'error'); return; }
+      var done = busy(toLibrary, 'Saving images…');
+      api('POST', '/api/portal/social/posts/' + id + '/save-images').then(function (r) { setStatus(status, savedText(r), 'success'); }, fail).catch(function () {}).then(done);
     });
     var saveSlides = root.querySelector('[data-slides-save]');
     saveSlides.addEventListener('click', function () {
@@ -1582,10 +1660,11 @@
         }, fail).catch(function () {}).then(done);
       });
     });
-    var delBtn = root.querySelector('[data-act="delete"]'); var delArmed = false;
+    var delBtn = root.querySelector('[data-act="delete"]');
     delBtn.addEventListener('click', function () {
-      if (!delArmed) { delArmed = true; delBtn.textContent = 'Confirm: delete this post'; setTimeout(function () { delArmed = false; delBtn.textContent = 'Delete post'; }, 5000); return; }
-      api('DELETE', '/api/portal/social/posts/' + id).then(function () { window.location.assign('/portal/social'); }, function (e) { setStatus(status, e.message, 'error'); });
+      deleteDialog({ id: id, title: state.post.title, status: state.post.status, designs: state.post.slides.length }, delBtn, function () {
+        dirtySlides = false; window.location.assign('/portal/social');
+      });
     });
     window.addEventListener('beforeunload', function (e) { if (dirtySlides) { e.preventDefault(); e.returnValue = ''; } });
 

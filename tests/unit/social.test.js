@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia } from '../../server/lib/social.js';
+import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
+import { socialRepo } from '../../server/lib/social-repo.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign, imageIdFor, renderDesignHtml } from '../../server/lib/social-layouts.js';
 import { tick, mediaFor } from '../../server/lib/social-publish.js';
@@ -230,4 +231,41 @@ test('standard sources are saved for the team, cleaned and capped', async () => 
   const saved = await setSavedSources(store, jp, ' Source one: https://example.com \n\n Source two ');
   assert.deepEqual(saved, ['Source one: https://example.com', 'Source two']);
   assert.deepEqual(await getSavedSources(store), saved);
+});
+
+test('deleting a post keeps its uploaded files, takes its ad backgrounds, and is refused once it has gone out', async () => {
+  const store = memStore();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const post = await createPost(store, jp, { title: 'To delete' });
+  const photo = await addMedia(store, jp, { filename: 'photo.png', data: png, postId: post.id });
+  const plate = await addMedia(store, jp, { filename: 'plate.png', data: png, postId: post.id });
+  await updateMedia(store, jp, plate.id, { notes: 'ad-background' });
+  await deletePost(store, jp, post.id);
+  assert.equal((await listPosts(store)).length, 0);
+  const left = await listMedia(store);
+  assert.deepEqual(left.map((m) => m.id), [photo.id]);
+  assert.deepEqual(left[0].usedIn, []);
+  await assert.rejects(updateMedia(store, jp, plate.id, { notes: '' }));
+
+  const out = await createPost(store, jp, { title: 'Went out' });
+  await saveVariant(store, jp, out.id, 'x', { body: 'Hello' });
+  await markPosted(store, jp, out.id, 'x', '');
+  await assert.rejects(deletePost(store, jp, out.id), /already published/);
+});
+
+test('finished images are copied to the library once, named after the post, and outlive it', async () => {
+  const store = memStore();
+  const post = await createPost(store, jp, { title: 'Ad: Check what’s in your website.' });
+  await assert.rejects(saveFinished(store, jp, post.id), /no designs/);
+  const repo = socialRepo(store);
+  const slide = await repo.insertAsset({ post_id: post.id, kind: 'design', slide: 0, layout: { layout: 'ad' }, alt_text: 'A jar', name: 'Slide 1' });
+  for (const f of ['square', 'portrait', 'story', 'landscape']) await repo.putRender(slide.id, f, { width: 1, height: 1, png: Buffer.from(f) });
+  assert.deepEqual(await saveFinished(store, jp, post.id), { saved: 4, already: 0 });
+  assert.deepEqual(await saveFinished(store, jp, post.id), { saved: 0, already: 4 });
+  // Only the size that changed is saved again, beside the first one.
+  await repo.putRender(slide.id, 'square', { width: 1, height: 1, png: Buffer.from('new square') });
+  assert.deepEqual(await deletePost(store, jp, post.id, { keepImages: true }), { kept: { saved: 1, already: 3 } });
+  const left = await listMedia(store);
+  assert.deepEqual(left.map((m) => m.name).sort(), ['Check Whats In Your Website Landscape.png', 'Check Whats In Your Website Portrait.png', 'Check Whats In Your Website Square V2.png', 'Check Whats In Your Website Square.png', 'Check Whats In Your Website Story.png']);
+  assert.ok(left.every((m) => m.finished && m.altText === 'A jar' && m.postId === null));
 });

@@ -131,3 +131,11 @@ Upload finished videos to the media library, then choose **Files from the media 
 - Drafts can be previewed by a signed-in team member at `/blog/<address>?preview=1`.
 - Publishing needs a title, a description and at least 120 words.
 - Once an article is live, its address is locked.
+
+## Deleting a post
+
+Every calendar row that hasn't been posted anywhere has a **Delete** button, which asks before it deletes. The post's copy, designs, approvals and log go with it. Uploaded photos and videos stay in the media library. So do its finished images, as long as **Save the finished images to the media library** is ticked (it is by default): every slide, at every size, as PNG files named after the post. A post that has gone out on any platform can't be deleted, because it's the record of what was published. Pressing **Load the 2027 plan** again brings back any plan post that was deleted.
+
+## Finished images in the library
+
+**Save images to library**, in the pop-up and on the full post page, copies a post's designs into the media library without deleting anything. The copies are flat images: they can be posted or downloaded again, but their words can't be edited. Saving again adds only images that have changed, as V2, V3 and so on. The library's **Type** filter separates photos, finished images and videos, and only photos are offered as the picture for a new design.

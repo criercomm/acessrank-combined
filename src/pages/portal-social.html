@@ -42,8 +42,8 @@
         <label class="btn-small btn-small--brand upload-button" for="social-media-upload">Upload images or video</label>
         <input class="visually-hidden" type="file" id="social-media-upload" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime" data-media-input>
       </div>
-      <p class="field-hint">Photos and finished videos for any post. Designs made in a post's builder stay with that post. Add alt text to every file before it's used.</p>
-      <div class="social-filters"><div class="field"><label for="mf-state">Show</label><select id="mf-state" data-media-filter><option value="">All files</option><option value="unused">Not used yet</option><option value="used">In a post, not posted</option><option value="posted">Posted</option></select></div></div>
+      <p class="field-hint">Photos, finished images and videos for any post. To keep a post's designs here as images, use Save images to library on the post. Add alt text to every file before it's used.</p>
+      <div class="social-filters" role="group" aria-label="Filter the media library"><div class="field"><label for="mf-kind">Type</label><select id="mf-kind" data-media-kind><option value="">All types</option><option value="photo">Photos</option><option value="finished">Finished images</option><option value="video">Videos</option></select></div><div class="field"><label for="mf-state">Used</label><select id="mf-state" data-media-filter><option value="">All files</option><option value="unused">Not used yet</option><option value="used">In a post, not posted</option><option value="posted">Posted</option></select></div></div>
       <ul class="social-media-list" data-media-list></ul>
     </section>
 

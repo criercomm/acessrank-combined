@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, contentDisposition, clearSessionCookie } from '../lib/portal.js';
 import {
-  BUILDER, listPosts, getPost, createPost, updatePost, deletePost, saveVariant, saveSlides, previewDesign,
+  BUILDER, listPosts, getPost, createPost, updatePost, deletePost, saveFinished, saveVariant, saveSlides, previewDesign,
   listMedia, addMedia, updateMedia, deleteMedia, mediaFile, renderFile, submitForReview, approve, withdrawApproval,
   schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, getSavedSources, setSavedSources, PLATFORMS,
 } from '../lib/social.js';
@@ -73,7 +73,8 @@ social.post('/import-plan', wrap(async (req, res) => {
 
 social.get('/posts/:id', wrap(async (req, res) => { res.json({ ok: true, post: await getPost(await getStore(), req.params.id) }); }));
 social.put('/posts/:id', wrap(async (req, res) => { res.json({ ok: true, post: await updatePost(await getStore(), req.portal, req.params.id, req.body ?? {}) }); }));
-social.delete('/posts/:id', wrap(async (req, res) => { await deletePost(await getStore(), req.portal, req.params.id); res.json({ ok: true }); }));
+social.delete('/posts/:id', wrap(async (req, res) => { res.json({ ok: true, ...(await deletePost(await getStore(), req.portal, req.params.id, { keepImages: req.query.keepImages === '1' })) }); }));
+social.post('/posts/:id/save-images', wrap(async (req, res) => { res.json({ ok: true, ...(await saveFinished(await getStore(), req.portal, req.params.id)) }); }));
 
 social.put('/posts/:id/variants/:platform', wrap(async (req, res) => {
   res.json({ ok: true, post: await saveVariant(await getStore(), req.portal, req.params.id, req.params.platform, req.body ?? {}) });
