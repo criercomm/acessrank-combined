@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import config from './config.js';
 import { log } from './logger.js';
 import { socialRepo } from './social-repo.js';
-import { FORMATS, LAYOUTS, THEMES, cleanDesign, imageIdFor, renderDesignPng } from './social-layouts.js';
+import { FORMATS, LAYOUTS, THEMES, cleanDesign, imageIdFor, renderDesignPng, slimImage, toJpeg } from './social-layouts.js';
 import { PortalError, sanitizeFilename } from './portal.js';
 
 /**
@@ -491,8 +491,18 @@ export async function addMedia(store, session, { filename, data, postId = null }
   if (!contentType) throw new PortalError('Upload a PNG, JPG, WebP or GIF image, or an MP4 or MOV video.', { code: 'bad_type' });
   const repo = socialRepo(store);
   if (postId) await postOrThrow(repo, postId);
+  const file = { name, contentType, data };
+  if (IMAGE_TYPES[ext]) {
+    // Social never needs a full-resolution original. If one can't be shrunk, it is kept as it came.
+    const slim = await slimImage(data, contentType).catch((err) => { log.warn('image kept at its uploaded size', { name, error: err.message }); return null; });
+    if (slim) {
+      file.data = slim.data;
+      file.contentType = slim.contentType;
+      if (slim.contentType !== contentType) file.name = `${path.basename(name, path.extname(name))}${slim.contentType === 'image/png' ? '.png' : '.jpg'}`;
+    }
+  }
   const row = await repo.insertAsset({
-    post_id: postId || null, kind: VIDEO_TYPES[ext] ? 'video' : 'image', name, content_type: contentType, data, bytes: data.length, added_by_name: by(session),
+    post_id: postId || null, kind: VIDEO_TYPES[ext] ? 'video' : 'image', name: file.name, content_type: file.contentType, data: file.data, bytes: file.data.length, added_by_name: by(session),
   });
   if (postId) await note(repo, postId, session, 'Media added', name);
   return assetOut(row);
@@ -524,21 +534,38 @@ export async function deleteMedia(store, session, id) {
   await repo.deleteAsset(id);
 }
 
-export async function mediaFile(store, id) {
-  const asset = await socialRepo(store).getAsset(id, true);
-  if (!asset || asset.kind === 'design' || !asset.data) return null;
+export async function mediaFile(store, id, { withData = true } = {}) {
+  const asset = await socialRepo(store).getAsset(id, withData);
+  if (!asset || asset.kind === 'design' || (withData && !asset.data)) return null;
   return asset;
 }
 
-export async function renderFile(store, assetId, format) {
+/** A small JPEG of an uploaded image for the library, made the first time it is needed and then kept. */
+let thumbQueue = Promise.resolve();
+export async function mediaThumb(store, asset) {
+  const repo = socialRepo(store);
+  const kept = await repo.getRender(asset.id, 'thumb'); if (kept) return kept.png;
+  // One at a time: a library full of new images would otherwise open a browser page for each.
+  const job = thumbQueue.then(async () => {
+    const again = await repo.getRender(asset.id, 'thumb'); if (again) return again.png;
+    const full = await repo.getAsset(asset.id, true); if (!full?.data) return null;
+    const jpg = await toJpeg(full.data, full.content_type, { max: 480, quality: 0.8 });
+    await repo.putRender(asset.id, 'thumb', { width: 480, height: 480, png: jpg });
+    return jpg;
+  });
+  thumbQueue = job.catch(() => {});
+  return job;
+}
+
+export async function renderFile(store, assetId, format, { withData = true } = {}) {
   if (!FORMATS[format]) return null;
-  return socialRepo(store).getRender(assetId, format);
+  return socialRepo(store).getRender(assetId, format, withData);
 }
 
 /** Public media for the platforms: only once the post it belongs to has been approved. */
 export async function publicMedia(store, assetId, format) {
   const repo = socialRepo(store);
-  const asset = await repo.getAsset(assetId, !format);
+  const asset = await repo.getAsset(assetId);
   if (!asset) return null;
   if (asset.post_id) {
     const post = await repo.getPost(asset.post_id);
@@ -552,7 +579,8 @@ export async function publicMedia(store, assetId, format) {
     const r = await repo.getRender(assetId, format);
     return r ? { contentType: 'image/png', data: r.png } : null;
   }
-  return asset.data ? { contentType: asset.content_type, data: asset.data } : null;
+  const full = await repo.getAsset(assetId, true);
+  return full?.data ? { contentType: full.content_type, data: full.data } : null;
 }
 
 /* ---------------------------------------------------- approve & schedule --- */

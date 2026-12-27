@@ -42,6 +42,17 @@ function pgRepo(store) {
       const w = where(t, match);
       return (await q(`SELECT * FROM ${TABLES[t].table} ${w.sql} ORDER BY created_at, id`, w.params)).rows;
     },
+    /** Just the id and address of the prospects with one of these addresses, oldest first. Samples don't count. */
+    async prospectIdsByEmail(emails) {
+      if (!emails.length) return [];
+      return (await q("SELECT id, email FROM crm_prospects WHERE email = ANY($1::text[]) AND email <> '' AND NOT sample ORDER BY created_at, id", [emails])).rows;
+    },
+    /** Which prospect each of these mail threads belongs to. */
+    async threadOwners(mailbox, ids) {
+      if (!ids.length) return [];
+      return (await q(`SELECT e.conversation_id, e.prospect_id FROM crm_emails e JOIN crm_prospects p ON p.id = e.prospect_id
+        WHERE e.mailbox = $1 AND e.conversation_id = ANY($2::text[]) AND e.conversation_id <> '' AND p.email <> '' AND NOT p.sample ORDER BY e.created_at, e.id`, [mailbox, ids])).rows;
+    },
     async get(t, id) { return UUID.test(String(id)) ? (await q(`SELECT * FROM ${TABLES[t].table} WHERE id = $1`, [id])).rows[0] ?? null : null; },
     async insert(t, row) {
       const f = pick(row, TABLES[t].fields); const keys = Object.keys(f);
@@ -94,6 +105,11 @@ function memRepo(store) {
   }));
   const fits = (row, match) => Object.entries(match).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : row[k] === v));
   return {
+    async prospectIdsByEmail(emails) { return (await this.list('prospects')).filter((p) => p.email && !p.sample && emails.includes(p.email)).map((p) => ({ id: p.id, email: p.email })); },
+    async threadOwners(mailbox, ids) {
+      const real = new Set((await this.list('prospects')).filter((p) => p.email && !p.sample).map((p) => p.id));
+      return (await this.list('emails', { mailbox })).filter((e) => e.conversation_id && ids.includes(e.conversation_id) && real.has(e.prospect_id)).map((e) => ({ conversation_id: e.conversation_id, prospect_id: e.prospect_id }));
+    },
     async list(t, match = {}) { return [...db[t].values()].filter((r) => fits(r, match)).map(copy); },
     async get(t, id) { return copy(db[t].get(id)); },
     async insert(t, row) {

@@ -167,15 +167,22 @@ export async function syncMailbox(store, mailbox) {
     const found = [];
     for (let page = 0; next && page < 20; page++) { const d = await graph(store, mailbox, 'GET', next); found.push(...(d.value ?? [])); next = d['@odata.nextLink']?.startsWith(`${GRAPH}/`) ? d['@odata.nextLink'] : null; }
     if (found.length) {
-      const prospects = (await repo.list('prospects')).filter((p) => p.email && !p.sample);
-      const byEmail = new Map(); for (const p of prospects) byEmail.set(p.email, p);
-      const byThread = new Map(); for (const e of await repo.list('emails', { mailbox })) if (e.conversation_id) byThread.set(e.conversation_id, e.prospect_id);
+      // Ask only about the people and threads in these messages. This runs every couple of minutes, all day,
+      // so reading the whole prospect list here would add up to gigabytes a week.
+      const addresses = new Set(); const threads = new Set();
+      for (const m of found) {
+        if (m.isDraft) continue;
+        for (const a of [m.from, ...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(lower)) if (a) addresses.add(a);
+        if (m.conversationId) threads.add(m.conversationId);
+      }
+      const byEmail = new Map(); for (const p of await repo.prospectIdsByEmail([...addresses])) byEmail.set(p.email, p);
+      const byThread = new Map(); for (const e of await repo.threadOwners(mailbox, [...threads])) byThread.set(e.conversation_id, { id: e.prospect_id });
       for (const m of found) {
         if (m.isDraft) continue;
         const from = lower(m.from); const out = from === mailbox;
         const others = out ? [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(lower) : [from];
         // A colleague at the prospect may answer from another address, so an inbound message in a known thread counts too.
-        const threadOwner = !out && byThread.has(m.conversationId) ? prospects.find((p) => p.id === byThread.get(m.conversationId)) : null;
+        const threadOwner = !out && byThread.has(m.conversationId) ? byThread.get(m.conversationId) : null;
         const matched = [...new Set([...others.map((a) => byEmail.get(a)).filter(Boolean), ...(others.some((a) => byEmail.has(a)) ? [] : [threadOwner].filter(Boolean))])];
         if (!matched.length || (!out && people().some((p) => p.email === from))) continue;
         const full = await graph(store, mailbox, 'GET', `/me/messages/${encodeURIComponent(m.id)}?$select=uniqueBody,body,internetMessageHeaders`, undefined, ['outlook.body-content-type="text"']);

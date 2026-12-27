@@ -6,6 +6,7 @@
  * edits or deletes a row: a mistake is corrected by a new 'correction' entry that points at the
  * one it corrects.
  */
+import { cachedFile, readBytes } from './file-cache.js';
 import crypto from 'node:crypto';
 import { cleanText } from './identity.js';
 import { isUuid } from './store.js';
@@ -68,7 +69,10 @@ function pgRepo(store) {
       )).rows[0] ?? null;
     },
     async getFile(id) {
-      return (await q('SELECT id, client_id, file_name, file_type, file_data FROM portal_activity WHERE id = $1 AND file_name IS NOT NULL', [id])).rows[0] ?? null;
+      const row = (await q('SELECT id, client_id, file_name, file_type FROM portal_activity WHERE id = $1 AND file_name IS NOT NULL', [id])).rows[0] ?? null;
+      // An entry takes one file and never changes it.
+      if (row) row.file_data = await cachedFile(`activity:${id}`, () => readBytes(q, 'portal_activity', 'file_data', 'id = $1', [id]));
+      return row?.file_data ? row : null;
     },
   };
 }

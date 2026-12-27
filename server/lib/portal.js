@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { cachedFile, readBytes } from './file-cache.js';
 import { promisify } from 'node:util';
 import config from './config.js';
 import { log } from './logger.js';
@@ -362,7 +363,9 @@ function pgRepo(store) {
       )).rows[0];
     },
     async getFile(id) {
-      return (await q('SELECT * FROM portal_files WHERE id = $1', [id])).rows[0] ?? null;
+      const row = (await q('SELECT id, client_id, filename, content_type, size_bytes, area, created_at FROM portal_files WHERE id = $1', [id])).rows[0] ?? null;
+      if (row) row.data = await cachedFile(`file:${id}`, () => readBytes(q, 'portal_files', 'data', 'id = $1', [id]));
+      return row?.data ? row : null;
     },
     async deleteFile(id) {
       return (await q('DELETE FROM portal_files WHERE id = $1', [id])).rowCount > 0;
@@ -413,7 +416,9 @@ function pgRepo(store) {
       )).rows[0];
     },
     async getTeamFile(id) {
-      return (await q('SELECT * FROM portal_team_files WHERE id = $1', [id])).rows[0] ?? null;
+      const row = (await q('SELECT id, filename, content_type, size_bytes, added_by_name, added_by_email, created_at FROM portal_team_files WHERE id = $1', [id])).rows[0] ?? null;
+      if (row) row.data = await cachedFile(`team:${id}:${new Date(row.created_at).getTime()}`, () => readBytes(q, 'portal_team_files', 'data', 'id = $1', [id]));
+      return row?.data ? row : null;
     },
     async deleteTeamFile(id) {
       return (await q('DELETE FROM portal_team_files WHERE id = $1', [id])).rowCount > 0;
@@ -634,7 +639,9 @@ function pgRepo(store) {
         : (await q(`SELECT ${cols} FROM portal_acr_drafts ORDER BY created_at DESC, id DESC`)).rows;
     },
     async getAcrDraft(id) {
-      return (await q('SELECT * FROM portal_acr_drafts WHERE id = $1', [id])).rows[0] ?? null;
+      const row = (await q('SELECT id, client_id, filename, content_type, size_bytes, created_at, uploaded_by_name, uploaded_by_email, published FROM portal_acr_drafts WHERE id = $1', [id])).rows[0] ?? null;
+      if (row) row.data = await cachedFile(`acr:${id}`, () => readBytes(q, 'portal_acr_drafts', 'data', 'id = $1', [id]));
+      return row?.data ? row : null;
     },
   };
 }

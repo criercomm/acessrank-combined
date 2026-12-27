@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
 import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
@@ -6,6 +6,9 @@ import { socialRepo } from '../../server/lib/social-repo.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign, imageIdFor, renderDesignHtml } from '../../server/lib/social-layouts.js';
 import { tick, mediaFor } from '../../server/lib/social-publish.js';
+import { closeBrowser } from '../../server/lib/browser.js';
+
+after(() => closeBrowser()); // uploading a picture opens one
 
 // The in-memory store, shaped like store.js's MemoryStore as far as the social repo is concerned.
 const memStore = () => ({ kind: 'memory' });

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { countRows } from './db-meter.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,7 +73,9 @@ class PostgresStore {
   }
 
   async query(text, params) {
-    return this.pool.query(text, params);
+    const result = await this.pool.query(text, params);
+    countRows(text, result.rows);
+    return result;
   }
 
   async tx(fn) {

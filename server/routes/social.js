@@ -5,10 +5,11 @@ import { getStore } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, contentDisposition, clearSessionCookie } from '../lib/portal.js';
 import {
   BUILDER, listPosts, getPost, createPost, updatePost, deletePost, saveFinished, saveVariant, saveSlides, previewDesign,
-  listMedia, addMedia, updateMedia, deleteMedia, mediaFile, renderFile, submitForReview, approve, withdrawApproval,
+  listMedia, addMedia, updateMedia, deleteMedia, mediaFile, mediaThumb, renderFile, submitForReview, approve, withdrawApproval,
   schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, getSavedSources, setSavedSources, PLATFORMS,
 } from '../lib/social.js';
 import { socialRepo } from '../lib/social-repo.js';
+import { notChanged, sendFile } from '../lib/file-cache.js';
 import { connectionStatus, runVariant, testConnection, mediaFor } from '../lib/social-publish.js';
 import { imagesToPdf } from '../lib/social-layouts.js';
 import { listBlog, getBlog, createBlog, updateBlog, setBlogPublished, deleteBlog, previewHtml, blogDraftCreator } from '../lib/blog.js';
@@ -169,11 +170,14 @@ social.post('/preview', bigJson, wrap(async (req, res) => {
 
 social.get('/renders/:assetId/:format', wrap(async (req, res) => {
   const format = String(req.params.format).replace(/\.png$/, '');
-  const r = /^[0-9a-f-]{36}$/i.test(req.params.assetId) ? await renderFile(await getStore(), req.params.assetId, format) : null;
+  const store = await getStore(); const id = /^[0-9a-f-]{36}$/i.test(req.params.assetId) ? req.params.assetId : null;
+  const meta = id && await renderFile(store, id, format, { withData: false });
+  const tag = meta && `"${id}-${format}-${new Date(meta.rendered_at).getTime()}"`;
+  if (meta && !req.query.download && notChanged(req, res, tag)) return;
+  const r = meta && await renderFile(store, id, format);
   if (!r) throw new PortalError('That image isn’t rendered yet. Save the designs first.', { code: 'not_found', status: 404 });
-  res.setHeader('Content-Type', 'image/png');
   if (req.query.download) res.setHeader('Content-Disposition', contentDisposition(`Accessrank ${format} ${req.params.assetId.slice(0, 8)}.png`));
-  res.send(r.png);
+  sendFile(req, res, { data: r.png, type: 'image/png', tag });
 }));
 
 social.get('/media', wrap(async (req, res) => { res.json({ ok: true, media: await listMedia(await getStore()) }); }));
@@ -185,11 +189,19 @@ social.post('/media', rawUpload, wrap(async (req, res) => {
 social.put('/media/:id', wrap(async (req, res) => { res.json({ ok: true, media: await updateMedia(await getStore(), req.portal, req.params.id, req.body ?? {}) }); }));
 social.delete('/media/:id', wrap(async (req, res) => { await deleteMedia(await getStore(), req.portal, req.params.id); res.json({ ok: true }); }));
 social.get('/media/:id', wrap(async (req, res) => {
-  const file = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await mediaFile(await getStore(), req.params.id) : null;
+  const store = await getStore(); const id = /^[0-9a-f-]{36}$/i.test(req.params.id) ? req.params.id : null;
+  const meta = id && await mediaFile(store, id, { withData: false });
+  const small = meta?.kind === 'image' && req.query.size === 'thumb' && !req.query.download;
+  const tag = `"${id}${small ? '-thumb' : ''}"`;
+  if (meta && !req.query.download && notChanged(req, res, tag)) return;
+  if (small) {
+    const jpg = await mediaThumb(store, meta).catch((err) => { log.warn('social thumbnail failed', { id, err: err.message }); return null; });
+    if (jpg) { sendFile(req, res, { data: jpg, type: 'image/jpeg', tag }); return; }
+  }
+  const file = meta && await mediaFile(store, id);
   if (!file) throw new PortalError('That file no longer exists.', { code: 'not_found', status: 404 });
-  res.setHeader('Content-Type', file.content_type);
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${String(file.name).replace(/[^\w .-]/g, '_')}"`);
-  res.send(file.data);
+  sendFile(req, res, { data: file.data, type: file.content_type, tag });
 }));
 
 social.get('/connections/:platform/test', wrap(async (req, res) => {

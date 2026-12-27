@@ -125,7 +125,7 @@
 
   function mediaThumb(m) {
     if (m.kind === 'video') return h('video', { class: 'social-thumb', src: m.url, preload: 'metadata', muted: true, 'aria-label': m.altText || m.name });
-    return h('img', { class: 'social-thumb', src: m.url, alt: m.altText || '', loading: 'lazy' });
+    return h('img', { class: 'social-thumb', src: m.url + (m.url.indexOf('?') < 0 ? '?' : '&') + 'size=thumb', alt: m.altText || '', loading: 'lazy' });
   }
   function formatBytes(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
 

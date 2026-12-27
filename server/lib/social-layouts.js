@@ -345,18 +345,18 @@ export async function renderDesignPng(design, format = 'square', options = {}) {
 }
 
 /** The same picture as a JPEG on white, at its own size (longest side capped at 1920). Instagram only takes JPEG. */
-export async function toJpeg(data, contentType) {
+export async function toJpeg(data, contentType, { max = 1920, quality = 0.93 } = {}) {
   const browser = await getBrowser();
   const context = await browser.newContext({ viewport: { width: 64, height: 64 }, deviceScaleFactor: 1 });
   try {
     const page = await context.newPage();
     await page.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
     await page.setContent('<!doctype html><canvas></canvas>');
-    const base64 = await page.evaluate(async (src) => {
+    const base64 = await page.evaluate(async ({ src, max, quality }) => {
       const img = new Image();
       img.src = src;
       await img.decode();
-      const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.querySelector('canvas');
       canvas.width = Math.round(img.naturalWidth * scale);
       canvas.height = Math.round(img.naturalHeight * scale);
@@ -364,9 +364,52 @@ export async function toJpeg(data, contentType) {
       g.fillStyle = '#FFFFFF';
       g.fillRect(0, 0, canvas.width, canvas.height);
       g.drawImage(img, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.93).split(',')[1];
-    }, `data:${contentType};base64,${Buffer.from(data).toString('base64')}`);
+      return canvas.toDataURL('image/jpeg', quality).split(',')[1];
+    }, { src: `data:${contentType};base64,${Buffer.from(data).toString('base64')}`, max, quality });
     return Buffer.from(base64, 'base64');
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+/** Past this many bytes, a flat PNG or WebP is worth saving as a JPEG even at a sensible size. */
+const HEAVY = 300 * 1024;
+
+/**
+ * An uploaded picture at the size social needs: nothing over `max` on its longest side, and a JPEG unless
+ * part of it is transparent. Returns null when the file is already right, or would not get much smaller.
+ */
+export async function slimImage(data, contentType, { max = 1920, quality = 0.93 } = {}) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) return null; // a GIF may be animated
+  const browser = await getBrowser();
+  const context = await browser.newContext({ viewport: { width: 64, height: 64 }, deviceScaleFactor: 1 });
+  try {
+    const page = await context.newPage();
+    await page.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
+    await page.setContent('<!doctype html><canvas></canvas>');
+    const out = await page.evaluate(async ({ src, max, quality, jpeg, heavy }) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      if (scale === 1 && (jpeg || !heavy)) return null;
+      const canvas = document.querySelector('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const g = canvas.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let clear = false;
+      if (!jpeg) {
+        const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
+        for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { clear = true; break; }
+      }
+      const type = clear ? 'image/png' : 'image/jpeg';
+      return { type, base64: canvas.toDataURL(type, quality).split(',')[1] };
+    }, { src: `data:${contentType};base64,${Buffer.from(data).toString('base64')}`, max, quality, jpeg: contentType === 'image/jpeg', heavy: data.length > HEAVY });
+    if (!out) return null;
+    const slim = Buffer.from(out.base64, 'base64');
+    return slim.length < data.length * 0.9 ? { data: slim, contentType: out.type } : null;
   } finally {
     await context.close().catch(() => {});
   }
@@ -397,4 +440,4 @@ export async function imagesToPdf(images, title) {
   }
 }
 
-export default { FORMATS, THEMES, LAYOUTS, imageIdFor, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg, imagesToPdf };
+export default { FORMATS, THEMES, LAYOUTS, imageIdFor, cleanDesign, renderDesignHtml, renderDesignPng, toJpeg, slimImage, imagesToPdf };

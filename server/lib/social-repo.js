@@ -6,6 +6,8 @@
  * what the API sends.
  */
 
+import { cachedFile, readBytes } from './file-cache.js';
+
 const POST_FIELDS = ['plan_date', 'bucket', 'title', 'angle', 'cta', 'status', 'notes', 'sources', 'alt_text', 'version', 'created_by_name', 'updated_by_name'];
 const VARIANT_FIELDS = ['enabled', 'body', 'first_comment', 'link', 'media_mode', 'media_ids', 'scheduled_at', 'publish_status', 'external_id', 'external_url', 'error', 'posted_at'];
 const ASSET_FIELDS = ['post_id', 'kind', 'slide', 'name', 'layout', 'content_type', 'data', 'bytes', 'alt_text', 'notes', 'added_by_name'];
@@ -20,18 +22,18 @@ function pgRepo(store) {
   const q = (text, params) => store.query(text, params);
   const val = (k, v) => (JSON_FIELDS.has(k) ? JSON.stringify(v ?? (k === 'layout' ? {} : [])) : v);
 
-  function insertSql(table, fields) {
+  function insertSql(table, fields, returning = '*') {
     const keys = Object.keys(fields);
     return {
-      text: `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
+      text: `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${returning}`,
       params: keys.map((k) => val(k, fields[k])),
     };
   }
-  function updateSql(table, id, fields, touch = true) {
+  function updateSql(table, id, fields, touch = true, returning = '*') {
     const keys = Object.keys(fields);
     const sets = keys.map((k, i) => `${k} = $${i + 2}`);
     if (touch) sets.push('updated_at = now()');
-    return { text: `UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, params: [id, ...keys.map((k) => val(k, fields[k]))] };
+    return { text: `UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1 RETURNING ${returning}`, params: [id, ...keys.map((k) => val(k, fields[k]))] };
   }
   const assetCols = 'id, created_at, updated_at, post_id, kind, slide, name, layout, content_type, bytes, alt_text, notes, added_by_name';
 
@@ -77,17 +79,20 @@ function pgRepo(store) {
       return (await q(`SELECT ${assetCols} FROM social_assets ${where} ORDER BY kind, slide, created_at`, postId ? [postId] : [])).rows;
     },
     async getAsset(id, withData = false) {
-      return (await q(`SELECT ${withData ? '*' : assetCols} FROM social_assets WHERE id = $1`, [id])).rows[0] ?? null;
+      const row = (await q(`SELECT ${assetCols} FROM social_assets WHERE id = $1`, [id])).rows[0] ?? null;
+      // An uploaded file is never replaced under the same id, so its bytes need fetching only once.
+      if (row && withData) row.data = row.kind === 'design' ? null : await cachedFile(`asset:${id}`, () => readBytes(q, 'social_assets', 'data', 'id = $1', [id]));
+      return row;
     },
     async insertAsset(fields) {
-      const s = insertSql('social_assets', pick(fields, ASSET_FIELDS));
-      const row = (await q(s.text, s.params)).rows[0]; delete row.data; return row;
+      const s = insertSql('social_assets', pick(fields, ASSET_FIELDS), assetCols);
+      return (await q(s.text, s.params)).rows[0];
     },
     async updateAsset(id, fields) {
-      const f = pick(fields, ASSET_FIELDS);
+      const { data, ...f } = pick(fields, ASSET_FIELDS); // the bytes never change once uploaded
       if (!Object.keys(f).length) return this.getAsset(id);
-      const s = updateSql('social_assets', id, f);
-      const row = (await q(s.text, s.params)).rows[0] ?? null; if (row) delete row.data; return row;
+      const s = updateSql('social_assets', id, f, true, assetCols);
+      return (await q(s.text, s.params)).rows[0] ?? null;
     },
     async deleteAsset(id) { await q('DELETE FROM social_assets WHERE id = $1', [id]); },
 
@@ -96,7 +101,14 @@ function pgRepo(store) {
         ON CONFLICT (asset_id, format) DO UPDATE SET width = EXCLUDED.width, height = EXCLUDED.height, png = EXCLUDED.png, rendered_at = now()`,
       [assetId, format, width, height, png]);
     },
-    async getRender(assetId, format) { return (await q('SELECT * FROM social_renders WHERE asset_id = $1 AND format = $2', [assetId, format])).rows[0] ?? null; },
+    async getRender(assetId, format, withData = true) {
+      const row = (await q('SELECT asset_id, format, width, height, rendered_at FROM social_renders WHERE asset_id = $1 AND format = $2', [assetId, format])).rows[0] ?? null;
+      if (row && withData) {
+        row.png = await cachedFile(`render:${assetId}:${format}:${new Date(row.rendered_at).getTime()}`, () => readBytes(q, 'social_renders', 'png', 'asset_id = $1 AND format = $2', [assetId, format]));
+        if (!row.png) return null;
+      }
+      return row;
+    },
     async renderedFormats(assetIds) {
       if (!assetIds.length) return [];
       return (await q('SELECT asset_id, format, width, height, rendered_at FROM social_renders WHERE asset_id = ANY($1::uuid[])', [assetIds])).rows;
