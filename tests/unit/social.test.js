@@ -213,16 +213,20 @@ test('JP or Carlos can approve alone with an override; others cannot, and an edi
 
 test('moving a post to another date keeps its approval and moves its queued times', async () => {
   const store = memStore();
-  let post = await createPost(store, jp, { title: 'Date move', date: '2027-01-13', bucket: 'origin', cta: 'check' });
+  let post = await createPost(store, jp, { title: 'Date move', date: '2030-01-13', bucket: 'origin', cta: 'check' });
   post = await saveVariant(store, jp, post.id, 'linkedin', { body: 'Hello' });
   post = await approve(store, jp, post.id, post.version, { override: true });
   post = await schedule(store, jp, post.id);
   const version = post.version;
-  post = await updatePost(store, jp, post.id, { date: '2027-01-09' });
+  post = await updatePost(store, jp, post.id, { date: '2030-01-09' });
   assert.equal(post.version, version);
   assert.equal(post.status, 'scheduled');
   assert.equal(post.approval.complete, true);
-  assert.equal(post.variants.find((v) => v.platform === 'linkedin').scheduledAt, '2027-01-09T16:00:00.000Z');
+  assert.equal(post.variants.find((v) => v.platform === 'linkedin').scheduledAt, '2030-01-09T16:00:00.000Z');
+  // A day whose posting time has passed would send it at once, and no date would send it tomorrow.
+  await assert.rejects(updatePost(store, jp, post.id, { date: '2020-01-09' }), { code: 'date_passed' });
+  await assert.rejects(updatePost(store, jp, post.id, { date: '' }), { code: 'scheduled' });
+  assert.equal((await getPost(store, post.id)).date, '2030-01-09');
   // A wording change still clears it.
   post = await updatePost(store, jp, post.id, { title: 'New title' });
   assert.equal(post.approval.complete, false);

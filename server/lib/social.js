@@ -268,6 +268,12 @@ export async function updatePost(store, session, id, input = {}) {
   const content = ['title', 'angle', 'alt_text', 'bucket', 'cta', 'sources']
     .some((k) => fields[k] !== undefined && JSON.stringify(fields[k]) !== JSON.stringify(post[k]));
   const moved = fields.plan_date !== undefined && fields.plan_date !== day(post.plan_date);
+  if (moved && !content && post.status === 'scheduled') {
+    // Its waiting platforms are about to take the new day, and one already past would go out at once.
+    if (!fields.plan_date) throw new PortalError('This post is scheduled. Unschedule it before removing its date.', { code: 'scheduled', field: 'date', status: 409 });
+    const late = (await repo.listVariants(id)).find((v) => v.publish_status === 'queued' && defaultTime({ ...post, plan_date: fields.plan_date }, v.platform) <= new Date());
+    if (late) throw new PortalError(`The usual ${PLATFORMS[late.platform].label} time on that day has already passed. Pick a later date.`, { code: 'date_passed', field: 'date', status: 409 });
+  }
   await repo.updatePost(id, { ...fields, updated_by_name: by(session) });
   const updated = await repo.getPost(id);
   if (content) {

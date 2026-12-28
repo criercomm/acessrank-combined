@@ -180,6 +180,44 @@
     dialog.showModal(); no.focus();
   }
 
+  /** Moving a post to another day from the calendar. Saved with the button, so a stray click changes nothing. */
+  function dateDialog(p, opener, moved) {
+    var live = p.status === 'scheduled';
+    var note = h('p', { class: 'form-status', role: 'alert' });
+    var input = h('input', { type: 'date', id: 'md-date', value: p.date || '', min: live ? toLocalInput(new Date().toISOString()).slice(0, 10) : null, 'aria-describedby': 'md-text' });
+    var no = h('button', { class: 'btn-small', type: 'button', text: 'Cancel' });
+    var none = p.date && !live ? h('button', { class: 'btn-small', type: 'button', text: 'Remove date' }) : null;
+    var yes = h('button', { class: 'btn-small btn-small--brand', type: 'submit', text: 'Save date' });
+    var form = h('form', { novalidate: true }, [
+      h('div', { class: 'field' }, [h('label', { for: 'md-date', text: 'Post date' }), input]),
+      h('p', { id: 'md-text', class: 'field-hint', text: live ? 'This post is scheduled. Platforms still waiting move to the new day at their usual times.' : 'Approvals stay in place. The post still has to be scheduled before it goes out.' }),
+      note, h('div', { class: 'row-actions' }, [none, no, yes]),
+    ]);
+    var dialog = h('dialog', { class: 'ig-dialog social-delete', 'aria-labelledby': 'md-title' }, [h('h2', { id: 'md-title', text: p.date ? 'Change the date' : 'Set a date' }), h('p', { class: 'social-delete-name', text: p.title }), form]);
+    var saved = false; var working = false;
+    document.body.appendChild(dialog);
+    function save(date, button) {
+      if (working) return;
+      if (date === (p.date || '')) { dialog.close(); return; }
+      var done = busy(button, 'Saving…'); working = true;
+      api('PUT', '/api/portal/social/posts/' + p.id, { date: date }).then(function () {
+        saved = true; dialog.close();
+        moved('“' + p.title + '” ' + (date ? 'moved to ' + planDate(date) : 'is now unscheduled') + '.');
+      }, function (e) { working = false; done(); setStatus(note, e.message, 'error'); });
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!input.value) { setStatus(note, 'Pick a date first.', 'error'); input.focus(); return; }
+      save(input.value, yes);
+    });
+    if (none) none.addEventListener('click', function () { save('', none); });
+    no.addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (e) { if (e.target === dialog && !working) dialog.close(); });
+    dialog.addEventListener('cancel', function (e) { if (working) e.preventDefault(); });
+    dialog.addEventListener('close', function () { dialog.remove(); if (!saved) opener.focus(); });
+    dialog.showModal(); input.focus();
+  }
+
   /* ========================================================== calendar === */
 
   function initCalendar(root) {
@@ -211,6 +249,16 @@
         setStatus(status, said, 'success');
         // The library has changed too: which posts use each file, and any images just saved.
         Promise.resolve(load()).then(function () { if (document.activeElement === document.body) land(); });
+      });
+    }
+
+    function askDate(p, opener) {
+      dateDialog(p, opener, function (said) {
+        setStatus(status, said, 'success');
+        load().then(function () {
+          var at = cal.querySelector('[data-post="' + p.id + '"] .social-cal-date--button') || root.querySelector('[data-social-new]');
+          at.focus({ preventScroll: true }); at.scrollIntoView({ block: 'center' });
+        });
       });
     }
 
@@ -261,8 +309,12 @@
           : h('button', { class: 'btn-small social-cal-delete', type: 'button', 'aria-haspopup': 'dialog' }, ['Delete', h('span', { class: 'visually-hidden', text: ' ' + p.title })]);
         if (!p.posted.done) del.addEventListener('click', function () { askDelete(p, del); });
         var out = postedState(p);
+        // Once it has gone out everywhere the date is the record of when, so it no longer moves.
+        var date = out === 'all' ? h('span', { class: 'social-cal-date', text: planDate(day) })
+          : h('button', { class: 'social-cal-date social-cal-date--button', type: 'button', 'aria-haspopup': 'dialog', title: p.date ? 'Change the date' : 'Set a date' }, [p.date || p.posted.on ? planDate(day) : 'Set a date', h('span', { class: 'visually-hidden', text: '. ' + (p.date ? 'Change the date of ' : 'Set a date for ') + p.title })]);
+        if (out !== 'all') date.addEventListener('click', function () { askDate(p, date); });
         list.appendChild(h('li', { class: 'social-cal-row', 'data-post': p.id }, [
-          h('span', { class: 'social-cal-date', text: planDate(day) }),
+          date,
           h('span', { class: 'social-bucket social-bucket--' + p.pillar, text: p.bucketLabel }),
           h('a', { class: 'social-cal-title', href: '/portal/social-post?id=' + encodeURIComponent(p.id), text: p.title }),
           h('span', { class: 'social-status social-status--' + (out === 'no' ? p.status : 'published'), text: out === 'all' ? 'Posted' : out === 'some' ? 'Posted ' + p.posted.done + ' of ' + p.posted.total : STATUS_LABELS[p.status] + (p.status === 'review' ? ' · ' + p.approvals.done + ' approved' : '') }),

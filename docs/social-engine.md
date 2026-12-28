@@ -21,7 +21,7 @@ The first time, press **Load the 2027 plan** on the Social page. It adds the Jan
    - Instagram: noon Pacific.
    - JP's and Carlos's personal reshares: a 10 a.m. reminder.
 
-   Any time can be changed per platform.
+   Any time can be changed per platform. Click a date in the calendar to move the whole post to another day. Approvals stay in place, and platforms still waiting go back to their usual times on the new day.
 4. **Posting.** Once a minute the scheduler posts what's due. A platform that isn't connected, or a personal account, turns into **Post by hand**: copy the text, download the images, post it, then record it with **Mark as posted** (or **I posted this by hand** on the post's page) and paste the link.
 
 Any edit to the copy, designs, sources or alt text after approval raises the version, clears both approvals and takes the post off the schedule. Team notes don't.

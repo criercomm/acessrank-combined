@@ -24,6 +24,8 @@
 .social-delete .row-actions { justify-content: flex-end; margin-top: 18px; }
 .social-cal-row:last-child { border-bottom: 1px solid var(--hairline); }
 .social-cal-date { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.social-cal-date--button { justify-self: start; min-height: 24px; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 13px; text-align: left; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
+.social-cal-date--button:hover, .social-cal-date--button:focus-visible { color: var(--brand-text); text-decoration-style: solid; }
 .social-cal-title { color: var(--text); font-weight: 600; text-decoration: none; }
 .social-cal-title:hover, .social-cal-title:focus-visible { color: var(--brand-text); text-decoration: underline; }
 
