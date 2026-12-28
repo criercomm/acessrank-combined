@@ -232,7 +232,8 @@
     var mediaFilter = root.querySelector('[data-media-filter]');
     var kindFilter = root.querySelector('[data-media-kind]');
     var mediaList = root.querySelector('[data-media-list]');
-    var state = { posts: [], media: [], connections: {} };
+    var grouped = root.querySelector('[data-media-grouped]');
+    var state = { posts: [], media: [], connections: {}, openGroups: {} };
     var openEditor = postDialog(status, function () { return state.media; }, function () { return load(); });
 
     function askDelete(p, opener) {
@@ -329,7 +330,13 @@
       root.querySelector('[data-media-count]').textContent = '(' + state.media.length + ')';
       if (!state.media.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
       var shown = state.media.filter(function (m) { return (!mediaFilter.value || mediaState(m) === mediaFilter.value) && (!kindFilter.value || mediaKind(m) === kindFilter.value); });
-      shown.forEach(function (m) { mediaList.appendChild(mediaRow(m, state.posts, status, load, openEditor)); });
+      function row(m) { return mediaRow(m, state.posts, status, load, openEditor); }
+      if (grouped.checked) {
+        // What was open stays open when the list is drawn again, so saving a file doesn't lose its place.
+        mediaGroups(shown).forEach(function (g, n) {
+          mediaList.appendChild(mediaGroupRow(g, n, Boolean(state.openGroups[g.key]), function (on) { state.openGroups[g.key] = on; }, row));
+        });
+      } else shown.forEach(function (m) { mediaList.appendChild(row(m)); });
       if (!shown.length) mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files match these filters.' }));
     }
 
@@ -391,6 +398,7 @@
     Object.keys(filters).forEach(function (k) { filters[k].addEventListener('change', renderCalendar); });
     mediaFilter.addEventListener('change', renderMedia);
     kindFilter.addEventListener('change', renderMedia);
+    grouped.addEventListener('change', renderMedia);
 
     return loadConfig().then(function () {
       fillBuckets(root, 'lawsuit');
@@ -476,6 +484,80 @@
         h('label', { class: 'social-mini-label', text: 'Alt text' }), alt,
         h('div', { class: 'row-actions' }, [start, postSel, save, h('a', { class: 'btn-small', href: m.url + '?download=1', text: 'Download' }), del]),
       ]),
+    ]);
+  }
+
+  /**
+   * What a library file belongs with, read from its name: "15-Fourteen-Lawsuits-Square.mp4" is the 15 Square
+   * version of "Fourteen Lawsuits". Sizes, lengths, slide and version numbers say which one it is.
+   */
+  function mediaFamily(m) {
+    var name = m.name.replace(/\.[a-z0-9]+$/i, ''); var which = [];
+    var number = /^(\d{1,2})-(?=\D)/.exec(name);
+    if (number) { which.push(number[1]); name = name.slice(number[0].length); }
+    var words = name.replace(/[-_\s]+/g, ' ').trim().split(' ');
+    if (words.length > 2 && /^accessrank$/i.test(words[0]) && /-/.test(name)) words.shift();
+    var tail = [];
+    while (words.length > 1) {
+      var last = words[words.length - 1];
+      if (/^(square|portrait|story|landscape|vertical|horizontal|feed)$/i.test(last) || /^\d{1,2}[x×]\d{1,2}$/i.test(last) || /^\d{1,3}s$/i.test(last) || /^v\d{1,2}$/i.test(last)) tail.unshift(words.pop());
+      else if (words.length > 2 && /^\d{1,2}$/.test(last) && /^slide$/i.test(words[words.length - 2])) { tail.unshift('Slide ' + words.pop()); words.pop(); }
+      else break;
+    }
+    var title = words.join(' ');
+    return { key: mediaKind(m) + '|' + title.toLowerCase(), title: title, which: which.concat(tail).join(' ') || 'Original' };
+  }
+
+  /** Files that are versions of one another, in the order the library gives them. */
+  function mediaGroups(files) {
+    var by = {}; var groups = [];
+    files.forEach(function (m) {
+      var f = mediaFamily(m);
+      if (!by[f.key]) { by[f.key] = { key: f.key, title: f.title, files: [] }; groups.push(by[f.key]); }
+      by[f.key].files.push({ m: m, which: f.which });
+    });
+    return groups;
+  }
+
+  /** One group: what it is and every version side by side. The files' own controls open underneath. */
+  function mediaGroupRow(g, n, isOpen, opened, makeRow) {
+    var files = g.files; var one = files.length === 1; var first = files[0].m;
+    var bytes = files.reduce(function (t, f) { return t + (f.m.bytes || 0); }, 0);
+    var used = files.filter(function (f) { return (f.m.usedIn || []).length; }).length;
+    var out = files.filter(function (f) { return wasPosted(f.m); }).length;
+    var bare = files.filter(function (f) { return !(f.m.altText || '').trim(); }).length;
+    var title = one ? first.name : g.title;
+    var kind = { video: 'Video', finished: 'Finished image', photo: 'Photo' }[mediaKind(first)];
+    function some(k, all, part) { return k === files.length ? all : k + ' of ' + files.length + ' ' + part; }
+    var strip = h('ul', { class: 'media-strip', 'aria-label': 'Versions of ' + title });
+    files.forEach(function (f) {
+      var pic = mediaThumb(f.m); pic.className = 'media-strip-pic';
+      if (f.m.kind === 'video') { pic.setAttribute('aria-hidden', 'true'); pic.removeAttribute('aria-label'); pic.tabIndex = -1; } else pic.alt = '';
+      strip.appendChild(h('li', {}, [h('a', { href: f.m.url, target: '_blank', rel: 'noopener', title: f.m.name }, [
+        pic, h('span', { class: 'media-strip-label', text: one ? 'Open' : f.which }), h('span', { class: 'visually-hidden', text: ': open ' + f.m.name + ' full size in a new tab' }),
+      ])]));
+    });
+    var inside = h('ul', { class: 'social-media-list media-group-files', id: 'mg-' + n, hidden: true });
+    var toggle = h('button', { class: 'btn-small media-group-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'mg-' + n });
+    function show(on) {
+      if (on && !inside.firstChild) files.forEach(function (f) { inside.appendChild(makeRow(f.m)); });
+      inside.hidden = !on; toggle.setAttribute('aria-expanded', String(on));
+      clear(toggle);
+      toggle.appendChild(document.createTextNode((on ? 'Hide ' : 'Show ') + (one ? 'details' : files.length + ' files')));
+      toggle.appendChild(h('span', { class: 'visually-hidden', text: ': ' + title }));
+    }
+    toggle.addEventListener('click', function () { var on = inside.hidden; show(on); opened(on); });
+    show(isOpen);
+    return h('li', { class: 'media-group' }, [
+      h('div', { class: 'media-group-head' }, [
+        h('div', { class: 'media-group-text' }, [
+          h('p', { class: 'file-name', text: title }),
+          h('p', { class: 'file-meta', text: kind + (one ? '' : ' · ' + files.length + ' versions') + ' · ' + formatBytes(bytes) }),
+          h('p', { class: 'file-meta', text: (out ? some(out, 'Posted', 'posted') : used ? some(used, 'In a post', 'in a post') : 'Not used in a post yet') + (bare ? ' · ' + (one ? 'Needs alt text' : bare + ' of ' + files.length + ' need alt text') : '') }),
+        ]),
+        strip, toggle,
+      ]),
+      inside,
     ]);
   }
 

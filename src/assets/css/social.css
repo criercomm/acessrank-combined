@@ -48,6 +48,16 @@
 .social-media-list { list-style: none; margin: 14px 0 0; padding: 0; }
 .social-media-row { display: grid; grid-template-columns: 140px 1fr; gap: 18px; padding: 14px 0; border-top: 1px solid var(--hairline); }
 .social-thumb { width: 140px; height: 105px; object-fit: cover; border-radius: 6px; border: 1px solid var(--hairline); background: var(--surface); }
+.media-group { border-top: 1px solid var(--hairline); padding: 16px 0; }
+.media-group-head { display: grid; grid-template-columns: minmax(0, 1fr) auto 124px; gap: 24px; align-items: center; }
+.media-group-text p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.media-group-toggle { justify-self: end; }
+.media-strip { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 12px 14px; margin: 0; padding: 0; list-style: none; }
+.media-strip a { display: block; color: var(--text-muted); font-size: 12px; line-height: 1.5; text-align: center; text-decoration: none; }
+.media-strip a:hover, .media-strip a:focus-visible { color: var(--text); text-decoration: underline; }
+.media-strip-pic { display: block; width: auto; min-width: 48px; max-width: 200px; height: 104px; margin: 0 auto 4px; border-radius: 4px; background: var(--surface); }
+.media-group-files { margin: 14px 0 0; padding-left: 24px; }
+.media-group-files .social-thumb { object-fit: contain; }
 .social-media-main textarea { width: 100%; }
 .social-media-main .row-actions { margin-top: 8px; flex-wrap: wrap; }
 .social-mini-label { display: block; font-size: 12px; color: var(--text-muted); margin: 6px 0 4px; }
@@ -266,7 +276,12 @@
   .social-cal-nodel { display: none; }
   .social-slide, .social-blog-panes, .social-new { grid-template-columns: 1fr; }
   .social-slide-preview { position: static; }
-  .social-media-row { grid-template-columns: minmax(0, 1fr); }
+  .social-media-row, .media-group-head { grid-template-columns: minmax(0, 1fr); }
+  .media-group-head { gap: 12px; }
+  .media-strip { justify-content: flex-start; }
+  .media-strip-pic { height: 84px; max-width: 150px; }
+  .media-group-toggle { justify-self: start; }
+  .media-group-files { padding-left: 0; }
   .social-media-main .row-actions select { min-width: 0; max-width: 100%; }
 }
 .field.field--check { flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; }
