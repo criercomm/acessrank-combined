@@ -1,0 +1,42 @@
+/*
+ * food.js: behaviour for /food only. Plays the silent animations while they are on screen and gives
+ * each a pause button (WCAG 2.2.2). data-food-loop="once" plays a clip under five seconds one time, so it needs no button. Visitors who ask for less motion get a still picture and a play button.
+ * Every selector is page-specific, so it is a no-op on every other page.
+ */
+(function () {
+  'use strict';
+  var loops = document.querySelectorAll('[data-food-loop]');
+  if (!loops.length) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  Array.prototype.forEach.call(loops, function (box) {
+    var video = box.querySelector('video');
+    var once = box.getAttribute('data-food-loop') === 'once';
+    var button = (box.closest('section') || box).querySelector('.fd-pause');
+    var stopped = reduce; // true once the visitor (or their motion setting) says no
+    var visible = false;
+
+    function label() { if (button) button.textContent = stopped ? 'Play animation' : 'Pause animation'; }
+    function sync() {
+      if (visible && !stopped && !(once && video.ended)) {
+        var p = video.play();
+        // A browser that refuses autoplay (low power mode) leaves the button offering Play.
+        if (p && p.catch) p.catch(function (err) { if (err && err.name === 'NotAllowedError') { stopped = true; still(); label(); } });
+      } else { video.pause(); }
+    }
+    function still() { if (video.dataset.still) video.poster = video.dataset.still; }
+    if (reduce) still();
+    if (once) button = null;
+    if (button) {
+      button.hidden = false;
+      label();
+      button.addEventListener('click', function () { stopped = !stopped; label(); sync(); });
+    }
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        visible = entries[entries.length - 1].isIntersecting;
+        sync();
+      }, { threshold: 0.25 }).observe(box);
+    } else { visible = true; sync(); }
+  });
+})();

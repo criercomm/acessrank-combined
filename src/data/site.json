@@ -210,6 +210,32 @@
       "dateModified": "2026-10-27"
     },
     {
+      "file": "food.html",
+      "url": "/food",
+      "layout": "page",
+      "title": "Accessrank for Food & Beverage | Can every shopper check out?",
+      "description": "Food and beverage stores get sued when blind shoppers can't buy. We test the path to purchase, fix your store's code, and test it again every month.",
+      "schema": [
+        "FAQPage"
+      ],
+      "priority": "0.7",
+      "changefreq": "monthly",
+      "datePublished": "2026-12-28",
+      "dateModified": "2026-12-28",
+      "faq": [
+        {"q": "Isn't an accessibility scan enough?", "a": "No. A scan checks one page at a time for problems software can see. It can't tell you whether someone can choose a product, fix a mistake at checkout and place the order. That's why we also shop your store with only a keyboard, and why we're extending that test through checkout."},
+        {"q": "What can the checkout test do today?", "a": "Today our automated test goes from your menu to your cart. Testing through to order confirmation, with real screen readers and an AI shopper, is in development with our beta stores. If you need checkout tested now, a person can do it as part of human testing, which is an add-on."},
+        {"q": "What does onboarding cost?", "a": "It depends on the work, so we quote it for your store. Fixing a small existing store starts at $1,500. A custom-built store, designed to be accessible from the start, starts at $8,000. After that, the monthly plan is $249."},
+        {"q": "Is human testing included in the monthly price?", "a": "No. It's an add-on, and we quote it for your store when you ask. Tell us what you need tested and why, such as a lawsuit or a retail buyer's request, and we'll send you a price."},
+        {"q": "My nutrition facts are in a product photo. Is that a problem?", "a": "Yes. A screen reader can't read words inside a photo, so a blind or partially sighted shopper can't check the ingredients or allergens. We turn the label into real text on your product page, and a person checks it against the package."},
+        {"q": "Will this change how my store looks?", "a": "Most fixes happen in the code, where shoppers never see them. Anything visual, such as adding a nutrition facts section to a product page, needs your approval first."},
+        {"q": "Do you only work with Shopify stores?", "a": "No. We work with Shopify, WooCommerce, BigCommerce, WordPress and custom-built stores."},
+        {"q": "Is this an accessibility widget?", "a": "No. A widget sits on top of your store and leaves the problems underneath. We fix the store's own code."},
+        {"q": "Can I still be sued?", "a": "Yes. No service can promise you won't be. Fixing the barriers gives a complaint less to stand on, and your dated record shows the work you've done. Accessrank is not a law firm, and this is not legal advice."},
+        {"q": "Will accessibility fixes improve my search rankings?", "a": "We don't promise that. Clear text and descriptions give Google and AI assistants more to read, which can help, but rankings depend on many other things."}
+      ]
+    },
+    {
       "file": "overlays.html",
       "url": "/overlays",
       "layout": "page",
@@ -434,7 +460,7 @@
       "description": "Every statistic on the Accessrank site, with the claim it supports and a link to the source: CDC, UsableNet, WebAIM, the FTC and others.",
       "priority": "0.3",
       "changefreq": "monthly",
-      "dateModified": "2026-10-29"
+      "dateModified": "2026-12-28"
     },
     {
       "file": "client-login.html",

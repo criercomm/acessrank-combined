@@ -1,0 +1,149 @@
+/*
+ * food.css: the /food landing page (Accessrank for Food & Beverage). It builds on the /overlays and
+ * /widgets styles (.ov, .ov-wg); everything here is scoped under .fd so no other page changes.
+ */
+.fd .ov-hero-in{align-items:center}
+.fd .ov-hero-h{font-size:clamp(36px,4.3vw,62px)}
+.fd-loop video,.fd-video{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;background:#14142A}
+.fd .ov-hero-pic video{max-height:620px;object-fit:cover}
+.fd .fd-pause{display:block;min-height:44px;margin:4px 0 0 auto;padding:0;font:inherit;font-size:15px;font-weight:600;color:var(--ov-faint);background:none;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.fd .fd-pause[hidden]{display:none}
+.fd .fd-pause:hover{color:var(--ov-ax)}
+.fd .ov-s27{margin-bottom:16px}
+/* The check form fills its card instead of sitting in a narrow column. */
+.fd .audit-top{display:block}
+.fd .audit-action{margin-top:20px;max-width:none}
+.fd-lead{margin:0;font-size:19px;line-height:1.6;color:var(--ov-muted)}
+
+/* Shelf: the photo runs edge to edge; the words sit on its blank wall. The picture is light in both themes, so its text is always dark. */
+.fd-shelf{position:relative;background:#E9E2D8;overflow:hidden}
+.fd-shelf img{display:block;width:100%;height:auto;aspect-ratio:2000/1130;object-fit:cover;object-position:50% 0}
+.fd-shelf-copy{position:absolute;inset:0 0 auto;padding:clamp(28px,3.6vw,56px) var(--edge) 0}
+.fd .fd-shelf-copy h2{margin:0 0 10px;font-size:clamp(30px,3.3vw,56px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:#14142A}
+.fd .fd-shelf-copy p{margin:0;font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:#2B2B40}
+
+/* Media beside words */
+.fd-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center;padding:96px var(--edge)}
+.fd-transcript{margin-top:28px;border-top:1px solid var(--ov-border);border-bottom:1px solid var(--ov-border);padding:14px 0}
+.fd-transcript summary{display:flex;justify-content:space-between;align-items:center;font-weight:600;color:var(--ov-heading)}
+.fd-transcript p{margin:12px 0 0;font-size:16px}
+.fd .fd-steps{margin:32px 0 0;padding:0;list-style:none;counter-reset:s}
+.fd-steps li{counter-increment:s;display:grid;align-content:start;grid-template-columns:44px 1fr;column-gap:8px;padding:0 0 26px}
+.fd-steps li:last-child{padding-bottom:0}
+.fd-steps li::before{content:counter(s);grid-row:1 / span 2;font-size:32px;font-weight:800;line-height:1;color:var(--ov-ax)}
+.fd-steps h3{margin:0 0 6px;font-size:21px;color:var(--ov-heading)}
+.fd-steps p{margin:0}
+
+/* The six food problems: an open list, no boxes */
+.fd-list{margin:0;display:grid;grid-template-columns:1fr 1fr;column-gap:72px}
+.fd-list div{border-top:1px solid var(--ov-border);padding:22px 0 26px}
+.fd-list dt{margin:0 0 6px;font-size:21px;font-weight:700;color:var(--ov-heading)}
+.fd-list dd{margin:0;color:var(--ov-muted)}
+
+/* Jar: photo fills its half to the page edge */
+.fd-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+.fd-split-pic{display:block;position:relative;min-height:640px;background:#F4EBDD}
+.fd-split-pic :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+.fd-split{--fd-out:max(64px,calc((200% - 1280px) / 2 + 64px))} /* the page margin, worked out from a half-width column */
+.fd-split-copy{padding:80px var(--fd-out) 80px 72px;align-self:center}
+.fd-stats{display:grid;grid-template-columns:auto auto;justify-content:start;gap:40px;margin:36px 0 0}
+.fd-stats .ov-s32{max-width:210px}
+.fd .fd-split .ov-src{margin-top:18px}
+.fd-after{margin:28px 0 0;font-weight:600}
+
+/* Photo on the right: the sign-and-ramp section */
+.fd-split--right .fd-split-pic{order:2}
+.fd-split--right .fd-split-pic img{object-position:50% 72%}
+.fd-split--right .fd-split-copy{padding:80px 72px 80px var(--fd-out)}
+.fd .fd-ramp-h{margin:0 0 20px;font-size:clamp(32px,3.7vw,54px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading)}
+.fd-ramp-h span{display:block}
+.fd .fd-ramp-h .ov-hl-accent{color:var(--ov-ax)}
+.fd .fd-steps--across{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:48px}
+.fd-steps--across li{padding:0}
+
+/* Lawsuit figures under the hero */
+.fd-risk{padding:80px var(--edge)}
+.fd-risk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;margin-top:40px}
+.fd .fd-risk .fd-stage-h{font-size:clamp(21px,1.6vw,26px);line-height:1.3;color:var(--ov-heading)}
+.fd-risk-foot{margin-top:36px}
+.fd .fd-risk .ov-src a{color:var(--ov-faint);text-decoration:underline}
+.fd .fd-risk .ov-src a:hover{color:var(--ov-ax)}
+.fd-risk-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+.fd .fd-risk .ov-s31{font-size:clamp(34px,2.85vw,44px)}
+.fd .fd-risk .ov-src{margin-top:10px}
+
+/* The checkout test: the page's centrepiece */
+.fd-test{background:var(--ov-alt);border-top:1px solid var(--ov-hair);border-bottom:1px solid var(--ov-hair);padding:96px var(--edge)}
+.fd .fd-test-h{margin:0 0 20px;font-size:clamp(32px,4.2vw,60px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading);text-wrap:balance}
+.fd-test-film{margin-top:44px}
+.fd .fd-test-film video{aspect-ratio:2/1;background:#0C1330}
+.fd-film-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;font-size:15px;color:var(--ov-faint)}
+.fd-film-foot p{margin:0}
+.fd .fd-film-foot .fd-pause{flex:none;margin:4px 0 0}
+.fd-stages{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;margin-top:48px}
+.fd .fd-stage-h{margin:0 0 20px;font-size:26px;letter-spacing:-.01em;color:var(--ov-ax)}
+.fd-stages dl{margin:0}
+.fd-stages dl div{border-top:1px solid var(--ov-border);padding:18px 0 20px}
+.fd-stages dt{margin:0 0 4px;font-size:19px;font-weight:700;color:var(--ov-heading)}
+.fd-stages dd{margin:0;color:var(--ov-muted)}
+.fd-test-cta{margin:28px 0 0}
+.fd-test-cta .btn{display:inline-block}
+.fd .fd-pause--left{margin:24px 0 0}
+
+/* Plan */
+.fd-plan{padding:96px var(--edge)}
+.fd-plan-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:72px;align-items:start}
+.fd .fd-amount{margin:18px 0 6px;font-size:clamp(64px,7vw,104px);font-weight:800;letter-spacing:-.045em;line-height:1;color:var(--ov-ax)}
+.fd-amount span{font-size:24px;font-weight:600;letter-spacing:0;color:var(--ov-muted)}
+.fd-price-note{margin:0 0 6px}
+.fd-price .btn{margin-top:20px}
+.fd-price .btn{display:inline-block}
+.fd .fd-gets{margin:0;padding:0;list-style:none;font-size:19px}
+.fd-gets li{border-top:1px solid var(--ov-border);padding:18px 0}
+.fd-gets li:last-child{border-bottom:1px solid var(--ov-border)}
+.fd-gets strong,.fd-gets strong a{color:var(--ov-heading)}
+.fd-onboard{margin-top:64px}
+.fd .fd-onboard .fd-stage-h{color:var(--ov-heading)}
+.fd-onboard-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px}
+.fd-onboard-row>div{border-top:1px solid var(--ov-border);padding-top:20px}
+.fd .fd-onboard h4{margin:0 0 10px;font-size:21px;color:var(--ov-heading)}
+.fd .fd-onboard .ov-s31{font-size:clamp(40px,4vw,56px)}
+.fd-onboard-row p{margin:0}
+.fd-onboard-note{margin:24px 0 0;color:var(--ov-muted)}
+.fd-plan-foot{margin:32px 0 0;color:var(--ov-muted)}
+
+/* Shopper: full-width photo. It is dark in both themes, so its text is always light. */
+.fd-shopper{position:relative;background:#17181C;overflow:hidden}
+.fd-shopper img{display:block;width:100%;height:auto;min-height:600px;max-height:820px;object-fit:cover;object-position:100% 40%}
+.fd-shopper-copy{position:absolute;left:var(--edge);top:0;bottom:0;width:min(40%,560px);display:flex;flex-direction:column;justify-content:center;isolation:isolate}
+.fd-shopper-copy::before{content:"";position:absolute;z-index:-1;inset:0 -56px 0 -100vw;background:#14142A}
+.fd .fd-shopper-copy h2{margin:0 0 16px;font-size:clamp(28px,3.1vw,44px);font-weight:700;letter-spacing:-.02em;line-height:1.12;color:#fff}
+.fd-shopper-copy p{margin:0;font-size:18px;line-height:1.6;color:#E6E3DB}
+.fd-story .fd-lead{font-size:21px}
+
+@media (max-width:860px){
+  .fd .ov-hero-h{font-size:clamp(32px,9.4vw,60px)}
+  .fd-hero .fd-loop{margin-bottom:26px}
+  .fd-row,.fd-split,.fd-plan-in,.fd-list{grid-template-columns:minmax(0,1fr)}
+  .fd-onboard-row{grid-template-columns:minmax(0,1fr);gap:28px}
+  .fd-stages{grid-template-columns:minmax(0,1fr);gap:44px}
+  .fd-risk{padding:64px var(--edge)}
+  .fd-risk-cols{grid-template-columns:minmax(0,1fr);gap:44px}
+  .fd-risk-row{grid-template-columns:minmax(0,1fr);gap:26px}
+  .fd-test{padding:64px var(--edge)}
+  .fd .fd-test-film video{aspect-ratio:1/1}
+  .fd-row{gap:36px;padding:64px var(--edge)}
+  .fd-shelf-copy{position:static;padding:40px var(--edge) 24px}
+  .fd-shelf{display:flex;flex-direction:column-reverse}
+  .fd-shelf img{aspect-ratio:1/1;object-position:50% 100%}
+  .fd-split-pic{min-height:0;aspect-ratio:1/1}
+  .fd-split-copy,.fd-split--right .fd-split-copy{padding:48px var(--edge) 64px}
+  .fd-split--right .fd-split-pic{order:0}
+  .fd .fd-steps--across{grid-template-columns:minmax(0,1fr);gap:28px}
+  .fd-stats{gap:28px}
+  .fd-plan{padding:64px var(--edge)}
+  .fd-plan-in{gap:44px}
+  .fd-shopper-copy{position:static;width:auto;padding:44px var(--edge) 56px;background:#14142A}
+  .fd-shopper-copy::before{content:none}
+  .fd-shopper img{min-height:0;aspect-ratio:4/3;object-position:88% 40%}
+}
