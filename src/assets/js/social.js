@@ -233,7 +233,7 @@
     var kindFilter = root.querySelector('[data-media-kind]');
     var mediaList = root.querySelector('[data-media-list]');
     var grouped = root.querySelector('[data-media-grouped]');
-    var state = { posts: [], media: [], connections: {}, openGroups: {} };
+    var state = { posts: [], media: [], connections: {}, library: { tabs: {}, open: null } };
     var openEditor = postDialog(status, function () { return state.media; }, function () { return load(); });
 
     function askDelete(p, opener) {
@@ -331,10 +331,13 @@
       if (!state.media.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
       var shown = state.media.filter(function (m) { return (!mediaFilter.value || mediaState(m) === mediaFilter.value) && (!kindFilter.value || mediaKind(m) === kindFilter.value); });
       function row(m) { return mediaRow(m, state.posts, status, load, openEditor); }
+      mediaList.classList.toggle('media-grid', grouped.checked);
       if (grouped.checked) {
         // What was open stays open when the list is drawn again, so saving a file doesn't lose its place.
+        var closeLast = null;
         mediaGroups(shown).forEach(function (g, n) {
-          mediaList.appendChild(mediaGroupRow(g, n, Boolean(state.openGroups[g.key]), function (on) { state.openGroups[g.key] = on; }, row));
+          mediaGroupItem(g, n, state.library, row, function (show) { if (closeLast && closeLast !== show) closeLast(false); closeLast = show; })
+            .forEach(function (li) { mediaList.appendChild(li); });
         });
       } else shown.forEach(function (m) { mediaList.appendChild(row(m)); });
       if (!shown.length) mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files match these filters.' }));
@@ -519,46 +522,89 @@
     return groups;
   }
 
-  /** One group: what it is and every version side by side. The files' own controls open underneath. */
-  function mediaGroupRow(g, n, isOpen, opened, makeRow) {
-    var files = g.files; var one = files.length === 1; var first = files[0].m;
+  var SIZE_ORDER = ['square', 'portrait', 'story', 'vertical', 'landscape'];
+  function sizeRank(which) {
+    which = which.replace(/16[x×]9/, 'landscape').replace(/4[x×]5/, 'portrait');
+    for (var i = 0; i < SIZE_ORDER.length; i++) if (which.toLowerCase().indexOf(SIZE_ORDER[i]) >= 0) return i;
+    return SIZE_ORDER.length;
+  }
+
+  /**
+   * One ad in the library: a single picture, with a tab for each size it comes in. `keep` remembers the tab and
+   * whether the details are open, so both survive the list being drawn again. Returns the item and its details,
+   * which take the full width under the row.
+   */
+  function mediaGroupItem(g, n, keep, makeRow, onlyOpen) {
+    var files = g.files.map(function (f, i) { return { m: f.m, which: f.which, i: i }; })
+      .sort(function (a, b) { return sizeRank(a.which) - sizeRank(b.which) || a.i - b.i; });
+    var one = files.length === 1;
     var bytes = files.reduce(function (t, f) { return t + (f.m.bytes || 0); }, 0);
     var used = files.filter(function (f) { return (f.m.usedIn || []).length; }).length;
     var out = files.filter(function (f) { return wasPosted(f.m); }).length;
     var bare = files.filter(function (f) { return !(f.m.altText || '').trim(); }).length;
-    var title = one ? first.name : g.title;
-    var kind = { video: 'Video', finished: 'Finished image', photo: 'Photo' }[mediaKind(first)];
+    var title = one ? files[0].m.name : g.title;
+    var kind = { video: 'Video', finished: 'Finished image', photo: 'Photo' }[mediaKind(files[0].m)];
     function some(k, all, part) { return k === files.length ? all : k + ' of ' + files.length + ' ' + part; }
-    var strip = h('ul', { class: 'media-strip', 'aria-label': 'Versions of ' + title });
-    files.forEach(function (f) {
-      var pic = mediaThumb(f.m); pic.className = 'media-strip-pic';
-      if (f.m.kind === 'video') { pic.setAttribute('aria-hidden', 'true'); pic.removeAttribute('aria-label'); pic.tabIndex = -1; } else pic.alt = '';
-      strip.appendChild(h('li', {}, [h('a', { href: f.m.url, target: '_blank', rel: 'noopener', title: f.m.name }, [
-        pic, h('span', { class: 'media-strip-label', text: one ? 'Open' : f.which }), h('span', { class: 'visually-hidden', text: ': open ' + f.m.name + ' full size in a new tab' }),
-      ])]));
-    });
-    var inside = h('ul', { class: 'social-media-list media-group-files', id: 'mg-' + n, hidden: true });
-    var toggle = h('button', { class: 'btn-small media-group-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'mg-' + n });
+
+    var at = Math.max(0, files.map(function (f) { return f.m.id; }).indexOf(keep.tabs[g.key]));
+    var frame = h('div', { class: 'media-frame', id: 'mp-' + n });
+    var tabs = []; var list = null;
+    if (!one) {
+      frame.setAttribute('role', 'tabpanel');
+      list = h('div', { class: 'media-tabs', role: 'tablist', 'aria-label': 'Versions of ' + title });
+      files.forEach(function (f, i) {
+        var tab = h('button', { class: 'media-tab', type: 'button', role: 'tab', id: 'mt-' + n + '-' + i, 'aria-controls': 'mp-' + n, title: f.m.name, text: f.which });
+        tab.addEventListener('click', function () { pick(i); });
+        tab.addEventListener('keydown', function (e) {
+          var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: files.length - 1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault(); to = (to + files.length) % files.length; pick(to); tabs[to].focus();
+        });
+        tabs.push(tab); list.appendChild(tab);
+      });
+    }
+
+    var details = h('li', { class: 'media-details', id: 'md-' + n, hidden: true });
+    var toggle = h('button', { class: 'btn-small', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'md-' + n });
+    var item = h('li', { class: 'media-item' }, [
+      frame,
+      list || h('div'),
+      h('div', { class: 'media-item-text' }, [
+        h('p', { class: 'file-name', text: title }),
+        h('p', { class: 'file-meta', text: kind + (one ? '' : ' · ' + files.length + ' versions') + ' · ' + formatBytes(bytes) }),
+        h('p', { class: 'file-meta', text: (out ? some(out, 'Posted', 'posted') : used ? some(used, 'In a post', 'in a post') : 'Not used in a post yet') + (bare ? ' · ' + (one ? 'Needs alt text' : bare + ' of ' + files.length + ' need alt text') : '') }),
+      ]),
+      h('div', {}, [toggle]),
+    ]);
+
+    function fill() { clear(details); details.appendChild(h('ul', { class: 'social-media-list' }, [makeRow(files[at].m)])); }
     function show(on) {
-      if (on && !inside.firstChild) files.forEach(function (f) { inside.appendChild(makeRow(f.m)); });
-      inside.hidden = !on; toggle.setAttribute('aria-expanded', String(on));
+      if (on) fill();
+      details.hidden = !on; item.classList.toggle('is-open', on);
+      toggle.setAttribute('aria-expanded', String(on));
       clear(toggle);
-      toggle.appendChild(document.createTextNode((on ? 'Hide ' : 'Show ') + (one ? 'details' : files.length + ' files')));
+      toggle.appendChild(document.createTextNode(on ? 'Close' : 'Edit and use'));
       toggle.appendChild(h('span', { class: 'visually-hidden', text: ': ' + title }));
     }
-    toggle.addEventListener('click', function () { var on = inside.hidden; show(on); opened(on); });
-    show(isOpen);
-    return h('li', { class: 'media-group' }, [
-      h('div', { class: 'media-group-head' }, [
-        h('div', { class: 'media-group-text' }, [
-          h('p', { class: 'file-name', text: title }),
-          h('p', { class: 'file-meta', text: kind + (one ? '' : ' · ' + files.length + ' versions') + ' · ' + formatBytes(bytes) }),
-          h('p', { class: 'file-meta', text: (out ? some(out, 'Posted', 'posted') : used ? some(used, 'In a post', 'in a post') : 'Not used in a post yet') + (bare ? ' · ' + (one ? 'Needs alt text' : bare + ' of ' + files.length + ' need alt text') : '') }),
-        ]),
-        strip, toggle,
-      ]),
-      inside,
-    ]);
+    function pick(i) {
+      at = i; keep.tabs[g.key] = files[i].m.id;
+      var f = files[i]; var pic = mediaThumb(f.m); pic.className = 'media-pic';
+      if (f.m.kind === 'video') { pic.setAttribute('aria-hidden', 'true'); pic.removeAttribute('aria-label'); pic.tabIndex = -1; } else pic.alt = '';
+      clear(frame);
+      frame.appendChild(h('a', { href: f.m.url, target: '_blank', rel: 'noopener', title: 'Open full size' }, [pic, h('span', { class: 'visually-hidden', text: 'Open ' + f.m.name + ' full size in a new tab' })]));
+      tabs.forEach(function (t, k) { t.setAttribute('aria-selected', String(k === i)); t.tabIndex = k === i ? 0 : -1; });
+      if (tabs[i]) frame.setAttribute('aria-labelledby', tabs[i].id);
+      if (!details.hidden) fill();
+    }
+    toggle.addEventListener('click', function () {
+      var on = details.hidden;
+      if (on) onlyOpen(show); // one at a time, so the details always sit under the row they belong to
+      show(on); keep.open = on ? g.key : null;
+    });
+    pick(at);
+    show(keep.open === g.key);
+    if (keep.open === g.key) onlyOpen(show);
+    return [item, details];
   }
 
   /* ================================================= Instagram preview === */
