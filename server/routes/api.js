@@ -261,6 +261,8 @@ function publicScan(result) {
     },
     // Absent on results cached before agent readiness existed; the dialog hides the section then.
     agent: result.agent ?? null,
+    // Suggestions for AI assistants and Google. Never part of a score; absent on older cached results.
+    aiTips: (result.aiTips ?? []).map((t) => ({ id: t.id, title: t.title, detail: t.detail })),
     // Google Lighthouse accessibility score (PageSpeed Insights). Null when unavailable; the dialog hides the bar.
     lighthouse: result.lighthouse ? { accessibility: result.lighthouse.accessibility } : null,
     // Null unless a food product page was opened; the dialog hides the section then.

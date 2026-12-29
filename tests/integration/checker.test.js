@@ -75,6 +75,10 @@ test('the check records the lead and returns the full results', async () => {
   assert.ok(r.body.accessibility.issues.every((i) => Array.isArray(i.where)));
   assert.ok(r.body.accessibility.issues.some((i) => i.where.length));
   assert.equal(r.body.nutrition.state, 'photo');
+  // Suggestions for AI assistants come back in plain words, and the shop has neither product data nor llms.txt.
+  assert.deepEqual(r.body.aiTips.map((t) => t.id), ['productData', 'llmsTxt']);
+  // They never touch a score: the AI score is still the share of its own checks that passed.
+  assert.equal(r.body.agent.score, Math.round((r.body.agent.passed / r.body.agent.total) * 100));
 });
 
 test('the closing form adds a name and note to the same lead', async () => {

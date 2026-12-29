@@ -18,3 +18,6 @@ node_modules/wasm-feature-detect/
 node_modules/webidl-conversions/
 node_modules/whatwg-url/
 node_modules/zlibjs/
+# The screen reader listening tool installs its own packages and is never part of the site.
+tools/listen/node_modules/
+tools/listen/results/

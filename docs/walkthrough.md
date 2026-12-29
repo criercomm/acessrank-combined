@@ -43,6 +43,10 @@ Each finding has a pattern ID from the Human Testing Pattern Library, the WCAG c
 | P17 | A suggested item in the cart that can't be added says so |
 | P18 | Email, name, phone and address fields are marked for autofill |
 | P19 | Tab follows what's on screen: no hand-set tab positions, no backwards steps along a row or up a column |
+| P20 | An open cookie banner never completely covers what Tab lands on (phone and computer size) |
+| P21 | Form boxes have a label people can see, not only a hint that disappears |
+| P22 | The hint inside a form box is dark enough to read (4.5:1) |
+| P23 | At 320px wide (400% zoom) the page doesn't scroll sideways or cut off words |
 | AXE | Any axe rule that fails in a state the page-load check never sees |
 
 ## Quick view, the empty cart and tab order (0.4)
@@ -63,6 +67,32 @@ Each finding has a pattern ID from the Human Testing Pattern Library, the WCAG c
   more than 24px above. Fixed and sticky bars, running animations and carousels are skipped. Three or more
   backwards steps make it medium, fewer make it low. Proven on the practice store only.
 
+## Cookie banners, form boxes and enlarged text (0.5)
+
+Found by hand on accessrank.ai/food in December 2026, where axe reported nothing. P20 to P23 are our own numbers,
+not from the Human Testing Pattern Library.
+
+- **Cookie banner** (`bannerCheck`, P20, WCAG 2.4.11). The rest of the walk closes the banner first. This step opens
+  the home page as a new visitor, at phone and then computer size, closes any newsletter pop-up, leaves the banner
+  open and presses Tab up to 90 times. A control counts only when nine points across the part of it on screen are
+  all under the banner, and it is looked at again half a second later in case the page was still scrolling. A banner
+  that fills more than 60% of the screen is noted, not judged: it has to be answered first. Many stores only show a
+  banner to visitors from certain places, so "No cookie banner appeared" is a normal result.
+- **Visible label** (`formBoxChecks`, P21, WCAG 3.3.2). Counts a visible `<label>`, `aria-labelledby` text, a floating
+  label, or words right above or beside the box. Search and quantity boxes are left out. One box beside its own button
+  (a newsletter sign-up) is an accepted technique, so it is reported as a low best practice, not a failure.
+- **Hint text** (`formBoxChecks`, P22, WCAG 1.4.3). The colour of the placeholder against its box. axe doesn't
+  report it. Boxes on a photo or gradient are skipped.
+- **Enlarged text** (`reflowCheck`, P23, WCAG 1.4.10). The home and product pages at 320px wide. Carousels, tables,
+  maps and strips that scroll by themselves are left out.
+
+The two new steps run last, so a slow store loses them rather than its cart tests. The budget is now 180 seconds.
+Checked on the practice store and on our own food page: the version before the fixes gives six findings, the version
+after gives none. Not yet run on a client's live store.
+
+**To fix P20:** while the banner shows, give the page room for it, for example
+`html:has(.banner:not([hidden])) { scroll-padding-bottom: 240px }` and the same `padding-bottom` on `body`.
+
 ## Whose code a finding is in (0.4.1)
 
 Each finding carries `owner: { kind: 'theme' | 'app' | 'platform', name }`, judged from the element's address
@@ -74,8 +104,8 @@ step) is counted as the theme's.
 
 Carousel duplicates (`slick-cloned`, `swiper-slide-duplicate` and the like) no longer add to a finding's count.
 "Quick add" and "Quick buy" buttons are only opened as a quick view when they declare a pop-up
-(`aria-haspopup`, or inside `modal-opener`); otherwise they would put an item in the cart. The budget is
-150 seconds.
+(`aria-haspopup`, or inside `modal-opener`); otherwise they would put an item in the cart. The budget
+is 180 seconds since 0.5.
 
 ## Products opened in place (0.4.2)
 
@@ -98,6 +128,8 @@ makes the walk behave as if the tab had crashed.
 ## What it can't do
 
 It is an automated keyboard walk-through, not human testing. It can't judge whether alt text describes the picture, whether reading order makes sense, whether an announcement says enough, or how a real screen reader behaves. It doesn't read text inside images (nutrition panels) and doesn't enter checkout. It must not be described as a conformance (VPAT) test. Stores behind a password or a bot check can't be walked; the step reports that instead of passing.
+
+To hear what NVDA or VoiceOver says on a store, use the separate listening tool in `tools/listen` (see its README).
 
 ## In the team portal
 
@@ -133,7 +165,7 @@ npm run walk -- https://example-store.com --json
 
 Tests: `node --test tests/integration/walkthrough.test.js` runs it against both practice stores (`tests/fixtures/walk-store`). The broken store must trip every check, and the fixed store must come back clean.
 
-A walk takes about 30 seconds on the practice store; real stores are slower. It shares the scanner's concurrency limit (`SCAN_CONCURRENCY`) and has its own 120-second budget.
+A walk takes about 30 seconds on the practice store; real stores are slower. It shares the scanner's concurrency limit (`SCAN_CONCURRENCY`) and has its own 180-second budget.
 
 ## Stores that aren't on Shopify (v0.3.0)
 

@@ -24,7 +24,8 @@ const require = createRequire(import.meta.url);
  * an email address, so it can't trigger a store's abandoned-checkout emails. (A "client" level
  * that walks checkout needs the store's permission and is not built yet.)
  *
- * Each result carries the pattern ID from the Human Testing Pattern Library (P01-P18), the WCAG
+ * Each result carries the pattern ID from the Human Testing Pattern Library (P01-P19) or one
+ * of our own (P20-P23), the WCAG
  * criterion, a plain-language title and the element it was found on. It is an automated keyboard
  * walk-through, not human testing: it can't judge alt-text quality, reading order or how a real
  * screen reader behaves, and it must not be described as a conformance (VPAT) test.
@@ -32,10 +33,14 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.4.5';
+export const WALK_VERSION = '0.5.0';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
+/** WCAG 1.4.10's test width: a phone with the page zoomed in, or a 1280px laptop window at 400%. */
+const NARROW = { width: 320, height: 640 };
+/** A store's cookie banner: where dismissConsent looks to close it, and what P20 leaves open. */
+const CONSENT = '[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[id*="pc__banner"],[id*="privacy-banner" i],[class*="analytics-choice" i],[aria-label*="cookie" i],[aria-label*="privacy" i],csm-cookie-consent';
 
 /** The library patterns this module can report, in plain language. */
 export const PATTERNS = {
@@ -57,6 +62,11 @@ export const PATTERNS = {
   P17: { wcag: '3.3.1', title: 'An action fails with no message', severity: 'medium' },
   P18: { wcag: '1.3.5', title: "A form field isn't marked for autofill", severity: 'medium' },
   P19: { wcag: '2.4.3', title: "Tab moves in a different order from what's on screen", severity: 'medium' },
+  // Our own, from testing the food page (Dec 2026).
+  P20: { wcag: '2.4.11', title: 'The cookie banner covers what the keyboard is on', severity: 'medium' },
+  P21: { wcag: '3.3.2', title: 'A form box has no visible label', severity: 'medium' },
+  P22: { wcag: '1.4.3', title: 'The hint inside a form box is too faint', severity: 'medium' },
+  P23: { wcag: '1.4.10', title: 'The page scrolls sideways when text is enlarged', severity: 'medium' },
   AXE: { wcag: '', title: 'Automated rule failure in a state the page-load check never sees', severity: 'medium' },
 };
 
@@ -238,6 +248,87 @@ function installHelpers() {
     [/\b(street|address)\b/i, 'address-line1'], [/^city$/i, 'address-level2'],
   ];
 
+  const TYPED = 'input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input[type="url"],input[type="number"],input[type="password"],input[type="search"],textarea';
+  /** Text a sighted shopper can see: not a 1px "visually hidden" label, not clipped away, not faded out. */
+  function shows(el) {
+    if (!visible(el) || !norm(el.innerText)) return false;
+    const range = document.createRange(); range.selectNodeContents(el);
+    const t = range.getBoundingClientRect();
+    if (t.width < 4 || t.height < 6) return false;
+    for (let n = el, k = 0; n && n !== document.body && k < 4; n = n.parentElement, k++) {
+      const st = getComputedStyle(n); const r = n.getBoundingClientRect();
+      if (Number(st.opacity) < 0.05 || /inset\((50|100)%/.test(st.clipPath) || (st.position === 'absolute' && /rect\(\s*[01]px/.test(st.clip))) return false;
+      if ((r.width < 4 || r.height < 4) && /(hidden|clip)/.test(st.overflow)) return false;
+    }
+    return t.right > 0;
+  }
+  /** Does anything on screen name this box: its label, what aria-labelledby points at, or text right beside or above it? */
+  function hasVisibleLabel(el) {
+    if (el.labels && [...el.labels].some(shows)) return true;
+    if ((el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).some((id) => { const t = document.getElementById(id); return t && shows(t); })) return true;
+    const box = el.getBoundingClientRect();
+    // Words in the element just before it (a <p> or <div> used as a label, not tied to the box in code).
+    for (let n = el, k = 0; n && k < 3 && n.tagName !== 'FORM' && n !== document.body; n = n.parentElement, k++) {
+      if (k && [...n.querySelectorAll(TYPED + ',select')].filter(visible).length > 1) break;
+      const prev = n.previousElementSibling;
+      if (!prev) continue;
+      if (prev.matches('h1,h2,h3,h4,h5,h6,button,a,script,style') || prev.querySelector(TYPED + ',select,button') || prev.matches(TYPED + ',select') || !shows(prev)) break;
+      const t = prev.getBoundingClientRect();
+      if ((t.bottom <= box.top + 6 && box.top - t.bottom < 48) || (t.right <= box.left + 6 && box.left - t.right < 48 && t.bottom > box.top && t.top < box.bottom)) return true;
+      break;
+    }
+    // Climb while the wrapper still holds only this box, then look at its words (a <span>Email</span> with no "for").
+    let wrap = el.parentElement;
+    for (let k = 0; wrap && k < 4 && wrap !== document.body && wrap.tagName !== 'FORM'; k++, wrap = wrap.parentElement) {
+      if ([...wrap.querySelectorAll(TYPED + ',select')].filter(visible).length > 1) break;
+      const walker = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const host = n.parentElement;
+        if (!/[a-z]{2}/i.test(n.textContent) || host.closest('button,a,[role="button"],script,style,noscript,textarea,select,[role="alert"],[role="status"]') || !shows(host)) continue;
+        const range = document.createRange(); range.selectNodeContents(n); const t = range.getBoundingClientRect();
+        const above = t.bottom <= box.top + 6 && box.top - t.bottom < 48 && t.left < box.right && t.right > box.left;
+        const beside = t.bottom > box.top && t.top < box.bottom && t.right <= box.left + 6 && box.left - t.right < 48;
+        const inside = t.top >= box.top - 4 && t.bottom <= box.bottom + 4 && t.left >= box.left && t.right <= box.right; // a floating label
+        if (above || beside || inside) return true;
+      }
+    }
+    return false;
+  }
+  /** P21 and P22, from testing the food page (Dec 2026): boxes named only by a hint, and hints too faint to read. */
+  function formBoxChecks(root, out) {
+    for (const el of root.querySelectorAll(TYPED)) {
+      if (!visible(el) || el.disabled || el.readOnly) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width < 40 || box.height < 12) continue; // hidden helper fields
+      const hint = norm(el.placeholder); const st = getComputedStyle(el); const ph = getComputedStyle(el, '::placeholder');
+      const hintShows = !!hint && !el.value && Number(ph.opacity) >= 0.05 && (!lum(ph.color) || lum(ph.color).a > 0.05);
+
+      if (hintShows) {
+        const behind = bgBehind(el);
+        const picture = st.backgroundImage !== 'none' && /gradient/.test(st.backgroundImage);
+        const fill = solid(st.backgroundColor) ? st.backgroundColor : behind && over(st.backgroundColor, behind);
+        if (fill && !picture) {
+          const r = ratio(over(withAlpha(ph.color, Number(ph.opacity) * Number(st.opacity)), fill), fill);
+          const px = parseFloat(ph.fontSize) || parseFloat(st.fontSize); const need = px >= 24 || (px >= 18.66 && Number(ph.fontWeight) >= 700) ? 3 : 4.5;
+          // Rounded the way the finding prints it, so "4.50:1, needs 4.5:1" can't happen.
+          if (r !== null && Math.round(r * 100) / 100 < need) out.push({ pattern: 'P22', element: describe(el), detail: `The hint "${hint.slice(0, 40)}" is ${r.toFixed(2)}:1 against its box; it needs ${need}:1.` });
+        }
+      }
+
+      // A search box beside its button, and a number between - and +, explain themselves.
+      const form = el.closest('form,[role="search"],[role="form"]');
+      if (el.type === 'search' || el.type === 'number' || el.closest('[role="search"],form[action*="search" i],predictive-search') || /^(q|s|search|quantity|qty|updates\[.*)$/i.test(el.name || '') || /quantity|qty|search/i.test(name(el))) continue;
+      if (el.value && !hint) continue; // prefilled, such as a share link
+      if (hasVisibleLabel(el)) continue;
+      const others = form ? [...form.querySelectorAll(TYPED + ',select')].filter((x) => visible(x) && x.getBoundingClientRect().width >= 40).length : 1;
+      const button = form && [...form.querySelectorAll('button,input[type="submit"]')].some(visible);
+      // One box beside a button that says what it's for is an accepted technique (W3C G167): good to fix, not a failure.
+      const lone = others === 1 && !!button;
+      const what = hintShows ? `Its only visible name is the hint "${hint.slice(0, 40)}", which disappears as soon as someone starts typing.` : 'Nothing on screen says what to type in it.';
+      out.push({ pattern: 'P21', element: describe(el), detail: what, ...(lone && hintShows ? { severity: 'low', bestPractice: true, wcag: '' } : {}) });
+    }
+  }
+
   /**
    * Checks added from the Freshé human test (Dec 2026): structure, alt text, disabled text, plain-text
    * buttons, more autofill, look-alike names, cart counts, mouse-only clicks and mouse-only carousels.
@@ -365,6 +456,8 @@ function installHelpers() {
       const ok = ac.some((tok) => tok === want || (want === 'tel' && tok.startsWith('tel')) || (want === 'name' && /name$/.test(tok)) || (want === 'address-line1' && /^(street-address|address-line\d)$/.test(tok)));
       if (!ok) out.push({ pattern: 'P18', element: describe(el), detail: `It asks for "${(label || byName).slice(0, 40)}" but isn't marked for autofill (autocomplete="${want}").` });
     }
+
+    formBoxChecks(root, out);
 
     // P08: two controls side by side with the same spoken name ("Page 2" on both the 2 and the › arrow).
     const groups = new Map();
@@ -608,6 +701,66 @@ function installHelpers() {
       try { extraChecks(root, pageLevel, all, out); } catch (e) { out.push({ pattern: 'NOTE', detail: String(e && e.message) }); }
       return out;
     },
+    /* --- the cookie banner (P20) -------------------------------------------- */
+    /** Mark the open cookie banner if it's pinned over the page, and say how much of the screen it takes. */
+    pinnedBanner(sel) {
+      for (const b of document.querySelectorAll(sel)) {
+        const parts = [b, ...(b.shadowRoot ? b.shadowRoot.querySelectorAll('*') : b.querySelectorAll('*'))].slice(0, 80);
+        const pinned = parts.find((n) => { if (!visible(n) || !/fixed|sticky/.test(getComputedStyle(n).position)) return false; const r = n.getBoundingClientRect(); return r.width > 80 && r.height > 30; });
+        if (!pinned) continue;
+        const r = pinned.getBoundingClientRect();
+        const inView = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+        if (inView < 2000) continue;
+        const host = b.shadowRoot ? b : pinned;
+        return { sel: W.__ar.mark(host, 'consent-banner'), share: inView / (innerWidth * innerHeight), element: describe(host) };
+      }
+      return null;
+    },
+    /** What has focus, and whether every part of it on screen is under the banner. */
+    underBanner(sel) {
+      const el = document.activeElement; const banner = document.querySelector(sel);
+      if (!el || el === document.body || el === document.documentElement) return { body: true };
+      if (!banner || !visible(banner) && !banner.shadowRoot) return { gone: true };
+      if (banner.contains(el) || el === banner) return { inside: true };
+      const r = el.getBoundingClientRect();
+      const x0 = Math.max(r.left, 0); const x1 = Math.min(r.right, innerWidth); const y0 = Math.max(r.top, 0); const y1 = Math.min(r.bottom, innerHeight);
+      let hidden = visible(el) && x1 - x0 > 2 && y1 - y0 > 2;
+      for (const fx of [0.02, 0.5, 0.98]) for (const fy of [0.04, 0.5, 0.96]) {
+        if (!hidden) break;
+        const hit = document.elementFromPoint(Math.min(x0 + (x1 - x0) * fx, innerWidth - 1), Math.min(y0 + (y1 - y0) * fy, innerHeight - 1));
+        hidden = !!hit && (hit === banner || banner.contains(hit));
+      }
+      return { hidden, element: describe(el) };
+    },
+    /* --- enlarged text (P23) ------------------------------------------------ */
+    /** At 320px wide: how far the page scrolls sideways, what causes it, and words cut off at the edge. */
+    reflow() {
+      const wide = innerWidth; const doc = document.documentElement; const body = document.body;
+      const clips = [doc, body].some((n) => /(hidden|clip)/.test(getComputedStyle(n).overflowX));
+      const extra = Math.max(doc.scrollWidth, clips ? 0 : body.scrollWidth) - doc.clientWidth;
+      const ALLOWED = 'table,pre,code,iframe,video,canvas,svg,map,[class*="map" i],[role="grid"],[role="toolbar"]'; // 1.4.10 allows these to need two directions
+      const off = [];
+      for (const el of body.querySelectorAll('*')) {
+        const r = el.getBoundingClientRect();
+        if (r.right <= wide + 8 || r.left >= wide - 8 || r.width < 4 || r.height < 4 || !visible(el) || el.closest(ALLOWED + ',[aria-hidden="true"]')) continue;
+        // Inside a carousel, a scrolling strip or anything else that clips or scrolls by itself: not the page's problem.
+        let own = false;
+        for (let n = el.parentElement; n && n !== body; n = n.parentElement) {
+          const st = getComputedStyle(n);
+          if (/(auto|scroll|hidden|clip)/.test(st.overflowX) && n.getBoundingClientRect().right <= wide + 8) { own = true; break; }
+        }
+        if (own || getComputedStyle(el).position === 'fixed') continue;
+        off.push({ el, over: Math.round(r.right - wide) });
+      }
+      // The innermost things that stick out say most: drop anything whose child sticks out just as far.
+      const deepest = off.filter((o) => !off.some((x) => x !== o && o.el.contains(x.el) && x.over >= o.over - 2)).sort((a, b) => b.over - a.over);
+      const texts = clips ? deepest.filter((o) => {
+        if (!norm(o.el.innerText)) return false;
+        const range = document.createRange(); range.selectNodeContents(o.el);
+        return [...range.getClientRects()].some((t) => t.left < wide && t.right > wide + 8 && t.width > 8);
+      }) : [];
+      return { extra: clips ? 0 : extra, culprit: deepest[0] ? describe(deepest[0].el) : null, cut: texts.slice(0, 3).map((o) => describe(o.el)), cutTotal: texts.length };
+    },
     /* --- hover details (P07) ---------------------------------------------- */
     tipTriggers() {
       const scope = document.querySelector('main') || document.body;
@@ -796,7 +949,7 @@ class Walk {
     return page;
   }
 
-  async goto(page, url) {
+  async goto(page, url, { keepConsent = false } = {}) {
     const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: Math.min(config.scanner.navigationTimeoutMs, Math.max(3000, this.left())) });
     if (!res) throw new ScanError('no_response', 'That site did not respond.');
     if (!config.security.allowPrivateTargets) {
@@ -807,17 +960,17 @@ class Walk {
     const wall = botWallReason({ headers: res.headers(), ...(await page.evaluate(() => ({ title: document.title || '', marker: false })).catch(() => ({}))) });
     if (wall) throw new ScanError('bot_wall', 'The store is behind a bot check, so the walk-through could not shop it.', { status: 422 });
     if (res.status() >= 400) throw new ScanError('http_error', `That page returned HTTP ${res.status()}.`);
-    await this.dismissConsent(page);
+    if (!keepConsent) await this.dismissConsent(page);
     return res;
   }
 
   /**
    * Close the cookie banner the way a visitor would (declining where we can), so it isn't blamed for
-   * covering everything behind it. The banner itself is the store's consent app, judged separately.
+   * covering everything behind it. The banner itself is judged separately, left open (bannerCheck).
    */
   async dismissConsent(page) {
-    const done = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[id*="pc__banner"],[id*="privacy-banner" i],[aria-label*="cookie" i],[aria-label*="privacy" i],csm-cookie-consent')]
+    const done = await page.evaluate((sel) => {
+      const boxes = [...document.querySelectorAll(sel)]
         .filter((b) => window.__ar.visible(b));
       for (const box of boxes) {
         const inside = box.shadowRoot || box;
@@ -827,7 +980,7 @@ class Walk {
         if (pick) { pick.click(); return window.__ar.name(pick); }
       }
       return null;
-    }).catch(() => null);
+    }, CONSENT).catch(() => null);
     if (done) {
       await wait(500);
       if (!this.consentNoted) { this.consentNoted = true; this.steps.push({ label: 'Cookie banner', status: 'note', note: `Pressed "${done}" on the cookie banner, as a visitor would, so it isn't counted as covering the page.` }); }
@@ -867,6 +1020,47 @@ class Walk {
   /** A marked element's real address and markup, so a finding shows where it is and whose code it is in. */
   async whereIs(page, sel) {
     return (await page.evaluate((x) => { const e = document.querySelector(x); return e ? { selector: window.__ar.cssPath(e), html: e.outerHTML.slice(0, 300) } : null; }, sel).catch(() => null)) || { selector: sel, html: '' };
+  }
+
+  /**
+   * P20: leave the cookie banner open, the way a shopper who ignores it does, and Tab through the page.
+   * Only a control that is completely covered counts (WCAG 2.4.11, Level AA, asks no more than that).
+   */
+  async bannerCheck(page, url, size) {
+    await this.goto(page, url, { keepConsent: true });
+    await wait(1800); // banners usually slide in after the page
+    // A newsletter pop-up would hold Tab inside itself. It has its own test, so just close it.
+    const others = await page.evaluate((sel) => window.__ar.openDialogs().map((d) => d.selector).filter((d) => { const e = document.querySelector(d); return e && !e.closest(sel) && !e.querySelector(sel); }), CONSENT).catch(() => []);
+    for (const d of others) await this.closeAny(page, d);
+    const banner = await page.evaluate((sel) => window.__ar.pinnedBanner(sel), CONSENT);
+    if (!banner) return 'none';
+    if (banner.share > 0.6) return 'modal'; // it takes over the screen: a pop-up to answer, not a bar to shop around
+    await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+    const hidden = []; let stops = 0; const until = Date.now() + 14_000;
+    for (let i = 0; i < 90 && this.left() > 6000 && Date.now() < until; i++) {
+      await this.press(page, 'Tab', 40);
+      let a = await page.evaluate((sel) => window.__ar.underBanner(sel), banner.sel).catch(() => ({ gone: true }));
+      if (a.gone) break;
+      if (a.body) { if (i > 2) break; continue; }
+      if (a.inside) continue;
+      stops += 1;
+      // Smooth scrolling may still be on its way: look again before counting it.
+      if (a.hidden) { await wait(500); a = await page.evaluate((sel) => window.__ar.underBanner(sel), banner.sel).catch(() => ({})); }
+      if (a.hidden) hidden.push(a.element);
+    }
+    if (hidden.length) {
+      this.add('P20', `Cookie banner left open (${size})`, `Until someone answers it, the cookie banner completely covers ${hidden.length === 1 ? 'a control' : `${hidden.length} controls`} that Tab lands on at ${size} size, such as ${hidden.slice(0, 3).map(called).join(', ')}. A sighted keyboard user can't see where they are.`, banner.element);
+    }
+    return { stops, hidden: hidden.length };
+  }
+
+  /** P23: the page at 320px wide, which is what a shopper who enlarges the page four times sees. */
+  async reflowCheck(page, url, step) {
+    await this.goto(page, url);
+    await wait(900);
+    const r = await page.evaluate(() => window.__ar.reflow());
+    if (r.extra > 8) this.add('P23', step, `Enlarged to 400% (the same as a screen 320 pixels wide), the page scrolls sideways by ${r.extra} pixels, so every line has to be chased across the screen.${r.culprit ? ` ${called(r.culprit)} sticks out furthest.` : ''}`, r.culprit);
+    else if (r.cutTotal) this.add('P23', step, `Enlarged to 400% (the same as a screen 320 pixels wide), words are cut off at the edge of the screen and can't be scrolled to: ${r.cut.map(called).join(', ')}.`, r.cut[0], { title: 'Words are cut off when text is enlarged' });
   }
 
   /** P19: does Tab follow what's on screen? `where` finishes the sentence ("on the home page", "in the quick view"). */
@@ -1209,7 +1403,7 @@ class Walk {
  * @param {{ level?: 'free', budgetMs?: number, product?: string }} options  product: a product page on the same
  *   store to shop (for example "/products/accessibility-test-product"), instead of picking one
  */
-export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_000, product = null } = {}) {
+export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_000, product = null } = {}) {
   if (level !== 'free') throw new ScanError('bad_level', 'Only the free walk-through is available.');
   const started = Date.now();
   const walk = new Walk(started + budgetMs);
@@ -1870,6 +2064,25 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 150_00
       // which is thrown away when the walk ends, so nothing is left in anyone's cart.
       if (site.platform === 'Shopify') await home.evaluate(async () => { try { await fetch('/cart/clear.js', { method: 'POST' }); } catch { /* ignore */ } }).catch(() => {});
     }
+
+    /* --- last, so a slow store never loses its cart tests to them ------------ */
+    await walk.step('Cookie banner: leave it open and tab through the page', async () => {
+      const seen = [];
+      for (const [size, viewport] of [['phone', PHONE], ['computer', DESKTOP]]) {
+        const p = await walk.newPage(await makeContext(viewport)); // a new visitor, who has not answered it yet
+        seen.push([size, await walk.bannerCheck(p, url.href, size)]);
+        await p.close().catch(() => {});
+      }
+      if (seen.every(([, r]) => r === 'none')) return { note: 'No cookie banner appeared, so there was nothing to cover the page. Some stores only show one to visitors from certain places.' };
+      return { note: seen.map(([size, r]) => (r === 'none' ? `${size}: no banner` : r === 'modal' ? `${size}: the banner fills the screen, so it has to be answered first` : `${size}: ${r.hidden} of ${r.stops} controls covered`)).join('; ') + '.' };
+    });
+
+    await walk.step('Enlarged text: does the page still fit?', async () => {
+      const p = await walk.newPage(await makeContext(NARROW));
+      await walk.reflowCheck(p, url.href, 'Home page (enlarged)');
+      if (productUrl && walk.left() > 8000) await walk.reflowCheck(p, productUrl, 'Product page (enlarged)');
+      return {};
+    });
 
     // The drawer is tested empty and with an item. A fault it has both ways is one fault, reported once.
     const same = (d) => d.replace(/the empty cart drawer/g, 'the cart drawer').replace(/stays behind it on "[^"]*"/, 'stays behind it').replace(/ once focus has left it/, '');

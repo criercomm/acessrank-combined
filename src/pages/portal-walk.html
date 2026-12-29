@@ -60,6 +60,17 @@
         <h2 id="walk-new-heading" tabindex="-1">What's new <span class="portal-count">December 2026</span></h2>
       </div>
 
+      <h3>Cookie banners, form boxes and enlarged text</h3>
+      <p>Problems we found by hand on our own food page that axe missed. Version 0.5.</p>
+      <ul class="walk-about-list">
+        <li><strong>Cookie banner left open</strong> (new P20): it opens the home page as a new visitor, leaves the banner up and tabs through the page at phone and computer size. It reports controls the banner completely covers.</li>
+        <li><strong>How to fix P20:</strong> while the banner is showing, add <code>scroll-padding-bottom</code> to the page and the same padding under it, a little more than the banner's height.</li>
+        <li><strong>Form boxes with no visible label</strong> (new P21) and <strong>hints too faint to read</strong> (new P22). A single newsletter box beside its own button is reported as a low best practice, because that is an accepted design.</li>
+        <li><strong>Enlarged text</strong> (new P23): the home and product pages at 400% zoom. It reports a page that scrolls sideways, or words cut off at the edge.</li>
+        <li><strong>“No cookie banner appeared” is normal.</strong> Many stores only show one to visitors from certain places.</li>
+        <li><strong>Expect to tune these.</strong> They pass on our practice store and our own site, but haven't run on a client's store yet. Tell JP about anything that looks wrong.</li>
+      </ul>
+
       <h3>Quick view, the empty cart and tab order</h3>
       <p>Three gaps from the human test that the walk didn't cover. Version 0.4.</p>
       <ul class="walk-about-list">
@@ -80,7 +91,7 @@
         <li><strong>Products opened in place:</strong> it now opens the product it is shopping, or one that isn't sold out, because a sold-out product often shows no buying choices.</li>
         <li><strong>Tested in Google Chrome.</strong> The server now uses real Chrome for the walk, because the test browser it used before crashes on at least one client store when an item is added. The line under the results title says which browser was used. If it says Chromium, Chrome didn't install on the server: tell JP.</li>
         <li><strong>To walk a draft theme</strong> on Shopify, use the theme's “Share preview” link as the store address. Untested so far: tell JP how the first one goes.</li>
-        <li><strong>It takes a little longer:</strong> about two minutes a store, with a limit of two and a half.</li>
+        <li><strong>It takes a little longer:</strong> about two minutes a store, with a limit of three.</li>
       </ul>
 
       <h3>Stores that aren't on Shopify</h3>
@@ -182,6 +193,14 @@
         <dd>An email, name, phone or address field without the matching <code>autocomplete</code> value, such as <code>autocomplete="email"</code>.</dd>
         <dt>P19 · Tab moves in a different order from what's on screen <span>WCAG 2.4.3 · medium or low</span></dt>
         <dd>A control with a hand-set tab position (<code>tabindex</code> above 0), or Tab stepping backwards along a row or back up a column. Checked on the home page, the product page and inside the quick view.</dd>
+        <dt>P20 · The cookie banner covers what the keyboard is on <span>WCAG 2.4.11 · medium</span></dt>
+        <dd>With the cookie banner still open, Tab lands on something completely hidden behind it. Partly covered items are not reported.</dd>
+        <dt>P21 · A form box has no visible label <span>WCAG 3.3.2 · medium or low</span></dt>
+        <dd>The only name people can see is the gray hint inside the box, which disappears when they start typing. A screen reader may still announce a name, so axe passes it.</dd>
+        <dt>P22 · The hint inside a form box is too faint <span>WCAG 1.4.3 · medium</span></dt>
+        <dd>The hint text is below 4.5 to 1 against the box.</dd>
+        <dt>P23 · The page scrolls sideways when text is enlarged <span>WCAG 1.4.10 · medium</span></dt>
+        <dd>At 400% zoom, which is the same as a screen 320 pixels wide, the page is wider than the screen or words are cut off. Carousels and tables are left out.</dd>
         <dt>AXE · Automated rule failure in a state the page-load check never sees <span>various · high or medium</span></dt>
         <dd>A failure of a standard axe rule inside a menu, drawer, gallery or form that only exists after someone opens it. Each rule and element is reported once, in the first state it was seen.</dd>
       </dl>

@@ -1,0 +1,29 @@
+# Listen: a real screen reader on a store
+
+Runs NVDA (Windows) or VoiceOver (Mac) through a store and writes down every phrase it says, using [Guidepup](https://www.guidepup.dev/). It Tabs through the home page, jumps by heading and adds one in-stock product to the cart. It never goes to checkout.
+
+It saves the words, not a sound recording. It is not human testing and not a conformance (VPAT) test: a person confirms each point by ear before it goes to a client.
+
+## Run it on GitHub (nothing to install)
+
+Actions tab > **Listen to a store** > **Run workflow**. Type the store address and choose NVDA, VoiceOver or both. When it finishes, download the report at the bottom of the run's page. Only run it on stores we have permission to test.
+
+It starts only when someone presses the button. The live server can't run it: NVDA needs Windows and VoiceOver needs a Mac.
+
+## Practice run
+
+`npm ci && npx playwright install chromium && npm run practice -- https://store.com` uses Guidepup's stand-in, which predicts speech from the page's code. It is for checking this tool. Don't share its report with a client.
+
+## What it flags
+
+| Code | Meaning |
+| --- | --- |
+| L1 | Nothing was said when the shopper landed on something |
+| L2 | No name was said, only "link" or "button" |
+| L3 | A file name or web address was read out |
+| L4 | Links that sound the same go to different pages |
+| L5 | No headings were heard |
+| L6 | Nothing was heard after Add to cart, and the page did nothing for the shopper |
+| L7 | The page posted a message or moved the shopper after Add to cart, but it wasn't heard in time. Listen by hand |
+
+Known limits: Guidepup stops listening about a second after the last phrase, so slow messages can be missed (L7). Stores that block automated visits stop the run.

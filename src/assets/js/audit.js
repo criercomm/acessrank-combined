@@ -393,7 +393,18 @@
       var gs = rsSection('rs-ai', agentWork.length ? 'AI assistants: ' + plural(agentWork.length, 'check needs', 'checks need') + ' work' : 'AI assistants: every check passed',
         'Whether ChatGPT, Claude and Google\u2019s AI can read your store and help shoppers buy.');
       if (agentWork.length) gs.appendChild(checkRows(agentWork.map(function (c) { return { label: c.label, detail: c.detail }; })));
-      if (agent.passed) gs.appendChild(el('p', 'rs-sub', plural(agent.passed, 'other check', 'other checks') + ' passed.'));
+      if (agent.passed) gs.appendChild(el('p', 'rs-sub', plural(agent.passed, agentWork.length ? 'other check' : 'check', agentWork.length ? 'other checks' : 'checks') + ' passed.'));
+      /* Suggestions: never part of a score, and the page says so. */
+      var tips = data.aiTips || [];
+      if (tips.length) {
+        gs.appendChild(el('p', 'rs-issue-t', 'Worth doing next (doesn\u2019t change your score)'));
+        tips.forEach(function (t) {
+          var tp = el('p');
+          tp.appendChild(el('strong', null, t.title + '. '));
+          tp.appendChild(document.createTextNode(t.detail));
+          gs.appendChild(tp);
+        });
+      }
       results.appendChild(gs);
     }
   }

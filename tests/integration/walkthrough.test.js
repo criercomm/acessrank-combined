@@ -111,6 +111,20 @@ test('quick view, the empty cart drawer and tab order (v0.4)', () => {
   assert.ok(has(broken, 'P01', /cart drawer opens, keyboard focus stays behind/));
 });
 
+test('cookie banners, form boxes named only by a hint, and enlarged text (v0.5)', () => {
+  for (const r of [broken, otherBroken]) {
+    assert.ok(has(r, 'P20', /left open \(phone\).*completely covers/), 'banner on a phone');
+    assert.ok(has(r, 'P20', /left open \(computer\).*completely covers/), 'banner on a computer');
+    assert.ok(has(r, 'P21', /hint "Shop name", which disappears/));
+    assert.ok(has(r, 'P21', /hint "Your town", which disappears/));
+    assert.ok(has(r, 'P22', /hint "Shop name" is 1\.\d+:1.*needs 4\.5:1/));
+    assert.ok(has(r, 'P23', /Home page \(enlarged\).*scrolls sideways by \d+ pixels/));
+    assert.equal(r.findings.filter((f) => f.pattern === 'P21' && f.bestPractice).length, 0);
+  }
+  // The fixed store has the same banner. It leaves room for it, and the check really ran.
+  assert.match(good.steps.find((x) => /Cookie banner: leave it open/.test(x.label)).note, /phone: 0 of \d+ controls covered; computer: 0 of \d+ controls covered/);
+});
+
 test('each finding says whose code it is in (v0.4.1)', () => {
   const at = (selector, html = '') => ownerOf({ body: false, selector, html });
   assert.deepEqual(at('#shop-hcaptcha-badge-container > div.info > ul.links > li:nth-of-type(1) > a.privacy'), { kind: 'platform', name: 'Shopify' });

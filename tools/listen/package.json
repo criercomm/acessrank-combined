@@ -1,0 +1,20 @@
+{
+  "name": "accessrank-listen",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs a real screen reader (NVDA or VoiceOver) on a store and writes down what it says. Separate from the website: never installed on the server.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "real": "playwright test",
+    "practice": "node practice.mjs",
+    "test": "node --test rules.test.mjs"
+  },
+  "dependencies": {
+    "@guidepup/guidepup": "0.41.1",
+    "@guidepup/playwright": "0.22.0",
+    "@guidepup/setup": "0.30.0",
+    "@guidepup/virtual-screen-reader": "0.36.0",
+    "@playwright/test": "1.66.1"
+  }
+}

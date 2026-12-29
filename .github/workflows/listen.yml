@@ -1,0 +1,51 @@
+# Runs a real screen reader on a store. Starts only from the "Run workflow" button (see tools/listen/README.md).
+name: Listen to a store
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Store address, for example https://accessrank.ai/food
+        required: true
+        type: string
+      reader:
+        description: Screen reader
+        type: choice
+        options: [NVDA, VoiceOver, both]
+        default: NVDA
+
+permissions:
+  contents: read
+
+jobs:
+  listen:
+    name: ${{ matrix.reader }}
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: ${{ fromJSON(inputs.reader == 'both' && '["NVDA","VoiceOver"]' || format('["{0}"]', inputs.reader)) }}
+    runs-on: ${{ matrix.reader == 'NVDA' && 'windows-2025' || 'macos-15' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tools/listen
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npx guidepup setup --ci
+      - run: npx guidepup install
+      - run: npx playwright install chromium webkit
+      - run: npm run real
+        env:
+          LISTEN_URL: ${{ inputs.url }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: listen-${{ matrix.reader }}
+          path: tools/listen/results/
+          if-no-files-found: ignore

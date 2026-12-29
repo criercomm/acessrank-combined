@@ -16,6 +16,8 @@
  *           a star filter with no on/off state, a sort dropdown that reloads on an arrow key, review
  *           pages with look-alike names, a cancel button that drops focus, a status message announced
  *           on page load and a sold-out suggestion in the cart that fails silently.
+ *           Since v0.5 also: a cookie banner that covers what Tab lands on, a form whose boxes are named only by
+ *           faint hints, and a size table that pushes the page wider than a phone.
  *   good:   the same store with those problems fixed, so the tests can check for false alarms.
  *
  *   import { startWalkStore } from './tests/fixtures/walk-store/server.mjs';
@@ -90,6 +92,14 @@ function page({ title, body, good, script = '' }) {
   .qv-links a, .qv-close, .qv-thumb { display: inline-block; min-width: 32px; min-height: 32px; }
   .qv-opt label { display: inline-block; border: 1px solid #333; padding: 8px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
   ${good ? '.qv-opt input { margin-right: 6px; }' : '.qv-opt input:not([tabindex]) { display: none; }'}
+  ${good ? `/* Room for the cookie banner while it is up, so it never covers the control that has focus. */
+  html:has(#cookie-banner) { scroll-padding-bottom: 140px; } body:has(#cookie-banner) { padding-bottom: 140px; }
+  .carousel { max-width: 100%; } .grid { flex-wrap: wrap; } header { flex-wrap: wrap; } img { max-width: 100%; }` : ''}
+  .wholesale input { display: block; width: 240px; padding: 8px; margin: 0 0 10px; border: 1px solid #767676; font: inherit; }
+  .wholesale input::placeholder { color: ${good ? '#5f6270' : '#b4b8c0'}; opacity: 1; }
+  .float { position: relative; width: 256px; margin: 0 0 10px; } .float label { position: absolute; left: 10px; top: 2px; font-size: 12px; } .float input { padding-top: 20px; margin: 0; }
+  .float input::placeholder { opacity: 0; }
+  .sizes { ${good ? 'max-width: 100%;' : 'width: 620px;'} border: 1px solid #ddd; padding: 8px; }
   .pagination a { display: inline-block; min-width: 32px; min-height: 32px; text-align: center; }
 </style></head><body>
 <a class="visually-hidden skip" href="#main">Skip to content</a>
@@ -218,6 +228,18 @@ ${good ? '<h2 class="sec-title">Small meals, big protein</h2>' : '<p class="sec-
   <div class="track"><div class="slide-item"><img src="/img/a.png" alt="Provence Tin, open" width="200" height="120"></div><div class="slide-item"><img src="/img/b.png" alt="Provence Tin, closed" width="200" height="120"></div></div>
   ${good ? '<button type="button" aria-label="Previous slide">‹</button><button type="button" aria-label="Next slide">›</button>' : ''}
 </div>
+<h2>Which tin is which</h2>
+<div class="sizes"><p>The small tin holds one meal and the large tin holds two. Both keep for three years in a cupboard.</p></div>
+<h2>Sell our tins</h2>
+<form class="wholesale" action="/pages/wholesale" method="get">
+  ${good ? `<label for="ws-shop">Shop name</label><input id="ws-shop" name="shop" placeholder="Corner Pantry">
+  <p style="margin:0">Your town</p><input name="town" aria-label="Your town" placeholder="Portland">
+  <div class="float"><label for="ws-note">Message</label><input id="ws-note" name="note" placeholder="Message"></div>`
+    : `<label class="visually-hidden" for="ws-shop">Shop name</label><input id="ws-shop" name="shop" placeholder="Shop name">
+  <input name="town" aria-label="Your town" placeholder="Your town">`}
+  <button type="submit">Ask for prices</button>
+</form>
+${good ? '<form role="search" action="/search"><input type="search" name="q" aria-label="Search the store" placeholder="Search"><button type="submit">Search</button></form>' : ''}
 <h2>Products</h2>
 <ul><li><a href="/products/provence-tin">Provence Tin</a></li>
 <li>Sold Out Tin ${good ? '<span>Sold out</span>' : '<span tabindex="0" class="sold">Sold out</span>'}</li></ul>

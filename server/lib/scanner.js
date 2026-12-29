@@ -9,6 +9,7 @@ import {
   mergeAxeResults, scoreAccessibility, scoreSeo, scoreOverall, rankIssues, band,
 } from './scoring.js';
 import { agentReadiness, robotsBlockedAgents } from './agent.js';
+import { aiTips } from './ai-tips.js';
 
 const require = createRequire(import.meta.url);
 
@@ -171,6 +172,34 @@ function extractSeo() {
     } catch { /* malformed JSON-LD counts as absent */ }
   }
 
+  // Product data for Google and AI assistants: is there any, and does it say the price and whether it's in stock?
+  const productData = (() => {
+    const found = { present: false, price: false, stock: false };
+    const list = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+    const filled = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+    const isProduct = (o) => list(o['@type']).some((t) => /(^|\/)Product(Group)?$/.test(String(t)));
+    const offers = (o, depth = 0) => {
+      if (!o || typeof o !== 'object' || depth > 3) return;
+      if (filled(o.price) || filled(o.lowPrice) || list(o.priceSpecification).some((p) => p && (filled(p.price) || filled(p.minPrice)))) found.price = true;
+      if (filled(o.availability)) found.stock = true;
+      list(o.offers).forEach((x) => offers(x, depth + 1));
+    };
+    const visit = (o, depth = 0) => {
+      if (!o || typeof o !== 'object' || depth > 5) return;
+      if (Array.isArray(o)) { o.forEach((x) => visit(x, depth + 1)); return; }
+      if (isProduct(o)) { found.present = true; list(o.offers).forEach((x) => offers(x)); list(o.hasVariant).forEach((v) => { if (v) list(v.offers).forEach((x) => offers(x)); }); }
+      visit(o['@graph'], depth + 1); visit(o.mainEntity, depth + 1);
+    };
+    for (const node of jsonLd) { try { visit(JSON.parse(node.textContent)); } catch { /* malformed: counts as absent */ } }
+    // Older themes write the same facts into the page itself (microdata).
+    for (const box of document.querySelectorAll('[itemtype*="schema.org/Product" i]')) {
+      found.present = true;
+      if (box.querySelector('[itemprop="price"],[itemprop="lowPrice"]')) found.price = true;
+      if (box.querySelector('[itemprop="availability"]')) found.stock = true;
+    }
+    return found;
+  })();
+
   const robots = attr('meta[name="robots" i]', 'content').toLowerCase();
   const canonical = attr('link[rel="canonical" i]', 'href');
   const viewport = attr('meta[name="viewport" i]', 'content');
@@ -254,6 +283,7 @@ function extractSeo() {
     },
     links: { total: links.length, vague: badLinks.length, uncrawlable },
     jsonLdTypes: [...new Set(jsonLdTypes)],
+    productData,
     ogTags,
     wordCount: (document.body ? (document.body.innerText || '') : '').split(/\s+/).filter(Boolean).length,
     internalLinks: links
@@ -417,6 +447,15 @@ async function auditPage(context, url, deadline, { robots = false } = {}) {
       seoRaw.robotsTxt = res
         ? { status: res.status, blocked: res.status === 200 ? robotsBlockedAgents(res.text) : [] }
         : { status: 0, blocked: [] };
+      // Only whether /llms.txt is there, for a suggestion that never changes a score.
+      seoRaw.llmsTxt = await page.evaluate(async () => {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 3000);
+        try {
+          const r = await fetch('/llms.txt', { credentials: 'omit', signal: ctl.signal });
+          return { status: r.status, html: /text\/html/i.test(r.headers.get('content-type') || '') };
+        } catch { return null; } finally { clearTimeout(timer); }
+      }).catch(() => null);
     }
 
     const axe = await page.evaluate(async (tags) => {
@@ -561,6 +600,8 @@ export async function runScan(rawUrl, { maxPages = config.scanner.maxPages } = {
       seo: { ...seo, signals: seoSignals },
       agent,
       // A finding of its own: it never changes a score. Null when no food product page was opened.
+      // Suggestions only: they never change a score either.
+      aiTips: aiTips(pages, first.seoRaw.llmsTxt),
       nutrition: nutritionFinding(pages.map((p) => p.nutrition).filter(Boolean)),
       profile,
       placement,
