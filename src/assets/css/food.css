@@ -68,11 +68,8 @@
 .fd-stats .ov-s32{max-width:210px}
 .fd .fd-split .ov-src{margin-top:18px}
 .fd-after{margin:28px 0 0;font-weight:600}
-
-/* Photo on the right: the sign-and-ramp section */
-.fd-split--right .fd-split-pic{order:2}
 .fd-split .fd-split-pic img{object-position:50% 72%}
-.fd-split--right .fd-split-copy{padding:80px 72px 80px var(--fd-out)}
+.fd-row-pic :is(img,video){display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;object-position:50% 72%}
 .fd .fd-ramp-h{margin:0 0 20px;font-size:clamp(32px,3.7vw,54px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading)}
 .fd-ramp-h span{display:block}
 .fd .fd-ramp-h .ov-hl-accent{color:var(--ov-ax)}
@@ -179,8 +176,7 @@
   .fd-shelf{display:flex;flex-direction:column-reverse}
   .fd-shelf img{aspect-ratio:1/1;object-position:50% 100%}
   .fd-split-pic{min-height:0;aspect-ratio:1/1}
-  .fd-split-copy,.fd-split--right .fd-split-copy{padding:36px var(--edge) 48px}
-  .fd-split--right .fd-split-pic{order:0}
+  .fd-split-copy{padding:36px var(--edge) 48px}
   .fd .fd-steps--across{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stats{gap:28px}
   .fd-plan{padding:44px var(--edge) 36px}
