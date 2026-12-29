@@ -28,3 +28,13 @@ test('no headings, and a silent cart', () => {
   assert.deepEqual(ids({ cart: { product: 'Soup', said: [], pageSaid: ['Added'] } }), ['L7']);
   assert.deepEqual(ids({ cart: { product: 'Soup', said: ['Added'], pageSaid: [] } }), []);
 });
+
+test('button instructions and dialog metadata are not cart confirmations', () => {
+  const check = (...said) => ids({ cart: { product: 'Soup', said, pageSaid: [] } });
+  assert.deepEqual(check('unavailable'), ['L8']);
+  assert.deepEqual(check('You are currently on a button. To click this button, press Control-Option-Space.'), ['L8']);
+  assert.deepEqual(check('Your cart web dialog with 12 items'), ['L8']);
+  assert.deepEqual(check('unavailable', 'Soup added to your cart'), []);
+  assert.deepEqual(check('One item in your basket'), []);
+  assert.deepEqual(check('This item is sold out'), []);
+});
