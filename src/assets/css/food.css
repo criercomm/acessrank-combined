@@ -17,7 +17,7 @@
 
 /* Shelf: the photo runs edge to edge; the words sit on its blank wall. The picture is light in both themes, so its text is always dark. */
 .fd-shelf{position:relative;background:#E9E2D8;overflow:hidden}
-.fd-shelf img{display:block;width:100%;height:auto;aspect-ratio:2000/1130;object-fit:cover;object-position:50% 0}
+.fd-shelf img{display:block;width:100%;height:auto;aspect-ratio:2000/1060;object-fit:cover;object-position:50% 15.9%}
 .fd-shelf-copy{position:absolute;inset:0 0 auto;padding:clamp(28px,3.6vw,56px) var(--edge) 0}
 .fd .fd-shelf-copy h2{margin:0 0 10px;font-size:clamp(30px,3.3vw,56px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:#14142A}
 .fd .fd-shelf-copy p{margin:0;font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:#2B2B40}
@@ -59,16 +59,9 @@
 @media (max-width:560px){.fd-dialog{padding:28px 22px}.fd-dialog-x{margin:-12px -6px 0 0}}
 
 /* Jar: photo fills its half to the page edge */
-.fd-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
-.fd-split-pic{display:block;position:relative;min-height:640px;background:#F4EBDD}
-.fd-split-pic :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
-.fd-split{--fd-out:max(64px,calc((200% - 1280px) / 2 + 64px))} /* the page margin, worked out from a half-width column */
-.fd-split-copy{padding:80px var(--fd-out) 80px 72px;align-self:center}
 .fd-stats{display:grid;grid-template-columns:auto auto;justify-content:start;gap:40px;margin:36px 0 0}
 .fd-stats .ov-s32{max-width:210px}
-.fd .fd-split .ov-src{margin-top:18px}
 .fd-after{margin:28px 0 0;font-weight:600}
-.fd-split .fd-split-pic img{object-position:50% 72%}
 .fd-row-pic :is(img,video){display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;object-position:50% 72%}
 .fd .fd-ramp-h{margin:0 0 20px;font-size:clamp(32px,3.7vw,54px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading)}
 .fd-ramp-h span{display:block}
@@ -159,7 +152,7 @@
 @media (max-width:860px){
   .fd .ov-hero-h{font-size:clamp(32px,9.4vw,60px)}
   .fd-hero .fd-loop{margin-bottom:26px}
-  .fd-row,.fd-split,.fd-plan-in,.fd-list{grid-template-columns:minmax(0,1fr)}
+  .fd-row,.fd-plan-in,.fd-list{grid-template-columns:minmax(0,1fr)}
   .fd-onboard-row{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stages{grid-template-columns:minmax(0,1fr);gap:44px}
   .fd-risk{padding:44px var(--edge)}
@@ -175,8 +168,6 @@
   .fd-shelf-copy{position:static;padding:40px var(--edge) 24px}
   .fd-shelf{display:flex;flex-direction:column-reverse}
   .fd-shelf img{aspect-ratio:1/1;object-position:50% 100%}
-  .fd-split-pic{min-height:0;aspect-ratio:1/1}
-  .fd-split-copy{padding:36px var(--edge) 48px}
   .fd .fd-steps--across{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stats{gap:28px}
   .fd-plan{padding:44px var(--edge) 36px}
