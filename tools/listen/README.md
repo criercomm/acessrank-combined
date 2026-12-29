@@ -4,6 +4,8 @@ Runs NVDA (Windows) or VoiceOver (Mac) through a store and writes down every phr
 
 It saves the words, not a sound recording. It is not human testing and not a conformance (VPAT) test: a person confirms each point by ear before it goes to a client.
 
+Check **What was tested** before interpreting the findings. Native video and audio controls can share one focus target. The walk allows up to 16 consecutive stops on that target, 120 Tab presses and 48 heading attempts. The report explains where navigation ended. A repeated target can mean a normal wrap or a trap. Zero flags only describes the steps recorded.
+
 ## Run it on GitHub (nothing to install)
 
 Actions tab > **Listen to a store** > **Run workflow**. Type the store address and choose NVDA, VoiceOver or both. When it finishes, download the report at the bottom of the run's page. Only run it on stores we have permission to test.

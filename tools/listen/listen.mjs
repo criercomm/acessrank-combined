@@ -49,7 +49,7 @@ async function firstInStock(page, origin) {
   return p ? { title: p.title, url: `${origin}/products/${p.handle}` } : null;
 }
 
-export async function listen({ page, reader, url, maxTabs = 60, maxHeadings = 30, log = console.log }) {
+export async function listen({ page, reader, url, maxTabs = 120, maxHeadings = 48, log = console.log }) {
   const start = checkUrl(url);
   const heard = { url: start.href, reader: tidy(`${reader.name} ${reader.version || ''}`), practice: !!reader.practice, when: new Date().toISOString(), tabs: [], headings: [], cart: null, notes: [] };
 
@@ -58,32 +58,57 @@ export async function listen({ page, reader, url, maxTabs = 60, maxHeadings = 30
   await reader.navigateToWebContent();
   // Safari's plain Tab skips links unless the shopper changes a setting. Option+Tab reaches everything.
   const tabKey = /voiceover/i.test(reader.name) ? 'Option+Tab' : 'Tab';
-  const seen = new Set();
+  const seen = new Map();
+  let previousKey;
+  let mediaStops = 0;
+  let tabEnd = `Tab limit reached (${maxTabs} key presses). The rest of the page may be untested.`;
   let closed = 0;
   let left = 0;
   for (let i = 1; i <= maxTabs; i++) {
     const said = await hear(reader, () => reader.press(tabKey, { capture: true }));
     const el = await focused(page);
-    if (!el) { if (++left > 2) break; continue; } // past the end of the page: go round once
-    if (seen.has(el.key)) {
-      // Round and round inside a pop-up: close it the way a shopper would, and carry on with the page.
-      if (el.dialog && closed < 2) { closed++; heard.notes.push(`Closed a pop-up with Escape: ${el.dialog}`); await reader.press('Escape'); await sleep(800); continue; }
+    if (!el) {
+      previousKey = undefined;
+      if (++left > 2) { tabEnd = 'Focus left the page for three consecutive Tab presses.'; break; }
+      continue;
+    }
+    left = 0;
+    // Native Play, Mute, seek etc. can all expose the same activeElement.
+    // Count consecutive presses, even if two controls sound alike. Never skip ahead by script.
+    const sameMedia = previousKey === el.key && /^(video|audio)(?:[.#]|$)/.test(el.element);
+    mediaStops = sameMedia ? mediaStops + 1 : 1;
+    previousKey = el.key;
+    if (sameMedia && mediaStops > 16) {
+      tabEnd = `Focus stayed on ${el.element} for more than 16 stops. Check for a keyboard trap. Later controls may be untested.`;
       break;
     }
-    seen.add(el.key);
+    if (seen.has(el.key) && !sameMedia) {
+      // Round and round inside a pop-up: close it the way a shopper would, and carry on with the page.
+      if (el.dialog && closed < 2) { closed++; previousKey = undefined; heard.notes.push(`Closed a pop-up with Escape: ${el.dialog}`); await reader.press('Escape'); await sleep(800); continue; }
+      tabEnd = `Focus returned to ${el.element} (stop ${seen.get(el.key)}). Check whether navigation wrapped or got stuck.`;
+      break;
+    }
+    if (!seen.has(el.key)) seen.set(el.key, heard.tabs.length + 1);
     heard.tabs.push({ stop: heard.tabs.length + 1, said: said.join(', '), element: el.element, name: el.name, href: el.href });
   }
-  if (heard.tabs.length >= maxTabs) heard.notes.push(`Stopped after ${maxTabs} Tab stops. The page has more.`);
-  log(`Tab stops heard: ${heard.tabs.length}`);
+  heard.notes.push(`${heard.tabs.length} Tab stops recorded. ${tabEnd}`);
+  log(heard.notes.at(-1));
 
   await open(page, start.href);
   await reader.navigateToWebContent();
+  let headingEnd = `Heading limit reached (${maxHeadings} attempts). Later headings may be untested.`;
   for (let i = 0; i < maxHeadings; i++) {
     const said = (await hear(reader, () => reader.nextHeading())).join(', ');
-    if (!said || /no next heading|heading not found|no more headings|end of document/i.test(said) || said === heard.headings.at(-1)) break;
+    if (!said) { headingEnd = 'The reader stopped speaking during heading navigation.'; break; }
+    if (/no next heading|heading not found|no more headings|end of document/i.test(said)) {
+      headingEnd = 'The reader reported the end of heading navigation.';
+      break;
+    }
+    if (said === heard.headings.at(-1)) { headingEnd = 'Repeated heading announcement. Later headings may be untested.'; break; }
     if (/heading/i.test(said)) heard.headings.push(said);
   }
-  log(`Headings heard: ${heard.headings.length}`);
+  heard.notes.push(`${heard.headings.length} heading announcements recorded. ${headingEnd}`);
+  log(heard.notes.at(-1));
 
   const product = await firstInStock(page, start.origin);
   if (!product) heard.notes.push('No product list found, so Add to cart was not tried.');
@@ -128,11 +153,12 @@ export function report(h) {
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:32px;color:#1a1a1a;background:#fff}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid #ccc;overflow-wrap:anywhere}h2{margin-top:36px}</style></head><body><main>
 <h1>What ${esc(h.reader)} said on ${esc(new URL(h.url).host)}</h1>
 <p>${esc(h.url)}, ${esc(h.when.slice(0, 10))}. ${h.practice ? '<strong>Practice run with a stand-in, not a real screen reader. Don’t share it with a client.</strong> ' : ''}These are the words the screen reader spoke. A person should confirm each point by ear.</p>
-<h2>To check (${h.findings.length})</h2>${h.findings.map((f) => `<h3>${esc(f.title)} (${f.count})</h3>${list(f.items)}`).join('') || '<p>Nothing stood out.</p>'}
+<h2>What was tested</h2>${list(h.notes)}
+<h2>To check (${h.findings.length})</h2>${h.findings.map((f) => `<h3>${esc(f.title)} (${f.count})</h3>${list(f.items)}`).join('') || '<p>No issues flagged in the recorded steps. This does not confirm full coverage.</p>'}
 <h2>Add to cart</h2>${h.cart ? `<p>Product: ${esc(h.cart.product)}</p><h3>Heard</h3>${list(h.cart.said)}<h3>Messages the page posted for screen readers</h3>${list(h.cart.pageSaid)}<h3>Where the shopper was left</h3><p>${esc(h.cart.movedTo || 'On the Add to cart button, or nowhere')}</p>` : '<p>Not tried.</p>'}
 <h2>Headings, in order</h2>${list(h.headings)}
 <h2>Pressing Tab through the page</h2><table><thead><tr><th scope="col">Stop</th><th scope="col">What was said</th><th scope="col">Where</th></tr></thead><tbody>${h.tabs.map((t) => `<tr><td>${t.stop}</td><td>${esc(t.said) || '(nothing)'}</td><td>${esc(t.element)}</td></tr>`).join('')}</tbody></table>
-${h.notes.length ? `<h2>Notes</h2>${list(h.notes)}` : ''}</main></body></html>`;
+</main></body></html>`;
 }
 
 export async function save(h, dir = 'results') {

@@ -8,7 +8,7 @@
   "scripts": {
     "real": "playwright test",
     "practice": "node practice.mjs",
-    "test": "node --test rules.test.mjs"
+    "test": "node --test rules.test.mjs listen.test.mjs"
   },
   "dependencies": {
     "@guidepup/guidepup": "0.41.1",
