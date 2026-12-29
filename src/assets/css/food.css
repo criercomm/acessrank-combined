@@ -23,7 +23,7 @@
 .fd .fd-shelf-copy p{margin:0;font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:#2B2B40}
 
 /* Media beside words */
-.fd-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center;padding:96px var(--edge)}
+.fd-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center;padding:60px var(--edge)}
 .fd-transcript{margin-top:28px;border-top:1px solid var(--ov-border);border-bottom:1px solid var(--ov-border);padding:14px 0}
 .fd-transcript summary{display:flex;justify-content:space-between;align-items:center;font-weight:600;color:var(--ov-heading)}
 .fd-transcript p{margin:12px 0 0;font-size:16px}
@@ -80,12 +80,16 @@
 .fd-steps--across li{padding:0}
 
 /* Lawsuit figures under the hero */
-.fd-risk{padding:80px var(--edge)}
+.fd-risk{padding:56px var(--edge)}
 .fd-risk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;margin-top:40px}
 .fd .fd-risk .fd-stage-h{font-size:clamp(21px,1.6vw,26px);line-height:1.3;color:var(--ov-heading)}
 /* Both sides share two rows, so the figures line up even when one heading wraps */
 @media (min-width:861px){.fd-risk-cols{gap:0 72px}.fd-risk-cols>div{display:grid;grid-row:span 2;grid-template-rows:subgrid}.fd-risk-cols .fd-risk-row{grid-row:2}}
 .fd-risk-foot{margin-top:36px}
+.fd-list--three{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:48px;margin-top:26px}
+.fd-list--three dt{font-size:20px}
+@media (max-width:860px){.fd-list--three{grid-template-columns:minmax(0,1fr)}}
+
 .fd .fd-risk .ov-src a{color:var(--ov-faint);text-decoration:underline}
 .fd .fd-risk .ov-src a:hover{color:var(--ov-ax)}
 .fd-risk-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
@@ -93,7 +97,21 @@
 .fd .fd-risk .ov-src{margin-top:10px}
 
 /* The checkout test: the page's centrepiece */
-.fd-test{background:var(--ov-alt);border-top:1px solid var(--ov-hair);border-bottom:1px solid var(--ov-hair);padding:96px var(--edge)}
+.fd-test{background:var(--ov-alt);border-top:1px solid var(--ov-hair);border-bottom:1px solid var(--ov-hair);padding:60px var(--edge)}
+/* Same background, one line between them: the food problems lead straight into the test */
+.fd #food-problems{border-bottom:0}
+.fd #how,.fd .fd-score{border-bottom:0}
+.fd .fd-score .ov-s34{padding-bottom:44px}
+.fd-score .fd-list{margin-top:24px}
+.fd-score .fd-list a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.fd-score .fd-list a:hover{color:var(--ov-ax)}
+.fd .fd-score-note{margin:6px 0 0;font-size:16px;color:var(--ov-faint)}
+.fd .ov-s34{padding-top:56px;padding-bottom:56px}
+.fd #food-problems .ov-s34{padding-bottom:26px}
+.fd #checkout-test{padding-top:52px}
+.fd .ov-s76{padding-top:12px;padding-bottom:48px}
+.fd .ov-check-in{padding-top:56px;padding-bottom:56px}
+.fd .ov-sources-in{padding-top:32px;padding-bottom:40px}
 .fd .fd-test-h{margin:0 0 20px;font-size:clamp(32px,4.2vw,60px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading);text-wrap:balance}
 .fd-test-film{margin-top:44px}
 .fd .fd-test-film video{aspect-ratio:2/1;background:#0C1330}
@@ -111,7 +129,7 @@
 .fd .fd-pause--left{margin:24px 0 0}
 
 /* Plan */
-.fd-plan{padding:96px var(--edge)}
+.fd-plan{padding:60px var(--edge) 48px}
 .fd-plan-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:72px;align-items:start}
 .fd .fd-amount{margin:18px 0 6px;font-size:clamp(64px,7vw,104px);font-weight:800;letter-spacing:-.045em;line-height:1;color:var(--ov-ax)}
 .fd-amount span{font-size:24px;font-weight:600;letter-spacing:0;color:var(--ov-muted)}
@@ -147,21 +165,25 @@
   .fd-row,.fd-split,.fd-plan-in,.fd-list{grid-template-columns:minmax(0,1fr)}
   .fd-onboard-row{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stages{grid-template-columns:minmax(0,1fr);gap:44px}
-  .fd-risk{padding:64px var(--edge)}
+  .fd-risk{padding:44px var(--edge)}
   .fd-risk-cols{grid-template-columns:minmax(0,1fr);gap:44px}
   .fd-risk-row{grid-template-columns:minmax(0,1fr);gap:26px}
-  .fd-test{padding:64px var(--edge)}
+  .fd-test{padding:44px var(--edge)}
+  .fd .ov-s34{padding-top:44px;padding-bottom:44px}
+  .fd #food-problems .ov-s34{padding-bottom:16px}
+  .fd #checkout-test{padding-top:40px}
+  .fd .ov-check-in{padding-top:44px;padding-bottom:44px;gap:32px}
   .fd .fd-test-film video{aspect-ratio:1/1;object-fit:contain}
-  .fd-row{gap:36px;padding:64px var(--edge)}
+  .fd-row{gap:32px;padding:44px var(--edge)}
   .fd-shelf-copy{position:static;padding:40px var(--edge) 24px}
   .fd-shelf{display:flex;flex-direction:column-reverse}
   .fd-shelf img{aspect-ratio:1/1;object-position:50% 100%}
   .fd-split-pic{min-height:0;aspect-ratio:1/1}
-  .fd-split-copy,.fd-split--right .fd-split-copy{padding:48px var(--edge) 64px}
+  .fd-split-copy,.fd-split--right .fd-split-copy{padding:36px var(--edge) 48px}
   .fd-split--right .fd-split-pic{order:0}
   .fd .fd-steps--across{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stats{gap:28px}
-  .fd-plan{padding:64px var(--edge)}
+  .fd-plan{padding:44px var(--edge) 36px}
   .fd-plan-in{gap:44px}
   .fd-shopper-copy{position:static;width:auto;padding:44px var(--edge) 56px;background:#14142A}
   .fd-shopper-copy::before{content:none}

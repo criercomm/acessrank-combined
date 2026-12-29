@@ -89,14 +89,14 @@
 <source src="/assets/img/food/food-checkout-test-square.mp4" type="video/mp4" media="(max-width: 860px)">
 <source src="/assets/img/food/food-checkout-test-wide.mp4" type="video/mp4">
 </video>
-<div class="fd-film-foot"><p>An illustration of the full test, from product page to order confirmed. Parts of it are still in development. <a href="#works-today">See what works today</a>.</p><button type="button" class="fd-pause" hidden>Pause animation</button></div>
+<div class="fd-film-foot"><p>An illustration of the full test, from product page to order confirmed. Today, our software covers menu to cart. <a href="#works-today">See how we test</a>.</p><button type="button" class="fd-pause" hidden>Pause animation</button></div>
 </div>
 </section>
 
 <!-- LABEL -->
 <section class="fd-split" aria-labelledby="fd-label-h">
 <div class="fd-split-pic fd-loop" data-food-loop>
-<video width="1080" height="1080" muted loop playsinline preload="none" poster="/assets/img/food/food-label-reveal-poster.jpg" data-still="/assets/img/food/food-label-reveal-still.jpg" aria-label="Silent animation. The nutrition panel on a paper food pouch is blacked out. A yellow line moves down the panel, and each line turns into readable nutrition facts.">
+<video width="1440" height="960" muted loop playsinline preload="none" poster="/assets/img/food/food-label-reveal-poster.jpg" data-still="/assets/img/food/food-label-reveal-still.jpg" aria-label="Silent animation. The nutrition panel on a paper food pouch is blacked out. A yellow line moves down the panel, and each line turns into readable nutrition facts.">
 <source src="/assets/img/food/food-label-reveal.mp4" type="video/mp4">
 </video>
 </div>
@@ -184,29 +184,48 @@
 </div>
 </section>
 
-<!-- WHAT WORKS TODAY: statuses are literal. The walk-through stops at the cart today. Move an item to
-     "Working today" only when it ships. -->
+<!-- SCORE AND PEOPLE: the scores come from the two clients' Accessibility Compliance Records; re-check them and update the date before changing this. Never say what a score prevents. The no-guarantee line stays. -->
+<section class="ov-s25 fd-score" id="score" aria-labelledby="fd-score-h">
+<div class="ov-s34">
+<h2 class="ov-s27" id="fd-score-h">First the score. Then the shopper.</h2>
+<dl class="fd-list">
+<div><dt>A score that holds up</dt><dd>Our first two food stores went from 81 and 88 to a perfect 100 on Lighthouse, Google's free accessibility check. Anyone can run it on your store, including a lawyer looking for easy targets.</dd></div>
+<div><dt>Testing by a person</dt><dd>A score can't catch everything. If you want to fully serve shoppers with disabilities, add human testing at a competitive price. <a href="https://www.pinsentmasons.com/out-law/news/targets-6m-web-accessibility-payout-is-a-warning-to-all-us-sites-says-lawyer">Some lawsuit settlements</a> require testing by people, too. <a href="/human-testing#add-ons">See human testing options</a>.</dd></div>
+</dl>
+<p class="fd-score-note">Scores last checked on both home pages December 28, 2026. Results vary by store, and no score or test can guarantee you won't be sued.</p>
+</div>
+</section>
+
+<!-- HOW FAR THE TESTS GO. Keep literal: the walk-through stops at the cart (server/lib/walkthrough.js), and the 8 of 12
+     figure is from the outside tester's Dec 23, 2026 review. The tester's certifications are left out until confirmed. -->
 <section class="fd-test fd-works" id="works-today" aria-labelledby="fd-works-h">
-<h2 class="ov-s27" id="fd-works-h">What our checkout test does today, and what's next.</h2>
-<div class="fd-stages">
-<div>
-<h3 class="fd-stage-h">Working today</h3>
-<dl>
-<div><dt>Keyboard test, menu to cart</dt><dd>Our software shops your store without a mouse. It opens the menu, picks a product, adds it to the cart, changes it and removes it, and flags where a shopper would get stuck.</dd></div>
-<div><dt>Human testing through checkout</dt><dd>A person shops your store with a keyboard and a screen reader, then signs the results. It's an add-on, quoted on request. <a href="/human-testing#add-ons">See human testing options</a>.</dd></div>
+<h2 class="ov-s27" id="fd-works-h">We go further than Lighthouse and axe.</h2>
+<p class="fd-lead">They're the two tests you'll hear about most. Ours start there and keep going.</p>
+<dl class="fd-list fd-list--three">
+<div><dt>Our free check</dt><dd>Runs axe on several pages of your store, then checks two things it doesn't: whether your nutrition facts are real text, and which accessibility widget you use.</dd></div>
+<div><dt>Our walk-through, now in beta</dt><dd>Software that shops your store by keyboard, from menu to cart, the way a human tester would. At each step, it checks what a screen reader would be told.</dd></div>
+<div><dt>Checked by a person</dt><dd>An independent tester who uses three screen readers reviewed the walk-through on a live food store. Of its 12 findings, 8 were confirmed as accessibility failures, and 3 of those were new to the tester's own audit.</dd></div>
 </dl>
-</div>
-<div>
-<h3 class="fd-stage-h">In development with our beta stores</h3>
-<dl>
-<div><dt>Keyboard test, all the way to order confirmed</dt><dd>Including the hard parts: a declined card, or an address that's wrong.</dd></div>
-<div><dt>Real screen readers</dt><dd>NVDA on Windows and VoiceOver on Apple devices, with a record of what the shopper hears at each step.</dd></div>
-<div><dt>An AI shopper</dt><dd>It gets a keyboard and the words a screen reader speaks, nothing else. Can it finish the order?</dd></div>
-<div><dt>Checked by the people it's for</dt><dd>We'll compare the automated results with independent testing by blind and partially sighted shoppers.</dd></div>
-</dl>
-</div>
-</div>
 <p class="fd-test-cta"><a class="btn ov-s75" href="/beta">Be a beta store</a></p>
+</section>
+
+<!-- FOUND -->
+<section class="ov-s34 fd-story" aria-labelledby="fd-found-h">
+<h2 class="ov-s27" id="fd-found-h">A label shoppers can hear is a label Google can read.</h2>
+<p class="fd-lead">Text locked in a photo is hard for search engines and AI assistants to use, too. Turn your ingredients and nutrition facts into real text, and they have more to work with when someone asks for a nut-free snack. We can't promise rankings. We can make your products readable.</p>
+</section>
+
+<!-- STORY -->
+<section class="fd-split fd-split--right" aria-labelledby="fd-story-h">
+<div class="fd-split-pic fd-loop" data-food-loop="once">
+<video width="1080" height="1080" muted playsinline preload="none" poster="/assets/img/food/food-jar-ingredients-poster.jpg" data-still="/assets/img/food/food-jar-ingredients-still.jpg" aria-label="A jar of tomato sauce. Its label lists the ingredients one at a time: tomatoes, basil, sea salt, one ADA lawsuit.">
+<source src="/assets/img/food/food-jar-ingredients.mp4" type="video/mp4">
+</video>
+</div>
+<div class="fd-split-copy">
+<h2 class="ov-s27" id="fd-story-h">We know food because that's where we started.</h2>
+<p class="fd-lead">Accessrank grew out of Crier Communications (<a href="https://crierpr.com">crierpr.com</a>), a food and beverage marketing agency, and its web development team. When one of the agency's clients was sued over its website, we saw how little help there was for small CPG food brands just trying to compete. So we built a service that knows how food is sold online, fixes the code underneath and keeps it working. <a href="/about">Read why we exist</a>.</p>
+</div>
 </section>
 
 <!-- PLAN -->
@@ -239,25 +258,6 @@
 <p class="fd-plan-foot">A person reviews your alt text as part of the $249. Human testing, where a person shops your store with a keyboard and a screen reader, is an add-on, quoted on request. <a href="/human-testing#add-ons">See human testing options</a>.</p>
 </section>
 
-<!-- FOUND -->
-<section class="ov-s34 fd-story" aria-labelledby="fd-found-h">
-<h2 class="ov-s27" id="fd-found-h">A label shoppers can hear is a label Google can read.</h2>
-<p class="fd-lead">Text locked in a photo is hard for search engines and AI assistants to use, too. Turn your ingredients and nutrition facts into real text, and they have more to work with when someone asks for a nut-free snack. We can't promise rankings. We can make your products readable.</p>
-</section>
-
-<!-- STORY -->
-<section class="fd-split fd-split--right" aria-labelledby="fd-story-h">
-<div class="fd-split-pic fd-loop" data-food-loop="once">
-<video width="1080" height="1080" muted playsinline preload="none" poster="/assets/img/food/food-jar-ingredients-poster.jpg" data-still="/assets/img/food/food-jar-ingredients-still.jpg" aria-label="A jar of tomato sauce. Its label lists the ingredients one at a time: tomatoes, basil, sea salt, one ADA lawsuit.">
-<source src="/assets/img/food/food-jar-ingredients.mp4" type="video/mp4">
-</video>
-</div>
-<div class="fd-split-copy">
-<h2 class="ov-s27" id="fd-story-h">We know food because that's where we started.</h2>
-<p class="fd-lead">Accessrank grew out of Crier Communications (<a href="https://crierpr.com">crierpr.com</a>), a food and beverage marketing agency, and its web development team. When one of the agency's clients was sued over its website, we saw how little help there was for small CPG food brands just trying to compete. So we built a service that knows how food is sold online, fixes the code underneath and keeps it working. <a href="/about">Read why we exist</a>.</p>
-</div>
-</section>
-
 <!-- FAQ -->
 <section class="ov-s76" id="faq">
 <h2 class="ov-s77">FAQs</h2>
@@ -275,8 +275,8 @@
 <section id="check" class="ov-check">
 <div class="ov-check-in">
 <div class="ov-check-copy">
-<h2 class="ov-check-h">See what your store leaves out.</h2>
-<p class="ov-check-p">Run the free check. In about a minute, you'll see your score, what's wrong, where it is, and whether your nutrition facts are trapped in a photo.</p>
+<h2 class="ov-check-h">Find out in about a minute.</h2>
+<p class="ov-check-p">Enter your store's address and run the free check. You'll see your score, what's wrong and where, whether your nutrition facts are trapped in a photo, and which accessibility widget your site uses, if any.</p>
 </div>
 <div class="ov-check-widget">
 {{> audit-widget }}
@@ -296,6 +296,7 @@
 <li><a href="https://blog.usablenet.com/shopping-cart-accessibility-screen-reader-barriers">UsableNet: Why Blind Shoppers Can't Complete Online Checkout</a> (Michael Taylor, a blind screen reader user, on payment options shown only as logos, February 2026)</li>
 <li><a href="https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.9">Code of Federal Regulations: Nutrition labeling of food, 21 CFR 101.9</a> (package labels for variety packs must give nutrition information for each variety)</li>
 <li><a href="https://blog.usablenet.com/common-accessibility-challenges-in-clearance-shopping-user-story">UsableNet: Common Accessibility Challenges in Clearance Shopping</a> (Michael Taylor, a blind screen reader user, on quantity limits and unavailable options that aren't announced, January 2025)</li>
+<li><a href="https://www.pinsentmasons.com/out-law/news/targets-6m-web-accessibility-payout-is-a-warning-to-all-us-sites-says-lawyer">Pinsent Masons: Target's $6 million web accessibility settlement</a> (the terms included yearly testing by blind users and quarterly automated tests)</li>
 </ul>
 </div>
 </section>
