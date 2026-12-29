@@ -1129,6 +1129,7 @@ body.deck-open { overflow: hidden; }
 /* What we do: one line for food and beverage brands, under the three steps. */
 .process-food { max-width: 860px; margin: 32px auto 0; text-align: center; font-size: 16px; line-height: 1.6; color: var(--text-soft); text-wrap: balance; }
 .process-food strong { color: var(--text); }
+.process-food a { text-decoration: underline; text-underline-offset: 3px; }
 /* "Why we started Accessrank" link at the end of the What is Accessrank? definition. */
 .site .hero--check .hero-def-link { color: #FFD23F; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .site .hero--check .hero-def-link::after { content: " \2192"; }
