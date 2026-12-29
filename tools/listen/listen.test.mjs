@@ -1,6 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { listen, report } from './listen.mjs';
+import { hearCart, CART_WINDOW_MS } from './cart-speech.mjs';
+
+for (const name of ['NVDA', 'VoiceOver']) {
+  test(`${name} captures a second announcement after a long gap with one activation`, async (t) => {
+    let clock = 0;
+    const keys = [];
+    const log = ['Previous action'];
+    t.mock.method(Date, 'now', () => clock);
+    t.mock.method(globalThis, 'setTimeout', (fn, ms) => { clock += ms; queueMicrotask(fn); });
+    const reader = {
+      name,
+      spokenPhraseLog: async () => log,
+      async capture(action, options) {
+        await action();
+        // NVDA listens during the action. VoiceOver exposes the most recent caption.
+        if (name === 'NVDA') {
+          assert.equal(options.capture, true);
+          log.push(clock >= 6500 ? 'unavailable. Soup added' : 'unavailable');
+        } else {
+          assert.equal(options.capture, 'initial');
+          log.push(clock >= 6500 ? 'Soup added' : 'unavailable');
+        }
+      },
+    };
+    const page = { keyboard: { press: async k => keys.push(k) } };
+    const result = await hearCart(page, reader, { evaluate: async () => true });
+    assert.deepEqual(keys, ['Enter']);
+    assert.equal(clock, CART_WINDOW_MS);
+    assert.deepEqual(result, name === 'NVDA' ? ['unavailable. Soup added'] : ['unavailable', 'Soup added']);
+  });
+}
+
+test('does not activate a different control if focus moves', async () => {
+  const reader = { name: 'NVDA', spokenPhraseLog: async () => [], capture: action => action() };
+  await assert.rejects(hearCart({}, reader, { evaluate: async () => false }), /Focus left/);
+});
+
+test('practice reader keeps its keyboard path and ignores prior speech', async () => {
+  const log = ['Before'];
+  const reader = { practice: true, spokenPhraseLog: async () => log, press: async () => log.push('Added') };
+  assert.deepEqual(await hearCart({}, reader), ['Added']);
+});
 
 // Replay focus as exposed by the page, separately from what the reader announces.
 async function replay(t, stops, { name = 'NVDA', headings = ['Heading level 1, Food'], ...limits } = {}) {

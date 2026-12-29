@@ -41,8 +41,14 @@ export function findings({ tabs = [], headings = [], cart = null }) {
       .map((g) => `"${g[0].said}" at stops ${g.map((t) => t.stop).join(', ')}`));
 
   if (!headings.length) add('L5', 'No headings were heard, so the shopper can’t skip through the page', ['Page']);
-  // Guidepup stops listening about a second after the last phrase, so a slow message can be missed. When the page
-  // did post one, or moved the shopper, say so and leave it to a person.
+  // Distinguish silence from speech that only describes the button or a busy state.
+  // A cart opening or a spoken prompt alone does not prove an item was added.
+  // VoiceOver's "web dialog with 12 items" describes controls, not the cart quantity.
+  const update = /\b(added|removed|subtotal|cart total|cart is empty|out of stock|sold out|failed|error|items? in (your |the )?(cart|bag|basket))\b/i;
+  if (cart?.said.length && !update.test(cart.said.join(' '))) {
+    add('L8', 'Add to cart: check whether the shopper heard a clear update',
+      [`${cart.product}: heard "${cart.said.join(' / ')}". Verify the result by ear.`]);
+  }
   if (cart && !cart.said.length) {
     const did = [cart.pageSaid.length && `posted "${cart.pageSaid.join(' / ')}"`, cart.movedTo && `moved the shopper to "${cart.movedTo}"`].filter(Boolean);
     if (did.length) add('L7', 'Add to cart: the page did something, but it wasn’t heard in time. Listen by hand', [`${cart.product}: the page ${did.join(' and ')}.`]);

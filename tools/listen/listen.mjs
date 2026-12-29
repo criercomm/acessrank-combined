@@ -5,6 +5,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { findings } from './rules.mjs';
+import { hearCart, CART_WINDOW_MS } from './cart-speech.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -130,13 +131,13 @@ export async function listen({ page, reader, url, maxTabs = 120, maxHeadings = 4
       });
       await add.focus();
       await sleep(1500);
-      const said = await hear(reader, () => reader.press('Enter', { capture: true, captureOptions: { initialTimeout: 8000 } }));
-      await sleep(3000);
+      const own = tidy(await add.textContent()).toLowerCase();
+      const said = await hearCart(page, reader, add);
+      if (!reader.practice) heard.notes.push(`Listened for ${CART_WINDOW_MS / 1000} seconds after Add to cart. Check delayed or unclear speech by ear.`);
       const now = await focused(page).catch(() => null);
       const movedTo = now && !(await add.evaluate((e) => e === document.activeElement).catch(() => false)) ? (now.name || now.element) : null;
       const pageSaid = await page.evaluate(() => window.__posted || []).catch(() => []);
       // The button's own name being repeated is not news about the cart.
-      const own = tidy(await add.textContent().catch(() => '')).toLowerCase();
       heard.cart = { product: product.title, said: said.filter((s) => !own || s.toLowerCase().replace(/\bbutton\b|,/g, '').trim() !== own), pageSaid, movedTo };
       log(`After Add to cart: ${heard.cart.said.join(' / ') || '(nothing heard)'}`);
     }
