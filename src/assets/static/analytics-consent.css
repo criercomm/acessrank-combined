@@ -8,3 +8,7 @@
 .analytics-settings:hover{color:var(--brand-text,#FFD23F)}
 .footer-choices{margin-top:4px}
 @media(max-width:600px){.analytics-choice{left:12px;right:12px;max-width:none;bottom:12px;padding:12px 14px;max-height:60vh;overflow:auto;font-size:13px;line-height:1.45}.analytics-choice p{margin:0 0 10px}.analytics-choice strong{font-size:15px}.analytics-actions{gap:8px}.analytics-actions button{flex:1}}
+/* While the choice is showing, leave room under the page so it never covers the link or field a keyboard user is on (WCAG 2.4.11). */
+html:has(.analytics-choice:not([hidden])){scroll-padding-bottom:240px}
+body:has(.analytics-choice:not([hidden])){padding-bottom:240px}
+.analytics-actions a{display:inline-flex;align-items:center;min-height:24px}

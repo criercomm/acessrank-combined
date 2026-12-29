@@ -84,6 +84,12 @@ function isoPacific(day) {
   return `${day}T00:00:00${match[1]}${match[2].padStart(2, '0')}:00`;
 }
 
+// The picture shown when a page is shared. A page can name its own in site.json (ogImage, ogImageAlt).
+const shareImage = (page) => ({
+  ogImage: page.ogImage ?? 'og-image.png',
+  ogImageAlt: page.ogImageAlt ?? 'Accessrank: WCAG 2.2 AA fixes in your store’s source code, for Shopify, WooCommerce, BigCommerce and custom-built stores',
+});
+
 function structuredData(page) {
   const blocks = [];
   // Named organization for author and publisher, so a page's markup stands on
@@ -151,6 +157,45 @@ function structuredData(page) {
     });
   }
 
+  // /food: the food plan and its two videos with sound.
+  if (types.includes('FoodService')) {
+    const url = `${SITE_URL}/food`;
+    const monthly = { '@type': 'UnitPriceSpecification', price: '249', priceCurrency: 'USD', unitCode: 'MON', unitText: 'month' };
+    const from = (minPrice) => ({ '@type': 'PriceSpecification', minPrice, priceCurrency: 'USD' });
+    blocks.push({
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      name: 'Accessrank for Food & Beverage',
+      serviceType: 'Website accessibility testing and code fixes for food and beverage stores',
+      description: page.description,
+      url,
+      provider: orgRef,
+      areaServed: 'US',
+      audience: { '@type': 'BusinessAudience', audienceType: 'Food and beverage brands that sell online' },
+      offers: [
+        { '@type': 'Offer', name: 'Monthly plan', description: 'Monthly keyboard test from menu to cart, code fixes, nutrition facts as text, and alt text reviewed by a person. Onboarding is quoted separately. Human testing is an add-on.', url: `${url}#plan`, priceSpecification: monthly },
+        { '@type': 'Offer', name: 'Onboarding: fix your store', description: 'For small existing sites. Quoted in writing before any work starts.', url: `${url}#plan`, priceSpecification: from('1500') },
+        { '@type': 'Offer', name: 'Onboarding: custom-built store', description: 'A new site, designed and built to be accessible. Quoted in writing before any work starts.', url: `${url}#plan`, priceSpecification: from('8000') },
+      ],
+    });
+    const video = (name, description, file, poster, duration) => ({
+      '@context': 'https://schema.org',
+      '@type': 'VideoObject',
+      name,
+      description,
+      thumbnailUrl: `${SITE_URL}/assets/img/food/${poster}`,
+      contentUrl: `${SITE_URL}/assets/img/food/${file}`,
+      uploadDate: isoPacific(page.datePublished),
+      duration,
+      inLanguage: 'en-US',
+      publisher: orgRef,
+    });
+    blocks.push(
+      video('How a food store sounds to a blind shopper', 'A food store read aloud by a screen reader, before and after its code is fixed.', 'food-listen-to-your-store.mp4', 'food-listen-poster.jpg', 'PT32S'),
+      video('Buying tomato sauce without a mouse', 'Buying a jar of roasted tomato sauce with only a keyboard: choose a size, add to cart, find checkout.', 'food-without-a-mouse.mp4', 'food-without-a-mouse-poster.jpg', 'PT18S'),
+    );
+  }
+
   if (types.includes('Article')) {
     blocks.push({
       '@context': 'https://schema.org',
@@ -207,7 +252,7 @@ function structuredData(page) {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
-        { '@type': 'ListItem', position: 2, name: page.title.split(' — ')[0], item: `${SITE_URL}${page.url}` },
+        { '@type': 'ListItem', position: 2, name: page.crumb ?? page.title.split(' — ')[0], item: `${SITE_URL}${page.url}` },
       ],
     });
   }
@@ -357,7 +402,7 @@ async function build() {
     };
 
     const body = render(fs.readFileSync(source, 'utf8'), context);
-    const html = render(shell, { ...context, body, structuredData: structuredData(page) });
+    const html = render(shell, { ...context, ...shareImage(page), body, structuredData: structuredData(page) });
 
     // Extensionless URLs: / -> index.html, /about -> about/index.html
     const outPath = page.url === '/'
@@ -394,7 +439,7 @@ async function build() {
         plausibleSrc: process.env.PLAUSIBLE_SRC || 'https://plausible.io/js/script.js',
       };
       const body = render(jobTemplate, context);
-      const html = render(shell, { ...context, body, structuredData: structuredData(page) });
+      const html = render(shell, { ...context, ...shareImage(page), body, structuredData: structuredData(page) });
       const outPath = path.join(DIST, 'careers', job.slug, 'index.html');
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       fs.writeFileSync(outPath, html);

@@ -12,7 +12,7 @@
 
           <div class="audit-action">
             <form class="url-form" id="audit-form" novalidate>
-              <label class="visually-hidden" for="audit-url">Your store address</label>
+              <div class="url-field"><label class="url-label" for="audit-url">Your store address</label>
               <input
                 class="url-input"
                 id="audit-url"
@@ -22,8 +22,8 @@
                 autocomplete="url"
                 spellcheck="false"
                 placeholder="yourstore.com"
-                aria-describedby="audit-hint">
-              <label class="visually-hidden" for="audit-email">Your work email</label>
+                aria-describedby="audit-hint"></div>
+              <div class="url-field"><label class="url-label" for="audit-email">Your work email</label>
               <input
                 class="url-input"
                 id="audit-email"
@@ -32,7 +32,7 @@
                 autocomplete="email"
                 spellcheck="false"
                 placeholder="you@yourstore.com"
-                required>
+                required></div>
               <button class="scan-btn" id="audit-submit" type="submit">Check my store</button>
             </form>
 

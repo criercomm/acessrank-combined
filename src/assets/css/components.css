@@ -929,9 +929,12 @@ body.deck-open { overflow: hidden; }
 .rs-submit .modal-note { margin: 0; text-align: left; }
 .rs-success p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-soft); }
 .rs-success:focus { outline: none; }
-/* Front form: store address and work email side by side, the button below. */
-.url-form { flex-wrap: wrap; }
-.url-form .url-input { min-width: 0; flex: 1 1 200px; }
+/* Front form: store address and work email side by side, the button below. Labels stay on screen (WCAG 3.3.2). */
+.url-form { flex-wrap: wrap; align-items: flex-end; }
+.url-field { flex: 1 1 200px; min-width: 0; text-align: left; }
+.url-field .url-label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 600; line-height: 1.4; color: #2B2B40; }
+.url-field .url-input { display: block; width: 100%; box-sizing: border-box; min-width: 0; }
+.url-form .url-input::placeholder { color: #5F6270; opacity: 1; }
 .url-form .scan-btn { flex: 1 1 100%; }
 @media (max-width: 760px) {
   .scan-result { padding: 64px 20px 28px; scroll-padding-top: 52px; }
@@ -961,6 +964,7 @@ body.deck-open { overflow: hidden; }
 .site .hero--check .audit-hint { max-width: 780px; margin: 0 auto 22px; font-size: 15.5px; line-height: 1.6; color: rgba(240, 237, 229, 0.82); }
 .site .hero--check .audit-hint strong { color: #FFFFFF; }
 .site .hero--check .url-input { background: #FFFFFF; color: #14142A; border: 1px solid transparent; }
+.site .hero--check .url-label { color: #F0EDE5; }
 .site .hero--check .url-input::placeholder { color: #6A6F7D; }
 .site .hero--check .url-input:focus { background: #FFFFFF; color: #14142A; }
 .site .hero--check .audit-note { margin: 14px 0 0; font-size: 13px; color: rgba(240, 237, 229, 0.72); text-align: center; }
@@ -990,7 +994,7 @@ body.deck-open { overflow: hidden; }
   .site .top-stack .hero--check .hero-copy { order: 0; margin: 0; padding: 0; border: 0; }
   .site .top-stack .hero--check .hero-audit { order: 1; padding: 0; }
   .site .hero--check .audit-title { font-size: 30px; }
-  .site .hero--check .url-form .url-input { flex: 1 1 100%; }
+  .site .hero--check .url-form .url-field { flex: 1 1 100%; }
 }
 /* Dark theme: the page is already navy, so the band would only read as a dark stripe. Let it blend in. */
 :root:not([data-theme="light"]) .site .hero.hero--check { background: transparent; }

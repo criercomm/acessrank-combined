@@ -213,16 +213,21 @@
       "file": "food.html",
       "url": "/food",
       "layout": "page",
-      "title": "Accessrank for Food & Beverage | Can a blind shopper buy from your store?",
-      "description": "Food and beverage stores get sued when blind shoppers can't buy. We test the path to purchase, fix your store's code, and test it again every month.",
+      "title": "ADA Website Accessibility for Food Brands | Accessrank",
+      "description": "We test and fix food and beverage stores so blind shoppers can buy, from nutrition facts and allergens to the cart. $249 a month plus onboarding. Free check.",
       "schema": [
-        "FAQPage"
+        "FAQPage",
+        "FoodService"
       ],
+      "crumb": "Food & Beverage",
+      "ogImage": "og-food.jpg",
+      "ogImageAlt": "Can a blind shopper buy from your store? A blind shopper wearing headphones uses a laptop showing an online food store.",
       "priority": "0.7",
       "changefreq": "monthly",
       "datePublished": "2026-12-28",
-      "dateModified": "2026-12-28",
+      "dateModified": "2026-12-29",
       "faq": [
+        {"q": "Do food and beverage websites have to be ADA compliant?", "a": "If you sell online in the US, plan on it. The Department of Justice says the ADA covers business websites, and courts have applied it to websites for over a decade, though they don't all agree on the details. There's no official technical standard for private businesses, so most lawsuits point to the Web Content Accessibility Guidelines, WCAG 2.1 or 2.2 Level AA. This is not legal advice."},
         {"q": "Isn't an accessibility scan enough?", "a": "No. A scan checks one page at a time for problems software can see. It can't tell you whether someone can choose a product, fix a mistake at checkout and place the order. That's why our team also runs software that shops your store with only a keyboard, and why we offer testing by a person through checkout."},
         {"q": "What do your tests check today?", "a": "Our free check scores your pages and tells you whether AI shopping assistants can read and use your store. Our staff also run a walk-through, software that shops your store by keyboard, from menu to cart. Real screen readers and checkout are tested by a person. That's human testing, an add-on quoted on request."},
         {"q": "What does onboarding cost?", "a": "It depends on the work, so we quote it for your store. Fixing a small existing store starts at $1,500. A custom-built store, designed to be accessible from the start, starts at $8,000. After that, the monthly plan is $249."},

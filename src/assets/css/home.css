@@ -611,7 +611,8 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
   /* Below this width the "Check my store" button was squeezing the URL
    * input down to ~100px — too narrow to show its own placeholder, let
    * alone what a visitor typed. Stack them instead. */
-  .url-form { flex-direction: column; }
+  .url-form { flex-direction: column; align-items: stretch; }
+  .url-form .url-field { flex: 0 0 auto; width: 100%; }
   .scan-btn { width: 100%; }
   .site .footer-cols { flex-wrap: wrap; gap: 22px 40px; } /* index.html-only override of the shared .footer-cols (layout.css); no auth.css equivalent at this breakpoint. Scoped with .site so it doesn't also apply to secondary pages now that home.css and pages.css are concatenated into one stylesheet by build.mjs */
   .price-toggle { width: 100%; justify-content: center; flex-wrap: wrap; }

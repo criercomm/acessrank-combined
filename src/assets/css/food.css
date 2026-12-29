@@ -102,7 +102,7 @@
 .fd-score .fd-list a:hover{color:var(--ov-ax)}
 .fd .fd-score-note{margin:6px 0 0;font-size:16px;color:var(--ov-faint)}
 .fd .ov-s34{padding-top:56px;padding-bottom:56px}
-.fd #food-problems .ov-s34{padding-bottom:26px}
+.fd #food-problems .ov-s34{padding-bottom:44px}
 .fd #checkout-test{padding-top:52px}
 .fd .ov-s76{padding-top:12px;padding-bottom:48px}
 .fd .ov-check-in{padding-top:56px;padding-bottom:56px}
@@ -165,7 +165,8 @@
   .fd-risk-row{grid-template-columns:minmax(0,1fr);gap:26px}
   .fd-test{padding:44px var(--edge)}
   .fd .ov-s34{padding-top:44px;padding-bottom:44px}
-  .fd #food-problems .ov-s34{padding-bottom:16px}
+  .fd #food-problems .ov-s34{padding-bottom:36px}
+  .fd-film-foot{flex-direction:column;align-items:flex-start;gap:10px;margin-top:12px}
   .fd #checkout-test{padding-top:40px}
   .fd .ov-check-in{padding-top:44px;padding-bottom:44px;gap:32px}
   .fd .fd-test-film video{aspect-ratio:1/1;object-fit:contain}
@@ -181,3 +182,9 @@
   .fd-shopper-copy::before{content:none}
   .fd-shopper img{min-height:0;aspect-ratio:4/3;object-position:88% 40%}
 }
+
+/* The free check form: one field per row. */
+.fd .url-form .url-field{flex:1 1 100%}
+.fd .url-form .url-label{font-size:15px}
+.fd .url-form .url-input{font-size:16px;min-height:44px}
+.fd .url-form button{min-height:44px;font-size:16px}
