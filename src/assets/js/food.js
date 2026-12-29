@@ -16,6 +16,13 @@
     var stopped = reduce; // true once the visitor (or their motion setting) says no
     var visible = false;
 
+    // A clip with a square phone version needs a square loading picture too, or the wide one is cropped in half.
+    // Same breakpoint as the clip's <source media>.
+    if (video.dataset.posterSmall && window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+      video.poster = video.dataset.posterSmall;
+      video.dataset.still = video.dataset.stillSmall;
+    }
+
     function label() { if (button) button.textContent = stopped ? 'Play animation' : 'Pause animation'; }
     function sync() {
       if (visible && !stopped && !(once && video.ended)) {
@@ -38,5 +45,22 @@
         sync();
       }, { threshold: 0.25 }).observe(box);
     } else { visible = true; sync(); }
+  });
+})();
+
+/* Pop-ups with more detail. The browser's own <dialog> keeps the keyboard inside, closes on Escape and
+ * returns the visitor to the button they pressed. A click outside the box closes it too. */
+(function () {
+  'use strict';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-food-dialog]'), function (button) {
+    var dialog = document.getElementById(button.getAttribute('data-food-dialog'));
+    if (!dialog || !dialog.showModal) return;
+    button.hidden = false;
+    button.addEventListener('click', function () { dialog.showModal(); dialog.scrollTop = 0; });
+    dialog.addEventListener('click', function (e) {
+      if (e.target !== dialog) return;
+      var r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    });
   });
 })();
