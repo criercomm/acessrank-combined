@@ -71,22 +71,34 @@ test('focused screen reader checks', async ({page, screenReader: reader}) => {
     out.button=await add.evaluate(e=>({text:(e.innerText||e.value).trim().slice(0,70),action:e.form?.getAttribute('action')?.split('?')[0],disabled:e.getAttribute('aria-disabled'),subscription:!!e.form?.querySelector('[name=selling_plan]')?.value}));
     if (out.button.disabled==='true' ||out.button.subscription || (out.button.action && !/\/cart\/add/.test(out.button.action))) return;
     const focused=()=>add.evaluate(e=>e===document.activeElement).catch(()=>false);
-    // Traverse real focus order. If the browser skips the button, separately test its activation.
-    await page.keyboard.press('Escape');
-    const tab=process.platform==='darwin'?'Alt+Tab':'Tab';
-    for(let i=1;i<=100;i++){
-      await page.keyboard.press(tab);
-      await wait(55);
-      if(await focused()){out.tabIndex=i; break;}
+    // Use the reader for the entire traversal. Never activate from the browser toolbar.
+    const seen=new Set();
+    out.dialogsClosed=0;
+    for(let i=1;i<=110;i++){
+      const start=(await reader.spokenPhraseLog()).length;
+      await reader.press(key,{capture:true});
+      const said=(await reader.spokenPhraseLog()).slice(start).join(' ').slice(0,450);
+      const state=await page.evaluate(()=>{
+        const e=document.activeElement;
+        window.focusOrder ||= new Map();
+        if(!window.focusOrder.has(e))window.focusOrder.set(e,window.focusOrder.size+1);
+        return {pos:window.focusOrder.get(e),modal:!!e.closest('[role=dialog],dialog,[aria-modal=true]'),tag:e.tagName,doc:document.hasFocus()};
+      });
+      out.last={i,said,...state};
+      if(await focused() && state.doc){
+        out.tabIndex=i;
+        out.approach=said;
+        out.readerReached=/add to cart/i.test(said);
+        break;
+      }
+      if(state.modal && seen.has(state.pos) && out.dialogsClosed<2){
+        await reader.press('Escape');
+        out.dialogsClosed++;
+        await wait(900);
+      }
+      seen.add(state.pos);
     }
-    if (out.tabIndex) {
-      await page.keyboard.press(process.platform==='darwin'?'Alt+Shift+Tab':'Shift+Tab');
-      await wait(1300);
-      out.approach=await hear(key);
-      out.readerReached=await focused();
-    }
-    if(!await focused()){out.directFocus=true;await add.focus();await wait(1800);}
-    if(!await focused()) return;
+    if(!out.readerReached || !await focused() || !await page.evaluate(()=>document.hasFocus())) return;
     await page.evaluate(()=>{
       window.cartMessages=[];
       new MutationObserver(ms=>ms.forEach(m=>{
@@ -98,6 +110,7 @@ test('focused screen reader checks', async ({page, screenReader: reader}) => {
     if(!await focused()) return;
     try {
       out.enter=await hear('Enter');
+      out.visible=await page.evaluate(()=>({path:location.pathname,heading:[...document.querySelectorAll('h1,h2,[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.innerText.trim().slice(0,65)).filter(s=>/cart|bag|added/i.test(s)).slice(0,4)})).catch(()=>null);
       out.messages=await page.evaluate(()=>window.cartMessages?.slice(-8)).catch(()=>[]);
       out.focus=await page.evaluate(()=>[document.activeElement.tagName,document.activeElement.getAttribute('aria-label'),document.activeElement.id]).catch(()=>null);
     } finally {
