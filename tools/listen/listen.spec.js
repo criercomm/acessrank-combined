@@ -2,10 +2,11 @@
 import { screenReaderTest as test } from '@guidepup/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { checkUrl } from './listen.mjs';
+import { hearCart, CART_WINDOW_MS } from './cart-speech.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 test('focused screen reader checks', async ({page, screenReader: reader}) => {
-  test.setTimeout(9 * 60_000);
+  test.setTimeout(19 * 60_000);
   const url = checkUrl(process.env.LISTEN_URL);
   const out = {reader: reader.name, version: reader.version, path: url.pathname};
   const key = /voiceover/i.test(reader.name) ? 'Option+Tab' : 'Tab';
@@ -109,7 +110,8 @@ test('focused screen reader checks', async ({page, screenReader: reader}) => {
     });
     if(!await focused()) return;
     try {
-      out.enter=await hear('Enter');
+      out.windowMs=CART_WINDOW_MS;
+      out.enter=await hearCart(page, reader, add);
       out.visible=await page.evaluate(()=>({path:location.pathname,heading:[...document.querySelectorAll('h1,h2,[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.innerText.trim().slice(0,65)).filter(s=>/cart|bag|added/i.test(s)).slice(0,4)})).catch(()=>null);
       out.messages=await page.evaluate(()=>window.cartMessages?.slice(-8)).catch(()=>[]);
       out.focus=await page.evaluate(()=>[document.activeElement.tagName,document.activeElement.getAttribute('aria-label'),document.activeElement.id]).catch(()=>null);
@@ -122,9 +124,30 @@ test('focused screen reader checks', async ({page, screenReader: reader}) => {
       }
     }
   }
+  async function delayedControl() {
+    await page.goto('about:blank');
+    await page.setContent('<html lang="en"><title>Local test</title><main><button>Add to cart</button><div role="status" aria-live="polite" aria-atomic="true"></div></main></html>');
+    await page.evaluate(()=>{
+      const status=document.querySelector('[role=status]');
+      document.querySelector('button').onclick=()=>{
+        status.textContent='Working';
+        setTimeout(()=>{status.textContent='Apricots added to your basket';},6500);
+      };
+    });
+    await wait(1400);
+    await reader.navigateToWebContent();
+    const button=page.getByRole('button',{name:'Add to cart'});
+    await button.focus();
+    await wait(1800);
+    out.control=await hearCart(page,reader,button);
+    out.controlPassed=out.control.some(s=>/apricots/i.test(s));
+  }
   try {
     if(url.href==='https://accessrank.ai/food') await formCheck();
-    else if(url.protocol==='https:' && /^\/products\/[\w-]+$/.test(url.pathname)) await productCheck();
+    else if(url.protocol==='https:' && /^\/products\/[\w-]+$/.test(url.pathname)) {
+      await productCheck();
+      await delayedControl();
+    }
     else throw Error('Expected a public product page or the Food form');
   } finally {
     await mkdir('results',{recursive:true});
