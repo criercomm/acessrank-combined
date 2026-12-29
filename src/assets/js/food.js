@@ -18,9 +18,16 @@
 
     // A clip with a square phone version needs a square loading picture too, or the wide one is cropped in half.
     // Same breakpoint as the clip's <source media>.
-    if (video.dataset.posterSmall && window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
-      video.poster = video.dataset.posterSmall;
-      video.dataset.still = video.dataset.stillSmall;
+    // The browser picks the clip once, so when the window crosses the breakpoint, load the right one.
+    if (video.dataset.posterSmall && window.matchMedia) {
+      var small = window.matchMedia('(max-width: 860px)');
+      var wide = { poster: video.poster, still: video.dataset.still };
+      var fit = function () {
+        video.dataset.still = small.matches ? video.dataset.stillSmall : wide.still;
+        video.poster = stopped ? video.dataset.still : (small.matches ? video.dataset.posterSmall : wide.poster);
+      };
+      fit();
+      if (small.addEventListener) small.addEventListener('change', function () { fit(); video.load(); sync(); });
     }
 
     function label() { if (button) button.textContent = stopped ? 'Play animation' : 'Pause animation'; }
