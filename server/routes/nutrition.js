@@ -4,7 +4,7 @@ import { log } from '../lib/logger.js';
 import { getStore, isUuid } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, clearSessionCookie } from '../lib/portal.js';
 import { nutritionRepo } from '../lib/nutrition-store.js';
-import { scanStore, findLabelPhotos, readPhotos, chooseSources, sortByLabel, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
+import { scanStore, findLabelPhotos, readPhotos, chooseSources, sortByLabel, toContent, cleanContent, checkContent, panelHtml, fetchPhoto, buildBatch, productOverview, productKey, sourceLabel, factDiffs, approvalProblem, NUTRIENT_LIST, NUTRITION_VERSION } from '../lib/nutrition.js';
 import { storeAccess, sendToShopify } from '../lib/nutrition-send.js';
 import { aiEnabled, checkAi } from '../lib/nutrition-ai.js';
 
@@ -476,14 +476,8 @@ nutrition.post('/panels/:id/:action', wrap(async (req, res) => {
   if (action === 'approve') {
     if (row.status !== 'pending') throw new PortalError('This panel has already been reviewed.', { code: 'locked', status: 409 });
     if (req.body?.confirmed !== true) throw new PortalError(`Tick the box to confirm you compared every value with ${row.source === 'assembled' ? 'the photos' : (row.source || 'photo') === 'photo' ? 'the photo' : 'where it came from'}.`, { code: 'confirm_required', field: 'confirmed', status: 400 });
-    if (!row.content.nutrients.length && !row.content.ingredients) throw new PortalError('There is nothing to approve: no nutrition facts and no ingredients.', { code: 'empty', status: 400 });
-    // An unresolved doubt has to be dealt with (fixed, or explained in the note) before it can go on a store.
-    const checks = checkContent(row.content);
-    if (checks.cutOff) throw new PortalError('The serving size is cut off (a bracket never closes). Complete it from the photo, save, then approve.', { code: 'cut_off', field: 'servingSize', status: 400 });
-    // A note only counts if it names each value it is excusing, so a note about one row can't wave another through.
-    const unnamed = checks.rows.filter((r) => r.check === 'doubt' && !String(row.note || '').toLowerCase().includes(r.label.split(' ').pop().toLowerCase()));
-    if (checks.counts.doubt && row.note && unnamed.length) throw new PortalError(`The note doesn't mention ${unnamed.map((r) => r.label).join(', ')}. Correct ${unnamed.length === 1 ? 'that value' : 'those values'}, or name ${unnamed.length === 1 ? 'it' : 'them'} in the note and say why the label really reads that way.`, { code: 'doubts', status: 400 });
-    if (checks.counts.doubt && !row.note) throw new PortalError(`${checks.counts.doubt} value${checks.counts.doubt === 1 ? " still doesn't" : "s still don't"} add up. Correct ${checks.counts.doubt === 1 ? 'it' : 'them'}, or add a note saying why the label really reads that way.`, { code: 'doubts', status: 400 });
+    const problem = approvalProblem(row.content, row.note);
+    if (problem) throw new PortalError(problem.message, { code: problem.code, field: problem.field, status: 400 });
   }
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending';
   const saved = await repo.setStatus(row.id, status, who(req));

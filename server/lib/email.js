@@ -294,6 +294,28 @@ export async function notifyApprovals(payload) {
   }
 }
 
+/** Internal heads-up that a client sent a label change from the portal's Labels tab. Best-effort, like notifyApprovals. */
+export async function notifyLabelChange({ clientName, product, by, email, changes, savedAt = new Date() }) {
+  if (!config.email.portalNotify) return null;
+  try {
+    const when = savedAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Los_Angeles' });
+    const link = `${config.siteUrl}/portal/label-changes`;
+    const words = (c) => `${c.label}: ${c.from || 'none'} to ${c.to || 'none'}`;
+    const html = brandShell('Label change', `
+      <p style="margin:0 0 6px;font-weight:600;">${escapeHtml(clientName)} changed a label: ${escapeHtml(product)}</p>
+      <p style="margin:0 0 14px;color:#4a4f5c;">${escapeHtml(by)} (${escapeHtml(email)}) &middot; ${escapeHtml(when)} Pacific</p>
+      <ul style="margin:0;padding-left:20px;">${changes.map((c) => `<li>${escapeHtml(words(c))}</li>`).join('')}</ul>
+      <p style="margin:18px 0 0;">Nothing on the store has changed. Compare it with the photo they sent, then approve it or send it back.</p>
+      <p style="margin:18px 0 0;"><a href="${escapeHtml(link)}" style="color:#3b4a9a;">Open label changes</a></p>`);
+    const text = [`${clientName} changed a label: ${product}`, `${by} (${email}), ${when} Pacific`, '', ...changes.map(words), '', 'Nothing on the store has changed. Compare it with the photo they sent, then approve it or send it back.', link].join('\n');
+    const transport = await getTransport();
+    return await transport.send({ to: config.email.portalNotify, subject: `${clientName} changed a label: ${product}`, html, text });
+  } catch (err) {
+    log.error('label change notification failed', { err: err.message });
+    return null;
+  }
+}
+
 /** Tests swap the transport so they can read what would have been sent. */
 export function _setTransportForTests(transport) {
   transportPromise = transport ? Promise.resolve(transport) : null;

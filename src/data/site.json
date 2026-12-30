@@ -581,6 +581,16 @@
       "excludeFromSitemap": true
     },
     {
+      "file": "portal-label-changes.html",
+      "url": "/portal/label-changes",
+      "layout": "page",
+      "title": "Label changes — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
       "file": "portal-prospects.html",
       "url": "/portal/prospects",
       "layout": "page",

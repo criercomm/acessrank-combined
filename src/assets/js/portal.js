@@ -483,6 +483,38 @@
     count.textContent = others.length ? plural(others.length, 'file') : '';
   }
 
+  /**
+   * The client portal's tabs: plain links to #approvals, #labels, #files and #password, each showing one part
+   * of the page. A link from an email or a bookmark opens the right one. Labels is switched on by labels.js
+   * when the client has labels; until then its address falls back to Approvals.
+   */
+  function bindViews(root) {
+    var links = Array.prototype.slice.call(root.querySelectorAll('[data-view-link]'));
+    function show() {
+      var want = location.hash.replace('#', '');
+      if (want === 'change-password') want = 'password';
+      var link = links.filter(function (l) { return l.getAttribute('data-view-link') === want && !l.parentNode.hidden; })[0] || links[0];
+      if (!link) return;
+      var name = link.getAttribute('data-view-link');
+      links.forEach(function (l) { if (l === link) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-view]'), function (view) { view.hidden = view.getAttribute('data-view') !== name; });
+    }
+    links.forEach(function (l) {
+      // Handled here rather than by the browser, which would scroll the page to the top of the section.
+      l.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', l.getAttribute('href')); show(); });
+    });
+    window.addEventListener('hashchange', show);
+    show();
+    return {
+      refresh: show,
+      count: function (name, n, words) {
+        var el = root.querySelector('[data-view-count="' + name + '"]'); if (!el) return;
+        clear(el);
+        if (n) { el.appendChild(h('span', { 'aria-hidden': 'true', text: ' ' + n })); el.appendChild(h('span', { class: 'visually-hidden', text: ', ' + n + ' ' + words })); }
+      }
+    };
+  }
+
   function initFiles(root) {
     var status = root.querySelector('[data-portal-status]');
     var list = root.querySelector('[data-file-list]');
@@ -493,6 +525,7 @@
     var passwordForm = root.querySelector('[data-password-form]');
 
     bindLogout(root);
+    A.portalTabs = bindViews(root);
 
     bindForm(passwordForm, 'Changing\u2026', function (values) {
       return api('POST', '/api/portal/password', { current: values.current, next: values.next }).then(function () {
@@ -517,6 +550,7 @@
       if (nudge) nudge.hidden = asMatch ? true : data.user.passwordSetBy !== 'admin';
 
       renderPortalSections(root, data.reports || [], data.files || [], team, data.client);
+      A.portalTabs.count('approvals', (data.reports || []).filter(function (r) { return r.status !== 'closed'; }).length, 'waiting for you');
     }
 
     /** The team bar above the client's own page: who you are looking at, and the way back. */

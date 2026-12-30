@@ -1,0 +1,59 @@
+<section class="portal-main" data-portal-label-changes>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Label changes</h1>
+        <p class="portal-meta">Changes clients made on the Labels tab of their portal. Compare each one with the photo they sent, then approve it or send it back. Nothing reaches a store until you send it from the <a href="/portal/nutrition">Nutrition tab</a>.</p>
+      </div>
+    </header>
+
+    <p class="form-status portal-status" data-lc-status role="status" aria-live="polite"></p>
+
+    <section class="portal-section" aria-labelledby="lc-review-heading" data-lc-review hidden>
+      <div class="portal-section-head">
+        <h2 id="lc-review-heading" tabindex="-1" data-lc-title></h2>
+        <button class="btn-small" type="button" data-lc-close>Back to the list</button>
+      </div>
+      <div data-lc-body></div>
+    </section>
+
+    <div data-lc-lists>
+      <section class="portal-section" aria-labelledby="lc-waiting-heading">
+        <div class="portal-section-head">
+          <h2 id="lc-waiting-heading">Waiting for your check</h2>
+          <p class="portal-count" data-lc-count></p>
+        </div>
+        <ul class="nut-list" data-lc-waiting></ul>
+        <p class="portal-empty" data-lc-none hidden>Nothing is waiting.</p>
+      </section>
+
+      <section class="portal-section" aria-labelledby="lc-clients-heading">
+        <h2 id="lc-clients-heading">Clients with a Labels tab</h2>
+        <div data-lc-clients></div>
+      </section>
+
+      <section class="portal-section" aria-labelledby="lc-setup-heading">
+        <h2 id="lc-setup-heading">Switch it on, or change it</h2>
+        <form class="lc-setup" data-lc-setup novalidate>
+          <div class="field">
+            <label for="lc-client">Client</label>
+            <select id="lc-client" name="clientId"></select>
+          </div>
+          <div class="field">
+            <label for="lc-store">Store</label>
+            <select id="lc-store" name="store" aria-describedby="lc-store-hint"></select>
+            <p class="field-hint" id="lc-store-hint">The client sees this store&rsquo;s approved labels from the Nutrition tab.</p>
+          </div>
+          <div class="field">
+            <label for="lc-limit">Label changes a month</label>
+            <input type="text" inputmode="numeric" id="lc-limit" name="monthlyLimit" autocomplete="off" aria-describedby="lc-limit-hint">
+            <p class="field-hint" id="lc-limit-hint">Leave empty for no limit. Edits and new products both count. Labels already here today don&rsquo;t.</p>
+          </div>
+          <button class="btn-small btn-small--brand" type="submit">Save</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</section>

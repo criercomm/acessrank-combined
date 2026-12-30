@@ -688,7 +688,7 @@ const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 /* ================================================= content a person edits === */
 
 /** The nutrients a panel can list, in label order, for the review form. */
-export const NUTRIENT_LIST = NUTRIENTS.map((n) => ({ key: n.key, label: n.label, unit: n.unit, indent: n.indent || 0, hasDailyValue: !!n.dv }));
+export const NUTRIENT_LIST = NUTRIENTS.map((n) => ({ key: n.key, label: n.label, unit: n.unit, indent: n.indent || 0, hasDailyValue: !!n.dv, micro: !!n.micro }));
 
 /** What was read, as the plain content a reviewer edits and approves. */
 export function toContent(panel) {
@@ -943,6 +943,22 @@ export function checkContent(content) {
   if (!allergensSeen.includes('fish') && /\b(tuna|salmon|sardines?|anchov|mackerel|cod|trout|herring)\b/.test(low)) allergensSeen.push('fish');
   if (allergensSeen.length && !content.contains) flags.push(`The ingredients mention ${allergensSeen.join(', ')}, and there is no "Contains:" line. Check whether the label has one.`);
   return { rows, flags, cutOff: open !== 0, caloriesFromMacros, allergensSeen, counts: { ok: rows.filter((r) => r.check === 'ok').length, doubt: rows.filter((r) => r.check === 'doubt').length, unverified: rows.filter((r) => r.check === 'unverified').length } };
+}
+
+/**
+ * Why this content can't be approved yet, or null. The same bar for a panel read from a photo and for a change
+ * a client sent: an unresolved doubt has to be dealt with (fixed, or explained in the note) before it can go
+ * on a store, and a note only counts if it names each value it is excusing, so a note about one row can't wave
+ * another through.
+ */
+export function approvalProblem(content, note = '') {
+  if (!content.nutrients.length && !content.ingredients) return { message: 'There is nothing to approve: no nutrition facts and no ingredients.', code: 'empty' };
+  const checks = checkContent(content);
+  if (checks.cutOff) return { message: 'The serving size is cut off (a bracket never closes). Complete it from the photo, save, then approve.', code: 'cut_off', field: 'servingSize' };
+  const unnamed = checks.rows.filter((r) => r.check === 'doubt' && !String(note || '').toLowerCase().includes(r.label.split(' ').pop().toLowerCase()));
+  if (checks.counts.doubt && note && unnamed.length) return { message: `The note doesn't mention ${unnamed.map((r) => r.label).join(', ')}. Correct ${unnamed.length === 1 ? 'that value' : 'those values'}, or name ${unnamed.length === 1 ? 'it' : 'them'} in the note and say why the label really reads that way.`, code: 'doubts' };
+  if (checks.counts.doubt && !note) return { message: `${checks.counts.doubt} value${checks.counts.doubt === 1 ? " still doesn't" : "s still don't"} add up. Correct ${checks.counts.doubt === 1 ? 'it' : 'them'}, or add a note saying why the label really reads that way.`, code: 'doubts' };
+  return null;
 }
 
 const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
