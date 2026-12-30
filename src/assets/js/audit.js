@@ -493,8 +493,8 @@
       e.preventDefault();
       var url = (input.value || '').trim();
       var email = emailInput ? (emailInput.value || '').trim() : '';
-      input.removeAttribute('aria-invalid');
-      if (emailInput) emailInput.removeAttribute('aria-invalid');
+      input.setAttribute('aria-invalid', 'false');
+      if (emailInput) emailInput.setAttribute('aria-invalid', 'false');
       if (!url) {
         showError('Enter the address of the store you want to check.');
         input.setAttribute('aria-invalid', 'true');
@@ -680,7 +680,7 @@
   function clearFieldErrors(form) {
     form.querySelectorAll('.field-error').forEach(function (node) { node.remove(); });
     form.querySelectorAll('[aria-invalid]').forEach(function (node) {
-      node.removeAttribute('aria-invalid');
+      node.setAttribute('aria-invalid', 'false');
       var describedBy = (node.getAttribute('aria-describedby') || '')
         .split(' ').filter(function (id) { return id && !/-error$/.test(id); }).join(' ');
       if (describedBy) node.setAttribute('aria-describedby', describedBy);

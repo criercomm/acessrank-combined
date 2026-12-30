@@ -382,7 +382,8 @@ async function build() {
     const context = {
       site,
       page,
-      nav: site.nav,
+      // A page with its own pricing section keeps the Pricing link on that page.
+      nav: page.pricingHref ? site.nav.map((item) => (item.label === 'Pricing' ? { ...item, href: page.pricingHref } : item)) : site.nav,
       footer: site.footer,
       jobs: site.jobs,
       cssHref: `/assets/css/${cssName}`,

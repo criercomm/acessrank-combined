@@ -32,7 +32,7 @@
                 autocomplete="email"
                 spellcheck="false"
                 placeholder="you@yourstore.com"
-                required></div>
+                aria-required="true" aria-invalid="false"></div>
               <button class="scan-btn" id="audit-submit" type="submit">Check my store</button>
             </form>
 
@@ -108,7 +108,7 @@
               <form class="rs-form" id="call-form" novalidate>
                 <div class="field">
                   <label for="call-name">Your name <span class="req">(required)</span></label>
-                  <input id="call-name" name="name" type="text" autocomplete="name" required>
+                  <input id="call-name" name="name" type="text" autocomplete="name" aria-required="true" aria-invalid="false">
                 </div>
                 <div class="field rs-wide">
                   <label for="call-message">Anything we should know? <span class="req">(optional)</span></label>

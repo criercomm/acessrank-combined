@@ -109,6 +109,11 @@
 .fd .ov-sources-in{padding-top:32px;padding-bottom:40px}
 .fd .fd-test-h{margin:0 0 20px;font-size:clamp(32px,4.2vw,60px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading);text-wrap:balance}
 .fd-test-film{margin-top:44px}
+.fd .fd-dev{margin:36px 0 0;font-size:19px;color:var(--ov-muted)}
+.fd .fd-dev strong{color:var(--ov-ax)}
+.fd .fd-dev a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.fd .fd-dev + .fd-test-film{margin-top:16px}
+.fd .fd-test-film .fd-film-foot .fd-pause{margin-left:auto}
 .fd .fd-test-film video{aspect-ratio:2/1;object-fit:contain;background:#0C1330}
 .fd-film-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;font-size:15px;color:var(--ov-faint)}
 .fd-film-foot p{margin:0}

@@ -25,6 +25,26 @@
 </div>
 </section>
 
+<!-- LISTEN -->
+<section class="fd-row fd-row--flip" id="listen">
+<div class="fd-media">
+<video class="fd-video" width="1080" height="1080" controls playsinline preload="none" poster="/assets/img/food/food-listen-poster.jpg" aria-label="Video, 29 seconds, with sound: how a food store can sound through a screen reader, before and after Accessrank">
+<source src="/assets/img/food/food-listen-to-your-store-v3.mp4" type="video/mp4">
+<track kind="captions" srclang="en" label="English" src="/assets/img/food/food-listen-to-your-store-v3.vtt">
+</video>
+</div>
+<div class="fd-copy">
+<h2 class="ov-s27">Press play. Then guess what's for sale.</h2>
+<p class="fd-lead">It's roasted tomato sauce, nine dollars a jar. You'd never know until the store's code was fixed.</p>
+<details class="fd-transcript">
+<summary>Read the transcript</summary>
+<p><strong>Before.</strong> Screen reader: &ldquo;Image. IMG 4471. Image. Image. Button. Button. Link. Image. Button.&rdquo; That was your best seller. This is how a store can sound to a blind or partially sighted shopper.</p>
+<p><strong>After.</strong> Accessrank fixes it in your store's code. Screen reader: &ldquo;Jar of roasted tomato sauce. Nine dollars. Add to cart. Button.&rdquo;</p>
+<p>Fewer reasons to get sued. More ways for shoppers to find you. Check your store for free at accessrank.ai.</p>
+</details>
+</div>
+</section>
+
 <!-- RISK: what a blocked checkout costs. Every figure carries its source. -->
 <section class="fd-risk" aria-labelledby="fd-risk-h">
 <h2 class="fd-test-h" id="fd-risk-h">If your site is not accessible, you're missing more sales than you may think.</h2>
@@ -45,6 +65,19 @@
 </div>
 </div>
 <p class="fd-lead fd-risk-foot">Nearly 70% of the 2025 lawsuits were against online stores, and about 21% were against food and service businesses. <a href="https://blog.usablenet.com/ada-web-lawsuit-trends-2026">UsableNet, ADA web lawsuit trends for 2026</a></p>
+</section>
+
+<!-- SIGN AND RAMP: same photo and headline as the ad and /widgets. -->
+<section class="fd-row" aria-labelledby="fd-ramp-h">
+<div>
+<h2 class="fd-ramp-h" id="fd-ramp-h"><span>A sign isn't a ramp.</span> <span class="ov-hl-accent">A widget isn't a fix.</span></h2>
+<p class="fd-lead">An accessibility widget sits on top of your store. The missing labels and the menus a keyboard can't open are still underneath, and so is the risk of a lawsuit. Shopify tells store owners to <a href="https://help.shopify.com/en/manual/online-store/themes/customizing-themes/accessibility">be cautious of apps</a> that claim to make a store accessible instantly. We fix the code itself.</p>
+<p class="fd-after"><a href="/widgets">See what your widget isn't fixing</a></p>
+</div>
+<picture class="fd-row-pic">
+<source srcset="/assets/img/widgets-sign-stairs.webp" type="image/webp">
+<img src="/assets/img/widgets-sign-stairs.jpg" width="1757" height="1852" loading="lazy" alt="A shop front with a large, bright blue accessibility sign to the left of the door. Five steep stone steps lead up to it, with no ramp.">
+</picture>
 </section>
 
 <!-- WHERE FOOD STORES BREAK -->
@@ -88,12 +121,13 @@
 <section class="fd-test" id="checkout-test" aria-labelledby="fd-test-h">
 <h2 class="fd-test-h" id="fd-test-h">A scan checks your pages. We're testing whether someone can buy.</h2>
 <p class="fd-lead">Most accessibility tools scan a page and hand you a score. A score can't tell you whether a shopper can pick a flavor, fix a mistyped ZIP code and place the order. So we're building our test around checkout.</p>
+<p class="fd-dev"><strong>In development.</strong> This illustration shows the full test. Today, our software covers menu to cart. <a href="#works-today">See how we test</a>.</p>
 <div class="fd-loop fd-test-film" data-food-loop>
-<video width="1600" height="800" muted loop playsinline preload="none" poster="/assets/img/food/food-checkout-test-wide-start.jpg" data-still="/assets/img/food/food-checkout-test-wide-poster.jpg" data-poster-small="/assets/img/food/food-checkout-test-square-start.jpg" data-still-small="/assets/img/food/food-checkout-test-square-poster.jpg" aria-label="Silent animation of a full checkout test. Using only a keyboard, a shopper picks a 3-pack of tomato sauce, adds it to the cart and goes to checkout. The ZIP code is one number short, so the screen reader says: Error. ZIP code needs 5 numbers. The shopper fixes it, places the order and hears: Order confirmed.">
+<video width="1600" height="800" muted loop playsinline preload="none" poster="/assets/img/food/food-checkout-test-wide-start.jpg" data-still="/assets/img/food/food-checkout-test-wide-poster.jpg" data-poster-small="/assets/img/food/food-checkout-test-square-start.jpg" data-still-small="/assets/img/food/food-checkout-test-square-poster.jpg" aria-label="In development. Silent animation of a full checkout test. Using only a keyboard, a shopper picks a 3-pack of tomato sauce, adds it to the cart and goes to checkout. The ZIP code is one number short, so the screen reader says: Error. ZIP code needs 5 numbers. The shopper fixes it, places the order and hears: Order confirmed.">
 <source src="/assets/img/food/food-checkout-test-square.mp4" type="video/mp4" media="(max-width: 860px)">
 <source src="/assets/img/food/food-checkout-test-wide.mp4" type="video/mp4">
 </video>
-<div class="fd-film-foot"><p>An illustration of the full test, from product page to order confirmed. Today, our software covers menu to cart. <a href="#works-today">See how we test</a>.</p><button type="button" class="fd-pause" hidden>Pause animation</button></div>
+<div class="fd-film-foot"><button type="button" class="fd-pause" hidden>Pause animation</button></div>
 </div>
 </section>
 
@@ -141,39 +175,6 @@
 <h2 id="fd-shelf-h">This is your store without image descriptions.</h2>
 <p>A screen reader reads your store aloud. When a photo has no description, your shopper hears nothing useful, sometimes just a file name.</p>
 </div>
-</section>
-
-<!-- LISTEN -->
-<section class="fd-row fd-row--flip" id="listen">
-<div class="fd-media">
-<video class="fd-video" width="1080" height="1080" controls playsinline preload="none" poster="/assets/img/food/food-listen-poster.jpg" aria-label="Video, 29 seconds, with sound: how a food store can sound through a screen reader, before and after Accessrank">
-<source src="/assets/img/food/food-listen-to-your-store-v3.mp4" type="video/mp4">
-<track kind="captions" srclang="en" label="English" src="/assets/img/food/food-listen-to-your-store-v3.vtt">
-</video>
-</div>
-<div class="fd-copy">
-<h2 class="ov-s27">Press play. Then guess what's for sale.</h2>
-<p class="fd-lead">It's roasted tomato sauce, nine dollars a jar. You'd never know until the store's code was fixed.</p>
-<details class="fd-transcript">
-<summary>Read the transcript</summary>
-<p><strong>Before.</strong> Screen reader: &ldquo;Image. IMG 4471. Image. Image. Button. Button. Link. Image. Button.&rdquo; That was your best seller. This is how a store can sound to a blind or partially sighted shopper.</p>
-<p><strong>After.</strong> Accessrank fixes it in your store's code. Screen reader: &ldquo;Jar of roasted tomato sauce. Nine dollars. Add to cart. Button.&rdquo;</p>
-<p>Fewer reasons to get sued. More ways for shoppers to find you. Check your store for free at accessrank.ai.</p>
-</details>
-</div>
-</section>
-
-<!-- SIGN AND RAMP: same photo and headline as the ad and /widgets. -->
-<section class="fd-row" aria-labelledby="fd-ramp-h">
-<div>
-<h2 class="fd-ramp-h" id="fd-ramp-h"><span>A sign isn't a ramp.</span> <span class="ov-hl-accent">A widget isn't a fix.</span></h2>
-<p class="fd-lead">An accessibility widget sits on top of your store. The missing labels and the menus a keyboard can't open are still underneath, and so is the risk of a lawsuit. Shopify tells store owners to <a href="https://help.shopify.com/en/manual/online-store/themes/customizing-themes/accessibility">be cautious of apps</a> that claim to make a store accessible instantly. We fix the code itself.</p>
-<p class="fd-after"><a href="/widgets">See what your widget isn't fixing</a></p>
-</div>
-<picture class="fd-row-pic">
-<source srcset="/assets/img/widgets-sign-stairs.webp" type="image/webp">
-<img src="/assets/img/widgets-sign-stairs.jpg" width="1757" height="1852" loading="lazy" alt="A shop front with a large, bright blue accessibility sign to the left of the door. Five steep stone steps lead up to it, with no ramp.">
-</picture>
 </section>
 
 <!-- HOW -->

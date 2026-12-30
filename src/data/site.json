@@ -215,6 +215,7 @@
     },
     {
       "file": "food.html",
+      "pricingHref": "#plan",
       "url": "/food",
       "layout": "page",
       "title": "ADA Website Accessibility for Food Brands | Accessrank",
