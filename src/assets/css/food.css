@@ -193,3 +193,26 @@
 .fd .url-form .url-label{font-size:15px}
 .fd .url-form .url-input{font-size:16px;min-height:44px}
 .fd .url-form button{min-height:44px;font-size:16px}
+
+/* Three plans, as open columns. Each row (name, fit, price, onboarding, list) lines up across the columns. */
+.fd-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(5,auto);column-gap:48px;margin-top:36px}
+.fd-tier{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-content:start;border-top:1px solid var(--ov-border);padding-top:22px}
+.fd .fd-tier h3{margin:0 0 6px;font-size:26px;font-weight:700;color:var(--ov-heading)}
+.fd-tier-for{margin:0 0 20px;color:var(--ov-muted)}
+.fd .fd-tier .fd-amount{align-self:end;margin:0 0 4px;font-size:clamp(40px,3.9vw,56px);line-height:1.1}
+.fd-tier-on{margin:0 0 20px;font-weight:600;color:var(--ov-heading)}
+.fd-tier-plus{margin:0 0 14px;font-weight:700;color:var(--ov-heading)}
+.fd .fd-tier h4{margin:0 0 8px;font-size:19px;font-weight:700;color:var(--ov-heading)}
+.fd .fd-tier ul+h4{margin-top:22px}
+#fd-plan-h+.fd-lead strong{color:var(--ov-heading)}
+.fd-tier ul,.fd-extras{margin:0;padding:0;list-style:none}
+.fd-tier li,.fd-extras li{border-top:1px solid var(--ov-border);padding:12px 0;color:var(--ov-muted)}
+.fd-tiers-note{margin:20px 0 24px;color:var(--ov-muted)}
+.fd .fd-tiers-btn{display:inline-block}
+.fd-extras{margin-top:12px}
+.fd .fd-onboard h3{margin:0 0 10px;font-size:21px;color:var(--ov-heading)}
+@media (max-width:860px){.fd-tiers{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:40px}.fd-tier{grid-row:auto;grid-template-rows:none}}
+
+/* Widgets and label sections: a subhead and a second paragraph. */
+.fd .fd-lead + .fd-lead{margin-top:18px}
+.fd .fd-buy-h{margin:0 0 14px;font-size:clamp(23px,2vw,28px);line-height:1.25;letter-spacing:-.01em;font-weight:700;color:var(--ov-heading);text-wrap:balance}
