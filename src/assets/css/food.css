@@ -216,3 +216,34 @@
 /* Widgets and label sections: a subhead and a second paragraph. */
 .fd .fd-lead + .fd-lead{margin-top:18px}
 .fd .fd-buy-h{margin:0 0 14px;font-size:clamp(23px,2vw,28px);line-height:1.25;letter-spacing:-.01em;font-weight:700;color:var(--ov-heading);text-wrap:balance}
+
+/* Access and Rank, said together under the headline */
+.fd .fd-halves{margin:0 0 18px;font-size:21px;line-height:1.5;color:var(--ov-heading)}
+.fd-halves span{display:block}
+.fd-halves strong{color:var(--ov-ax)}
+
+/* Rank: the question and the two answers, then one table for both jobs. Hairlines only, no boxes. */
+.fd-rank{padding:60px var(--edge)}
+.fd-rank-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center}
+.fd-ask{margin:0}
+.fd-ask figcaption{margin-top:12px;font-size:14px;color:var(--ov-faint)}
+.fd-beyond{margin-top:56px;border-top:1px solid var(--ov-border);padding-top:36px}
+.fd .fd-beyond>h3{margin:0 0 12px;font-size:clamp(24px,2.4vw,34px);line-height:1.25;letter-spacing:-.015em;color:var(--ov-heading)}
+.fd-beyond-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:48px;margin-top:32px}
+.fd-beyond-cols>div{display:flex;flex-direction:column}
+.fd .fd-beyond h4{margin:0 0 8px;font-size:20px;color:var(--ov-ax)}
+.fd-beyond-cols p{margin:0;color:var(--ov-muted)}
+.fd .fd-beyond-cols .fd-on{margin-top:auto;padding-top:14px;font-size:15px;font-weight:600;color:var(--ov-faint)}
+@media (max-width:860px){
+  .fd-rank{padding:44px var(--edge)}
+  .fd-rank-top{grid-template-columns:minmax(0,1fr);gap:32px}
+  .fd-beyond{margin-top:40px;padding-top:28px}
+  .fd-beyond-cols{grid-template-columns:minmax(0,1fr);row-gap:28px}
+}
+/* A 13-inch laptop keeps the check form on the first screen. */
+@media (min-width:861px) and (max-height:860px){
+  .fd .ov-hero-h{font-size:clamp(36px,3.6vw,52px)}
+  .fd .ov-hero-in{padding-top:16px}
+  .fd .fd-halves{margin-bottom:12px;font-size:19px}
+  .fd .ov-hero-p{margin-bottom:18px;font-size:17px}
+}
