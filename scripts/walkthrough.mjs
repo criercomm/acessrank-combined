@@ -5,6 +5,7 @@
  *   npm run walk -- --fixture broken      (the practice store with known problems)
  *   npm run walk -- --fixture good        (the same store with them fixed)
  *   npm run walk -- https://freshemeals.com --product /products/accessibility-test-product
+ *   add --checkout --permission "who, when" to walk on into checkout (client stores only)
  *   add --json to print the raw result instead
  */
 const args = process.argv.slice(2);
@@ -12,7 +13,10 @@ const json = args.includes('--json');
 const fixtureIndex = args.indexOf('--fixture');
 const productIndex = args.indexOf('--product');
 const product = productIndex !== -1 ? args[productIndex + 1] : null;
-let target = args.find((a, i) => !a.startsWith('--') && !(fixtureIndex !== -1 && i === fixtureIndex + 1) && !(productIndex !== -1 && i === productIndex + 1));
+const permissionIndex = args.indexOf('--permission');
+const permission = permissionIndex !== -1 ? args[permissionIndex + 1] : '';
+const level = args.includes('--checkout') ? 'checkout' : 'free';
+let target = args.find((a, i) => !a.startsWith('--') && !(fixtureIndex !== -1 && i === fixtureIndex + 1) && !(productIndex !== -1 && i === productIndex + 1) && !(permissionIndex !== -1 && i === permissionIndex + 1));
 let store;
 
 if (fixtureIndex !== -1) {
@@ -22,7 +26,7 @@ if (fixtureIndex !== -1) {
   target = store.url;
 }
 if (!target) {
-  console.error('usage: npm run walk -- <store address> [--product /products/<handle>] | --fixture <broken|good> [--json]');
+  console.error('usage: npm run walk -- <store address> [--product /products/<handle>] [--checkout --permission "who, when"] | --fixture <broken|good> [--json]');
   process.exit(1);
 }
 
@@ -30,7 +34,7 @@ const { runWalkthrough, closeWalkBrowser } = await import('../server/lib/walkthr
 const { closeBrowser } = await import('../server/lib/browser.js');
 
 try {
-  const r = await runWalkthrough(target, { product });
+  const r = await runWalkthrough(target, { product, level, permission });
   if (json) {
     console.log(JSON.stringify(r, null, 2));
   } else {

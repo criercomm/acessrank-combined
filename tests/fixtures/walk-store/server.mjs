@@ -419,11 +419,25 @@ function shopPage(good) {
   });
 }
 
-function cartPage(good, items) {
+/** A stand-in for Shopify's checkout. 'challenge' shows a "prove you're human" page instead. */
+function checkoutPage(good, kind) {
+  if (kind === 'challenge') return page({ good, title: 'Verify you are human', body: '<h1>Verify you are human</h1><p>Complete the security check to continue.</p>' });
+  return page({
+    good, title: 'Checkout',
+    body: `<h1>Checkout</h1><form action="/checkouts/test" method="post">
+<p><label for="co-email">Email</label> <input id="co-email" name="email" type="email" class="field" autocomplete="email"></p>
+<p><label for="co-name">Last name</label> <input id="co-name" name="name" class="field" autocomplete="family-name"></p>
+<p><label for="co-apt">Apartment</label> <input id="co-apt" name="apt" class="field" autocomplete="address-line2" ${good ? '' : 'tabindex="-1"'}></p>
+<p><button type="submit">Pay now</button></p></form>`,
+  });
+}
+
+function cartPage(good, items, checkout) {
   return page({
     good, title: 'Your cart',
     body: `<div class="title-wrapper"${items.length ? ' style="display:block"' : ''}><h1 data-cart-heading tabindex="-1">Your cart</h1></div>
 <div id="page-items">${items.map((it, i) => `<div>${it.title}</div>`).join('')}</div>
+${checkout && items.length ? '<form action="/checkouts/test" method="get"><button type="submit" name="checkout">Check out</button></form>' : ''}
 ${items.length ? '' : `<${good ? 'h1' : 'h2'}>Your cart is empty</${good ? 'h1' : 'h2'}><p><a href="/products/provence-tin">Continue shopping</a></p>`}`,
     script: `<script>
 (async function () {
@@ -449,7 +463,8 @@ const OTHER = [
 ];
 const FROM_OTHER = { '/shop/provence-tin/': '/products/provence-tin', '/basket/': '/cart', '/api/basket': '/cart.js', '/api/basket/add-item': '/cart/add.js', '/api/basket/change': '/cart/change.js' };
 
-export async function startWalkStore({ mode = 'broken', platform = 'shopify', quick = 'popup', listRefused = false } = {}) {
+export async function startWalkStore({ mode = 'broken', platform = 'shopify', quick = 'popup', listRefused = false, checkout = null } = {}) {
+  const checkoutLog = { visits: 0, posts: [] };
   const inPage = quick === 'inpage'; // products open in place on /pages/shop, with no pop-up
   const good = mode === 'good';
   const other = platform === 'other';
@@ -464,7 +479,7 @@ export async function startWalkStore({ mode = 'broken', platform = 'shopify', qu
     }
     const body = await new Promise((r) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => r(b)); });
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-    const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(other ? OTHER.reduce((t, [a, b]) => t.replaceAll(a, b), h) : h); };
+    const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(other ? OTHER.reduce((t, [a, b]) => t.replaceAll(a, b), h) : checkout ? h.replace('<head>', '<head><script>window.Shopify = {};</script>') : h); };
     const cartJson = () => ({ item_count: items.reduce((n, i) => n + i.quantity, 0), items });
     if (url.pathname === '/') return html(inPage ? home(good).replace(/<button type="button" id="quick-add"[\s\S]*?<\/button> <button type="button" id="qv-open"[\s\S]*?<\/button>/, '<a href="/pages/shop">Shop all tins</a>').replace("document.getElementById('quick-add').addEventListener", "document.getElementById('quick-view').addEventListener").replace("qo.addEventListener('click'", "(qo || document.createElement('i')).addEventListener('click'") : home(good));
     if (url.pathname === '/pages/shop' && inPage) return html(shopPage(good));
@@ -474,7 +489,12 @@ export async function startWalkStore({ mode = 'broken', platform = 'shopify', qu
     if (url.pathname === '/products/provence-tin') return html(product(good));
     const js = url.pathname.match(/^\/products\/([\w-]+)\.js$/);
     if (js) { const p = PRODUCTS.find((x) => x.handle === js[1]); if (p) return json(p); }
-    if (url.pathname === '/cart') return html(cartPage(good, items));
+    if (checkout && url.pathname.startsWith('/checkouts/')) {
+      if (req.method === 'POST') checkoutLog.posts.push(body); else checkoutLog.visits += 1;
+      return html(checkoutPage(good, checkout));
+    }
+    if (url.pathname === '/cart/clear.js') { items.length = 0; return json(cartJson()); }
+    if (url.pathname === '/cart') return html(cartPage(good, items, checkout));
     if (url.pathname === '/cart.js') return json(cartJson());
     if (url.pathname === '/cart/add' && url.searchParams.get('id')) { // the plain-link way to add, as on Shopify
       const p = PRODUCTS.find((x) => x.variants.some((v) => v.id === Number(url.searchParams.get('id'))));
@@ -504,6 +524,7 @@ export async function startWalkStore({ mode = 'broken', platform = 'shopify', qu
   return {
     url: `http://127.0.0.1:${server.address().port}/`,
     cartItems: () => items.map((i) => ({ ...i })),
+    checkoutLog,
     close: () => new Promise((r) => server.close(r)),
   };
 }

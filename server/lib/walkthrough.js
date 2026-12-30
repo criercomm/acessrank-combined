@@ -21,8 +21,12 @@ const require = createRequire(import.meta.url);
  *
  * Level "free" is what anyone may run on any public store: it adds one in-stock item to the cart,
  * changes and removes it, and empties the cart again. It never goes to checkout and never types
- * an email address, so it can't trigger a store's abandoned-checkout emails. (A "client" level
- * that walks checkout needs the store's permission and is not built yet.)
+ * an email address, so it can't trigger a store's abandoned-checkout emails.
+ *
+ * Level "checkout" is for clients who have given permission (run from the command line only). It does
+ * everything the free level does, then goes on to Shopify's checkout by keyboard and tabs through it.
+ * It types nothing, presses nothing on the checkout page and never places an order. If checkout shows
+ * a "prove you're human" check, it stops there and says so; it does not try to answer or avoid it.
  *
  * Each result carries the pattern ID from the Human Testing Pattern Library (P01-P19) or one
  * of our own (P20-P23), the WCAG
@@ -33,7 +37,7 @@ const require = createRequire(import.meta.url);
 
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export const WALK_VERSION = '0.5.0';
+export const WALK_VERSION = '0.6.0';
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -1403,8 +1407,115 @@ class Walk {
  * @param {{ level?: 'free', budgetMs?: number, product?: string }} options  product: a product page on the same
  *   store to shop (for example "/products/accessibility-test-product"), instead of picking one
  */
-export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_000, product = null } = {}) {
-  if (level !== 'free') throw new ScanError('bad_level', 'Only the free walk-through is available.');
+/**
+ * Is the page asking the visitor to prove they're human? Only a check someone can see counts: Shopify
+ * carries an invisible hCaptcha on most pages, which asks nothing of the shopper.
+ */
+async function humanCheck(page) {
+  const address = new URL(page.url()).pathname;
+  if (/\/(checkpoint|challenge)\b/i.test(address)) return true;
+  return page.evaluate(() => {
+    if (/just a moment|verify(ing)? you|are you (a )?human|access denied|captcha/i.test(document.title)) return true;
+    const frames = [...document.querySelectorAll('iframe[src*="hcaptcha.com"],iframe[src*="recaptcha"],iframe[src*="challenges.cloudflare.com"],iframe[title*="captcha" i],iframe[title*="challenge" i]')];
+    if (frames.some((f) => { const r = f.getBoundingClientRect(); return r.width > 120 && r.height > 60 && r.bottom > 0 && r.top < innerHeight && window.__ar.visible(f) && getComputedStyle(f).visibility !== 'hidden'; })) return true;
+    const main = document.querySelector('main') || document.body;
+    return !main.querySelector('input:not([type="hidden"])') && /verify (that )?you('| a)re (a )?human|prove you('| a)re human|complete the (captcha|security check)/i.test(main.innerText || '');
+  }).catch(() => false);
+}
+
+/**
+ * The checkout level: add one item, open the cart, reach "Check out" with Tab, then tab through
+ * checkout. A new browser context, so it has its own cart. Nothing is typed or submitted.
+ */
+async function walkCheckout({ walk, makeContext, origin, productUrl, result }) {
+  const context = await makeContext(DESKTOP, { checkout: true });
+  const page = await walk.newPage(context);
+  const stop = (note) => { result.note = note; return { skipped: true, note }; };
+
+  await walk.goto(page, productUrl); await wait(1000);
+  await walk.handleSurprises(page, 'Product page');
+  const button = await page.evaluate(() => { const x = window.__ar.findAddToCart(); return x ? window.__ar.mark(x, 'checkout-add') : null; }).catch(() => null);
+  if (!button) return stop('No add-to-cart button was found, so checkout was not tried.');
+  const added = page.waitForResponse((r) => isCartCall(r.request()), { timeout: 10_000 }).catch(() => null);
+  await page.focus(button);
+  await walk.press(page, 'Enter', 800);
+  await added;
+  await wait(1200);
+
+  try {
+    await walk.goto(page, new URL('/cart', origin).href);
+    await wait(800);
+    await walk.handleSurprises(page, 'Checkout: cart page');
+    const go = await page.evaluate(() => {
+      const main = document.querySelector('main') || document;
+      const all = [...main.querySelectorAll('[name="checkout"],[name="goto_pp"],a[href*="/checkout"],button,input[type="submit"]')];
+      const x = all.find((e) => window.__ar.visible(e) && (e.getAttribute('name') === 'checkout' || /^\s*(proceed to |secure )?check ?out\b/i.test(window.__ar.name(e))));
+      return x ? window.__ar.mark(x, 'checkout-go') : null;
+    }).catch(() => null);
+    if (!go) return stop('No "Check out" button was found on the cart page (the item may not have been added).');
+
+    await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+    let reached = false;
+    for (let i = 0; i < 120 && walk.left() > 20_000 && !reached; i++) {
+      await walk.press(page, 'Tab', 30);
+      reached = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), go).catch(() => false);
+    }
+    if (!reached) {
+      walk.add('P03', 'Checkout: cart page', 'Tab never reaches the "Check out" button on the cart page, so a keyboard shopper can\'t get to checkout from there.', { body: false, name: 'Check out', ...(await walk.whereIs(page, go)) }, { severity: 'high' });
+      return stop('Tab never reached the "Check out" button on the cart page.');
+    }
+
+    const moved = page.waitForURL(/\/(checkouts?|checkpoint|challenge)\b/i, { timeout: 20_000, waitUntil: 'domcontentloaded' }).then(() => true).catch(() => false);
+    await walk.press(page, 'Enter', 500);
+    if (!(await moved)) return stop('Pressing Enter on "Check out" did not open checkout.');
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await wait(2500);
+    const blocked = 'Checkout showed a "prove you\'re human" check, so the walk-through stopped there. It did not try to answer it or get around it. A person needs to do this step, or the store owner needs to set up a permitted way in.';
+    if (await humanCheck(page)) { result.humanCheck = true; return stop(blocked); }
+    if (!/\/checkouts?\b/i.test(new URL(page.url()).pathname)) return stop(`Pressing "Check out" led somewhere else (${new URL(page.url()).pathname}).`);
+    result.reached = true;
+
+    await walk.axe(page, 'Checkout');
+    await walk.static(page, 'Checkout');
+    await walk.order(page, 'Checkout', null, 'in checkout');
+
+    // Mark every control a shopper needs, then see which of them Tab gets to.
+    const wanted = await page.evaluate(() => [...document.querySelectorAll('input:not([type="hidden"]),select,textarea,button')]
+      .filter((e) => window.__ar.visible(e) && !e.disabled && !e.closest('[aria-hidden="true"],[inert]') && e.tabIndex !== undefined && !(e.type === 'radio' && !e.checked))
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8; })
+      .slice(0, 60)
+      .map((e, i) => { e.setAttribute('data-ar-need', String(i)); return { i, name: window.__ar.name(e), selector: window.__ar.cssPath(e), html: e.outerHTML.slice(0, 300) }; }));
+    await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+    const got = new Set(); const names = []; const hidden = []; let first = null; let finished = false;
+    for (let i = 0; i < 150 && walk.left() > 8000; i++) {
+      await walk.press(page, 'Tab', 40);
+      const a = await page.evaluate(() => ({ ...window.__ar.active(), need: document.activeElement?.getAttribute('data-ar-need') ?? null })).catch(() => null);
+      if (!a) break;
+      if (a.body) { if (i > 2) { finished = true; break; } continue; }
+      if (first === null) first = a.selector; else if (a.selector === first && i > 3) { finished = true; break; }
+      if (a.need !== null) got.add(Number(a.need));
+      if (a.name && names[names.length - 1] !== a.name) names.push(a.name.slice(0, 80));
+      if (!a.seen && !a.inMotion && !/skip/i.test(a.name)) hidden.push(a);
+    }
+    result.stops = names;
+    if (await humanCheck(page)) { result.humanCheck = true; return stop(blocked); }
+    for (const a of hidden.slice(0, 4)) walk.add('P05', 'Checkout', `Tab lands on ${called(a)} in checkout, but a keyboard user can't see it.`, a);
+    // Only say something can't be reached if Tab got all the way round.
+    if (finished) {
+      for (const n of wanted.filter((w) => !got.has(w.i)).slice(0, 6)) walk.add('P03', 'Checkout', `Tab never reaches ${called(n)} in checkout.`, { body: false, name: n.name, selector: n.selector, html: n.html }, { severity: 'high' });
+    }
+    result.note = `Reached checkout by keyboard and tabbed through it${finished ? '' : ' (not all the way: it ran out of time or steps)'}. Nothing was typed or submitted.`;
+    return { note: result.note, partial: !finished };
+  } finally {
+    // Leave no item behind in this visit's cart.
+    await page.evaluate(async () => { try { await fetch('/cart/clear.js', { method: 'POST' }); } catch { /* ignore */ } }).catch(() => {});
+  }
+}
+
+export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = level === 'checkout' ? 270_000 : 180_000, product = null, permission = '' } = {}) {
+  if (!['free', 'checkout'].includes(level)) throw new ScanError('bad_level', 'The walk-through level is "free" or "checkout".');
+  const permittedBy = String(permission || '').trim().slice(0, 200);
+  if (level === 'checkout' && !permittedBy) throw new ScanError('permission_required', 'The checkout walk-through needs the store\'s permission. Say who gave it and when.');
   const started = Date.now();
   const walk = new Walk(started + budgetMs);
   const { url } = await validateScanTarget(rawUrl);
@@ -1414,10 +1525,12 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_00
   const contexts = [];
   try {
     const browser = await walkBrowser();
-    const makeContext = async (viewport, extra = {}) => {
+    const makeContext = async (viewport, { checkout = false, ...extra } = {}) => {
+      const ident = { 'X-Accessrank-Scanner': `walk ${WALK_VERSION}; +https://accessrank.ai/bot` };
       const ctx = await browser.newContext({
         userAgent: config.scanner.userAgent,
-        extraHTTPHeaders: { 'X-Accessrank-Scanner': `walk ${WALK_VERSION}; +https://accessrank.ai/bot` },
+        // In checkout the header goes to the store only (below): other hosts' scripts refuse to load with it.
+        ...(checkout ? {} : { extraHTTPHeaders: ident }),
         viewport, serviceWorkers: 'block', locale: 'en-US', reducedMotion: 'reduce', ...extra,
       });
       // axe in the main page only. Loading it into every Shop Pay or app frame as well is heavy enough to crash the tab.
@@ -1428,6 +1541,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_00
         // Media is allowed (unlike the quick check): aborting a video inside an opening drawer can crash the tab.
         if (['websocket', 'eventsource'].includes(req.resourceType())) return route.abort();
         if (!isAllowedHopSync(req.url())) return route.abort();
+        if (checkout) return new URL(req.url()).origin === origin ? route.continue({ headers: { ...req.headers(), ...ident } }) : route.continue();
         // Checkout's own code is not needed: the walk never goes there, and stores that preload it the moment an
         // item is added have crashed the test browser's tab right as the cart drawer opens.
         if (/\/cdn\/shopifycloud\/checkout-web\//i.test(req.url())) return route.abort();
@@ -2058,6 +2172,19 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_00
       });
     }
 
+    /* --- checkout, only with the client's permission ------------------------ */
+    let checkout = null;
+    if (level === 'checkout') {
+      checkout = { permission: permittedBy, reached: false, humanCheck: false, stops: [], note: '' };
+      await walk.step('Checkout: reach it by keyboard and tab through it', async () => {
+        if (site.platform !== 'Shopify') return { skipped: true, note: 'The checkout walk-through only handles Shopify stores for now.' };
+        if (!productUrl || soldOut) return { skipped: true, note: 'No product in stock was found to take to checkout.' };
+        return walkCheckout({ walk, makeContext, origin, productUrl, result: checkout });
+      });
+      // Shopify's own pages: the store can't edit most of them.
+      for (const f of walk.findings) if (f.step === 'Checkout') f.owner = { ...f.owner, kind: 'platform', name: 'Shopify' };
+    }
+
     /* --- leave the cart as we found it -------------------------------------- */
     if (addedToCart) {
       // Shopify has an address that empties the cart. Elsewhere the cart belongs to this test browser's session,
@@ -2094,6 +2221,7 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_00
       ok: true,
       kind: 'keyboard-walkthrough',
       level,
+      checkout,
       version: WALK_VERSION,
       url: url.href,
       browser: browserName,
@@ -2106,7 +2234,8 @@ export async function runWalkthrough(rawUrl, { level = 'free', budgetMs = 180_00
       axeStates: walk.axeStates,
       notes: [
         'This is an automated keyboard walk-through, not human testing. It cannot judge alt text, reading order or how a real screen reader behaves, and it is not a conformance (VPAT) test.',
-        addedToCart ? `It added one item to the cart, changed and removed it${site.platform === 'Shopify' ? ', and emptied the cart' : ". The cart belonged to the test browser's own visit, which has been thrown away"}. It did not go to checkout.` : 'It did not add anything to the cart and did not go to checkout.',
+        addedToCart ? `It added one item to the cart, changed and removed it${site.platform === 'Shopify' ? ', and emptied the cart' : ". The cart belonged to the test browser's own visit, which has been thrown away"}. ${checkout ? '' : ' It did not go to checkout.'}` : `It did not add anything to the cart${checkout ? ' in the cart tests' : ' and did not go to checkout'}.`,
+        ...(checkout ? [`Checkout was walked with permission: ${permittedBy}. Nothing was typed or submitted and no order was placed.`] : []),
       ],
     };
   } finally {
