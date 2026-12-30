@@ -109,6 +109,10 @@
           "href": "/home#process"
         },
         {
+          "label": "Working with us",
+          "href": "/working-with-us"
+        },
+        {
           "label": "FAQ",
           "href": "/home#faq"
         },
@@ -240,6 +244,18 @@
         {"q": "Can I still be sued?", "a": "Yes. No service can promise you won't be. Fixing the barriers gives a complaint less to stand on, and your dated record shows the work you've done. Accessrank is not a law firm, and this is not legal advice."},
         {"q": "Will accessibility fixes improve my search rankings?", "a": "We don't promise that. Clear text and descriptions give Google and AI assistants more to read, which can help, but rankings depend on many other things."}
       ]
+    },
+    {
+      "file": "working-with-us.html",
+      "url": "/working-with-us",
+      "layout": "page",
+      "title": "Working With Us: Your Part, Made Easy | Accessrank",
+      "description": "Nothing to prepare: we work from your store, and you approve visible changes on one private page. See the screens you will use to weigh in and sign off.",
+      "crumb": "Working with us",
+      "priority": "0.6",
+      "changefreq": "monthly",
+      "datePublished": "2026-12-30",
+      "dateModified": "2026-12-30"
     },
     {
       "file": "overlays.html",

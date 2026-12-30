@@ -191,7 +191,7 @@ function structuredData(page) {
       publisher: orgRef,
     });
     blocks.push(
-      video('How a food store sounds to a blind shopper', 'A food store read aloud by a screen reader, before and after its code is fixed.', 'food-listen-to-your-store.mp4', 'food-listen-poster.jpg', 'PT32S'),
+      video('How a food store sounds to a blind shopper', 'A food store read aloud by a screen reader, before and after its code is fixed.', 'food-listen-to-your-store-v3.mp4', 'food-listen-poster.jpg', 'PT29S'),
       video('Buying tomato sauce without a mouse', 'Buying a jar of roasted tomato sauce with only a keyboard: choose a size, add to cart, find checkout.', 'food-without-a-mouse.mp4', 'food-without-a-mouse-poster.jpg', 'PT18S'),
     );
   }
@@ -274,13 +274,13 @@ async function build() {
   // Order is the cascade. a11y.css is deliberately last so a component rule
   // cannot silently override a conformance requirement.
   const cssSource = bundle(
-    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'components.css', 'desktop.css', 'a11y.css'],
+    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'working.css', 'components.css', 'desktop.css', 'a11y.css'],
     cssDir,
   );
   const css = minifyCss(cssSource);
   const cssName = `site.${hashOf(css)}.css`;
 
-  const jsSource = bundle(['site.js', 'audit.js', 'overlays.js', 'food.js', 'beta-prompt.js'], jsDir);
+  const jsSource = bundle(['site.js', 'audit.js', 'overlays.js', 'food.js', 'working.js', 'beta-prompt.js'], jsDir);
   const jsName = `site.${hashOf(jsSource)}.js`;
 
   // The client portal (/client-login, /portal, /portal/admin) ships its own
