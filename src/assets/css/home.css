@@ -296,11 +296,15 @@ html.hero-fx .risk-title { visibility: hidden; animation: hero-failsafe 1ms line
    "Why stores get sued" opens the overview deck in the overlay (data-open-deck);
    "Already served?" jumps straight to the 7-day lane, so the most urgent visitor
    is not made to scroll past pricing to find it. */
-.risk-links { display: flex; justify-content: center; align-items: center; gap: 14px 36px; flex-wrap: wrap; margin: -14px auto 36px; font-size: 15px; }
-.risk-link { color: var(--brand-text); font-weight: 600; text-decoration: none; border-bottom: 1px solid transparent; transition: border-color .15s ease; }
-.risk-link:hover { border-bottom-color: currentColor; }
-.risk-link-urgent { color: var(--brand-text); font-weight: 600; }
-.risk-link-urgent:hover { color: var(--text); }
+.risk-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: -6px auto 36px; }
+.risk-link { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 20px; border: 1px solid var(--text); border-radius: 8px; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; transition: background .15s ease, opacity .15s ease; }
+.risk-link:hover { background: var(--hairline); }
+.risk-link-primary, .risk-link-primary:hover { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.risk-link-primary:hover { opacity: .85; }
+@media (max-width: 640px) {
+  .risk-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 auto 12px; }
+  .risk-link { padding: 8px 10px; font-size: 14px; }
+}
 
 /* ---- How it works ---- */
 .process { padding: 8px var(--edge) 56px; }
@@ -601,7 +605,6 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
   .overlay-card { flex-direction: column; gap: 14px; }
   .process-grid { grid-template-columns: 1fr; }
   .record-grid,   .closing-band { padding: 36px 20px; }
-  .risk-links { flex-direction: column; gap: 10px; }
 }
 @media (max-width: 480px) {
   .risk-grid { grid-template-columns: 1fr; max-width: 340px; }
@@ -700,15 +703,11 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
   .site .risk-sub { margin-bottom: 8px; }
 
   /* The three links share one compact, centred block instead of three stacked rows. */
-  .site .risk-links { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 0 auto; font-size: 14px; line-height: 1.2; }
-  .site .risk-link { min-height: 30px; }
   /* "Already served?" in the brand yellow, the same as the other two links (--brand-text is slate blue on the light page). */
-  .site .risk-link-urgent, .site .risk-link-urgent:hover { color: var(--brand-text); }
 
   /* Free check sits right under the links. */
   .site .hero { padding: 18px var(--edge) 16px; }
   /* Section dividers: under the links, and under the "Higher rank" intro. */
-  .site .risk-links { border-bottom: 1px solid var(--keyline); padding-bottom: 7px; }
   .site .hero-copy { border-bottom: 1px solid var(--keyline); padding-bottom: 20px; }
   /* Intro above the check: headline and copy centred. */
   .site .hero-copy { text-align: center; }
@@ -858,7 +857,6 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
 /* Phones: the hero headline is one colour, and no hairline after the "Already served?" row or above the section under it. */
 @media (max-width: 767px) {
   .site .risk-title .red, .site .risk-title .h-line.red { color: var(--text); }
-  .site .risk-links { border-bottom: 0; padding-bottom: 0; }
   .site .top-stack .hero-copy { border-top: 0; border-bottom: 0; }
 }
 

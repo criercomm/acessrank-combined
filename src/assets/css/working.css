@@ -7,6 +7,8 @@
 .wwu p.wwu-lede { font-size: 19px; color: var(--text-soft); }
 .wwu section { margin-top: 56px; }
 .wwu a:not(.btn-primary) { color: var(--brand-text); }
+.wwu a.back-link { color: var(--text-faint); margin-bottom: 22px; }
+.wwu a.back-link:hover { color: var(--text-soft); }
 
 .wwu-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; margin: 0 0 24px; border-bottom: 1px solid var(--hairline); }
 .wwu-controls[hidden] { display: none; }

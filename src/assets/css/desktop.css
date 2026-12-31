@@ -43,10 +43,6 @@
   .site[data-page="/"] .risk-eyebrow .pulse-dot { display: none; }
   .site[data-page="/"] .risk-title { font-size: clamp(56px, 8vw, 88px); line-height: .96; margin-bottom: 28px; max-width: none; }
   .site[data-page="/"] .risk-sub { font-size: 26px; line-height: 1.55; max-width: 1300px; margin: 0 auto 36px; text-wrap: balance; }
-  .site[data-page="/"] .risk-links { gap: 12px 36px; margin: 0 auto 8px; font-size: 16px; }
-  .site[data-page="/"] .risk-link { text-decoration: underline; text-underline-offset: 3px; border-bottom: 0; }
-  .site[data-page="/"] .risk-link-urgent { color: var(--brand-text); font-weight: 600; }
-  .site[data-page="/"] .risk-link-urgent:hover { color: var(--text); }
 
   /* ---- Hero stats: skewed tiles with a slow, flickering hot edge ---- */
   .site[data-page="/"] .risk-stats { padding: 40px var(--edge) 48px; }
