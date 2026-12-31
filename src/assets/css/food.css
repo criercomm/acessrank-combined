@@ -197,8 +197,8 @@
 .fd .url-form button{min-height:44px;font-size:16px}
 
 /* Three plans, as open columns. Each row (name, fit, price, onboarding, list) lines up across the columns. */
-.fd-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(5,auto);column-gap:48px;margin-top:36px}
-.fd-tier{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-content:start;border-top:1px solid var(--ov-border);padding-top:22px}
+.fd-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(6,auto);column-gap:48px;margin-top:36px}
+.fd-tier{display:grid;grid-row:span 6;grid-template-rows:subgrid;align-content:start;border-top:1px solid var(--ov-border);padding-top:22px}
 .fd .fd-tier h3{margin:0 0 6px;font-size:26px;font-weight:700;color:var(--ov-heading)}
 .fd-tier-for{margin:0 0 20px;color:var(--ov-muted)}
 .fd .fd-tier .fd-amount{align-self:end;margin:0 0 4px;font-size:clamp(40px,3.9vw,56px);line-height:1.1}
@@ -253,3 +253,10 @@
   .fd .fd-halves{margin-bottom:12px;font-size:19px}
   .fd .ov-hero-p{margin-bottom:18px;font-size:17px}
 }
+.fd-tier-cta{padding-top:20px}
+.fd .fd-tier-cta a{display:block;padding:13px;border:1px solid var(--ov-heading);border-radius:8px;text-align:center;font-weight:700;text-decoration:none;color:var(--ov-heading)}
+.fd .fd-tier-cta a:hover{background:#ffd23f;border-color:#ffd23f;color:#10122b}
+.fd .fd-tier-cta p{margin:10px 0 0;text-align:center;color:var(--ov-muted)}
+
+#pick-path{padding:56px var(--edge) 32px}
+#pick-path .ov-s27{margin-top:0}

@@ -102,7 +102,7 @@ export const copy = {
   },
 
   s05: {
-    title: ['No site downtime.', 'Every fix documented to keep the lawyers at bay.'],
+    title: ['No site downtime.', 'Every fix documented, so ADA lawyers find less.'],
     steps: [
       { id: 'draft', label: 'Draft, never live', line: 'Shopify fixes are written to a draft theme. The published theme is never touched until someone explicitly publishes.' },
       { id: 'approve', label: 'Approval per change', line: 'You review on a private page, with nothing to send us. Every change is approved file by file, and who approved it is recorded.' },
@@ -110,7 +110,7 @@ export const copy = {
       { id: 'zero', label: '0 remaining', line: 'A fix is accepted only when the re-scan of the same pages reports zero remaining issues.' },
       { id: 'evidence', label: 'Evidence pack', line: 'Each fix ships with the rule, the WCAG criterion and before-and-after screenshots — evidence that can support a legal defense.' },
     ],
-    notes: 'Click through the five guardrails; the explanation sits under the active one. The line for the room: "The live store never goes down because we never touch the live theme. And every fix is measured and documented, which is what keeps the lawyers at bay."',
+    notes: 'Click through the five guardrails; the explanation sits under the active one. The line for the room: "The live store never goes down because we never touch the live theme. And every fix is measured and documented, which is what leaves lawyers less to find."',
   },
 
   s06: {
