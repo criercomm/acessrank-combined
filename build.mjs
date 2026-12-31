@@ -174,7 +174,7 @@ function structuredData(page) {
       audience: { '@type': 'BusinessAudience', audienceType: 'Food and beverage brands that sell online' },
       offers: [
         { '@type': 'Offer', name: 'Starter', description: 'Keyboard test at onboarding and a scan every month, code fixes, nutrition tables for up to 5 new labels a month, and alt text reviewed by a person. Onboarding from USD 1,500.', url: `${url}#plan`, priceSpecification: per('79') },
-        { '@type': 'Offer', name: 'Growth', description: 'Keyboard test every month, fixes within five business days, up to 15 new labels a month, and AI assistant and search rank checks. Onboarding is quoted.', url: `${url}#plan`, priceSpecification: per('249') },
+        { '@type': 'Offer', name: 'Growth', description: 'Keyboard test every month, fixes within five business days, up to 15 new labels a month, AI assistant and search rank checks, and two blog posts a month. Onboarding is quoted.', url: `${url}#plan`, priceSpecification: per('249') },
         { '@type': 'Offer', name: 'Enterprise', description: 'For large catalogs or several brands or stores. Quoted on request.', url: `${SITE_URL}/contact-sales` },
         { '@type': 'Offer', name: 'Onboarding: fix your store', description: 'For small existing sites. Quoted in writing before any work starts.', url: `${url}#plan`, priceSpecification: from('1500') },
         { '@type': 'Offer', name: 'Onboarding: custom-built store', description: 'A new site, designed and built to be accessible. Quoted in writing before any work starts.', url: `${url}#plan`, priceSpecification: from('8000') },
