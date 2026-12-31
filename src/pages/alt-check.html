@@ -1,0 +1,22 @@
+<div class="ov ov-ac" id="top">
+<section class="ac">
+<h1 class="ac-h">Check your image descriptions.</h1>
+<p class="ac-lead">A screen reader reads each photo's description aloud. Enter your store's address and see which photos have none, or only a file name. We check your home page and a few product pages, and nothing else.</p>
+<form class="ac-form" data-ac-form novalidate>
+<label for="ac-url">Your store's web address</label>
+<div class="ac-row">
+<input id="ac-url" name="url" type="text" inputmode="url" autocomplete="url" placeholder="yourstore.com" required>
+<button type="submit" class="btn btn-primary">Check images</button>
+</div>
+{{#if turnstileSiteKey}}<div class="cf-turnstile" data-sitekey="{{ turnstileSiteKey }}" data-appearance="interaction-only"></div>{{/if}}
+<p class="ac-note">Free, no email needed.</p>
+</form>
+<p class="ac-status" role="status" data-ac-status></p>
+<div class="ac-result" data-ac-result hidden>
+<h2 tabindex="-1" data-ac-summary></h2>
+<p data-ac-detail></p>
+<ul class="ac-list" data-ac-list></ul>
+<p class="ac-after">A description can be present and still be wrong, and only a person can judge that. This checks images only. For everything else, <a href="/home#audit">run the free audit</a>.</p>
+</div>
+</section>
+</div>

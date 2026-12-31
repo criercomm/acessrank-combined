@@ -148,9 +148,8 @@ function structuredData(page) {
         name: 'Accessrank plans',
         itemListElement: [
           { '@type': 'Offer', name: 'Starter', description: 'Stock theme with a handful of apps. USD 1,500 one-time onboarding; monitoring USD 79/month or USD 690/year.', price: '1500', priceCurrency: 'USD', url: `${SITE_URL}/#pricing` },
-          { '@type': 'Offer', name: 'Growth', description: 'Customized theme with up to 15 apps and several page templates. USD 3,500 one-time onboarding; monitoring USD 249/month or USD 2,090/year.', price: '3500', priceCurrency: 'USD', url: `${SITE_URL}/#pricing` },
-          { '@type': 'Offer', name: 'Scale', description: 'Heavily customized themes with 15 or more apps. USD 6,500 one-time onboarding; monitoring USD 599/month or USD 4,990/year.', price: '6500', priceCurrency: 'USD', url: `${SITE_URL}/#pricing` },
-          { '@type': 'Offer', name: 'Enterprise', description: 'Shopify Plus, multiple storefronts or brands, and headless builds. Custom onboarding and monitoring plan.', url: `${SITE_URL}/contact-sales` },
+          { '@type': 'Offer', name: 'Growth', description: 'Customized theme with up to 15 apps and several page templates. One-time onboarding priced on request; monitoring USD 249/month or USD 2,090/year.', price: '249', priceCurrency: 'USD', url: `${SITE_URL}/#pricing` },
+          { '@type': 'Offer', name: 'Enterprise', description: 'Large catalogs, more than 15 apps, multiple storefronts or brands, and headless builds. Custom onboarding and monitoring plan.', url: `${SITE_URL}/contact-sales` },
           { '@type': 'Offer', name: 'Lawsuit response', description: 'For stores already served a demand letter or lawsuit. About 7-day delivery.', price: '5900', priceCurrency: 'USD', url: `${SITE_URL}/#lawsuit-response` },
         ],
       },
@@ -276,13 +275,13 @@ async function build() {
   // Order is the cascade. a11y.css is deliberately last so a component rule
   // cannot silently override a conformance requirement.
   const cssSource = bundle(
-    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'working.css', 'components.css', 'desktop.css', 'a11y.css'],
+    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'working.css', 'alt-check.css', 'components.css', 'desktop.css', 'a11y.css'],
     cssDir,
   );
   const css = minifyCss(cssSource);
   const cssName = `site.${hashOf(css)}.css`;
 
-  const jsSource = bundle(['site.js', 'audit.js', 'overlays.js', 'food.js', 'working.js', 'beta-prompt.js'], jsDir);
+  const jsSource = bundle(['site.js', 'audit.js', 'overlays.js', 'food.js', 'working.js', 'alt-check.js', 'beta-prompt.js'], jsDir);
   const jsName = `site.${hashOf(jsSource)}.js`;
 
   // The client portal (/client-login, /portal, /portal/admin) ships its own

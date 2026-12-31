@@ -14,13 +14,17 @@
 .fd .audit-top{display:block}
 .fd .audit-action{margin-top:20px;max-width:none}
 .fd-lead{margin:0;font-size:19px;line-height:1.6;color:var(--ov-muted)}
+.fd .fd-beta{margin:0 0 32px}
+.fd .fd-beta a{color:var(--ov-heading);text-decoration:underline}
 
-/* Shelf: the photo runs edge to edge; the words sit on its blank wall. The picture is light in both themes, so its text is always dark. */
-.fd-shelf{position:relative;background:#E9E2D8;overflow:hidden}
-.fd-shelf img{display:block;width:100%;height:auto;aspect-ratio:2000/1060;object-fit:cover;object-position:50% 15.9%}
-.fd-shelf-copy{position:absolute;inset:0 0 auto;padding:clamp(28px,3.6vw,56px) var(--edge) 0}
-.fd .fd-shelf-copy h2{margin:0 0 10px;font-size:clamp(30px,3.3vw,56px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:#14142A}
+/* The picture behind the shelf words is light in both themes, so its text is always dark. */
+/* Shelf: the wall behind the words is a slice of the photo that grows with them, so they never reach the shelves. */
+.fd-shelf{display:flex;flex-direction:column-reverse;background:#E9E2D8;overflow:hidden}
+.fd-shelf img{display:block;width:100%;height:auto;aspect-ratio:2000/742;object-fit:cover;object-position:50% 0}
+.fd-shelf-copy{padding:clamp(32px,3.6vw,60px) var(--edge) clamp(16px,1.8vw,30px);background:url('/assets/img/food/food-shelf-wall.jpg') 0 0/100% 100% no-repeat}
+.fd .fd-shelf-copy h2{margin:0 0 10px;font-size:clamp(30px,3vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:#14142A}
 .fd .fd-shelf-copy p{margin:0;font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:#2B2B40}
+.fd .fd-shelf-copy a{color:#14142A;text-decoration:underline}
 
 /* Media beside words */
 .fd-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center;padding:60px var(--edge)}
@@ -176,9 +180,7 @@
   .fd .ov-check-in{padding-top:44px;padding-bottom:44px;gap:32px}
   .fd .fd-test-film video{aspect-ratio:1/1;object-fit:contain}
   .fd-row{gap:32px;padding:44px var(--edge)}
-  .fd-shelf-copy{position:static;padding:40px var(--edge) 24px}
-  .fd-shelf{display:flex;flex-direction:column-reverse}
-  .fd-shelf img{aspect-ratio:1/1;object-position:50% 100%}
+  .fd-shelf img{aspect-ratio:5/4}
   .fd .fd-steps--across{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stats{gap:28px}
   .fd-plan{padding:44px var(--edge) 36px}
@@ -201,6 +203,7 @@
 .fd-tier-for{margin:0 0 20px;color:var(--ov-muted)}
 .fd .fd-tier .fd-amount{align-self:end;margin:0 0 4px;font-size:clamp(40px,3.9vw,56px);line-height:1.1}
 .fd-tier-on{margin:0 0 20px;font-weight:600;color:var(--ov-heading)}
+.fd-tier-terms{display:block;margin-top:4px;font-weight:400;color:var(--ov-muted)}
 .fd-tier-plus{margin:0 0 14px;font-weight:700;color:var(--ov-heading)}
 .fd .fd-tier h4{margin:0 0 8px;font-size:19px;font-weight:700;color:var(--ov-heading)}
 .fd .fd-tier ul+h4{margin-top:22px}

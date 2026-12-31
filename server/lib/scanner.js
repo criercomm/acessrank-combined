@@ -1,6 +1,7 @@
 import { extractNutrition, nutritionFinding } from './nutrition-light.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { summarizeImages } from './alt-check.js';
 import config from './config.js';
 import { log } from './logger.js';
 import { validateScanTarget, isAllowedHopSync, ipBlockReason, BlockedTargetError } from './ssrf.js';
@@ -361,21 +362,11 @@ function buildSeoSignals(raw, url) {
 }
 
 /**
- * Audit a single page. Assumes the URL has already passed validateScanTarget.
+ * Load a visitor-supplied address with every guard in place: private addresses refused (before and
+ * after connecting), bot walls and HTTP errors turned into plain messages. Shared by the full scan
+ * and the image-description check.
  */
-async function auditPage(context, url, deadline, { robots = false } = {}) {
-  const page = await context.newPage();
-  const consoleErrors = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' && consoleErrors.length < 10) consoleErrors.push(msg.text().slice(0, 200));
-  });
-
-  try {
-    // Inject axe-core before any navigation so it is present in the main frame
-    // and in every child frame the page creates. Injecting after load would miss
-    // iframes and would race against client-rendered storefronts.
-    await page.addInitScript({ content: AXE_SOURCE });
-
+async function openGuarded(page, url, deadline) {
     // Defence in depth: every subresource request is re-checked, so a page that
     // asks the browser to fetch http://169.254.169.254/ gets nothing.
     await page.route('**/*', (route) => {
@@ -430,6 +421,28 @@ async function auditPage(context, url, deadline, { robots = false } = {}) {
     // A 200 challenge page that did not clear itself while we waited.
     const wall = botWallReason({ headers, ...(await readWall(page)) });
     if (wall) throw botWallError(wall);
+
+  return { response, headers };
+}
+
+/**
+ * Audit a single page. Assumes the URL has already passed validateScanTarget.
+ */
+async function auditPage(context, url, deadline, { robots = false } = {}) {
+  const page = await context.newPage();
+  const consoleErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && consoleErrors.length < 10) consoleErrors.push(msg.text().slice(0, 200));
+  });
+
+  try {
+    // Inject axe-core before any navigation so it is present in the main frame
+    // and in every child frame the page creates. Injecting after load would miss
+    // iframes and would race against client-rendered storefronts.
+    await page.addInitScript({ content: AXE_SOURCE });
+
+    const { response, headers } = await openGuarded(page, url, deadline);
+    const status = response.status();
 
     const seoRaw = await page.evaluate(extractSeo);
 
@@ -510,6 +523,89 @@ async function auditPage(context, url, deadline, { robots = false } = {}) {
     };
   } finally {
     await page.close().catch(() => {});
+  }
+}
+
+/* ------------------------------------------- image descriptions only --- */
+
+/** Every image a shopper can meet on the page, with what is written for a screen reader. */
+function extractImages() {
+  const clean = (v) => (v || '').replace(/\s+/g, ' ').trim();
+  return [...document.querySelectorAll('img')]
+    .filter((img) => {
+      if (img.closest('[aria-hidden="true"], noscript, template')) return false;
+      if (Number(img.getAttribute('width')) <= 2 && img.hasAttribute('width')) return false; // tracking pixels
+      const style = getComputedStyle(img);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    })
+    .map((img) => {
+      const link = img.closest('a[href], button');
+      return {
+        src: img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '',
+        alt: img.getAttribute('alt'),
+        label: clean(img.getAttribute('aria-label') || img.getAttribute('title')),
+        inLink: !!link,
+        linkName: link ? clean(link.textContent || link.getAttribute('aria-label') || link.getAttribute('title')) : '',
+      };
+    });
+}
+
+/** Read the home page and a few product pages, and report image descriptions and nothing else. */
+export async function runAltCheck(rawUrl, { maxPages = config.scanner.maxPages } = {}) {
+  const deadline = Date.now() + config.scanner.totalTimeoutMs;
+  const { url } = await validateScanTarget(rawUrl);
+  await acquireSlot();
+  let context;
+  try {
+    const browser = await getBrowser();
+    context = await browser.newContext({
+      userAgent: config.scanner.userAgent,
+      extraHTTPHeaders: { 'X-Accessrank-Scanner': '1.0; +https://accessrank.ai/bot' },
+      viewport: config.scanner.viewport,
+      storageState: undefined,
+      serviceWorkers: 'block',
+      locale: 'en-US',
+      reducedMotion: 'reduce',
+    });
+    context.setDefaultTimeout(config.scanner.navigationTimeoutMs);
+    const read = async (target) => {
+      const page = await context.newPage();
+      try {
+        await openGuarded(page, target, deadline);
+        const images = await page.evaluate(extractImages);
+        const links = await page.evaluate(() => [...document.querySelectorAll('a[href]')]
+          .map((a) => a.href)
+          .filter((href) => { try { return new URL(href).origin === location.origin; } catch { return false; } })
+          .slice(0, 200));
+        return { url: page.url(), images, links };
+      } finally {
+        await page.close().catch(() => {});
+      }
+    };
+    const first = await read(url);
+    const pages = [first];
+    const seen = new Set([stripHash(first.url)]);
+    for (const next of pickCrawlTargets(first.links, seen, maxPages - 1)) {
+      if (Date.now() > deadline - 8000) break;
+      try {
+        const { url: nextUrl } = await validateScanTarget(next);
+        pages.push(await read(nextUrl));
+      } catch (err) {
+        log.debug('secondary page skipped', { err: err.message });
+      }
+    }
+    return summarizeImages(pages);
+  } catch (err) {
+    if (err instanceof BlockedTargetError || err instanceof ScanError) throw err;
+    if (/net::ERR_NAME_NOT_RESOLVED/.test(err.message)) {
+      throw new ScanError('dns_failure', "We couldn't find that domain. Check the spelling and try again.");
+    }
+    if (/Timeout|timeout/.test(err.message)) throw new ScanError('timeout', 'That site took too long to respond. Try again.');
+    log.error('image check failed', { err: err.message });
+    throw new ScanError('scan_failed', "We couldn't complete that check. Try again in a moment.", { status: 502, cause: err });
+  } finally {
+    if (context) await context.close().catch(() => {});
+    releaseSlot();
   }
 }
 
@@ -634,7 +730,7 @@ export async function runScan(rawUrl, { maxPages = config.scanner.maxPages } = {
 /**
  * Suggest a plan from the store profile. Mirrors the tier descriptions on the pricing page:
  * Starter is a stock theme with a handful of apps, Growth a customized theme with up to 15,
- * Scale a heavily customized theme with 15 or more. A specialist confirms the scope; this is
+ * Enterprise a heavily customized theme with 15 or more. A specialist confirms the scope; this is
  * the first pass the signup page shows when a visitor chooses "Let the audit decide".
  */
 export function placeTier(profile) {
@@ -646,7 +742,7 @@ export function placeTier(profile) {
   let tier;
   let themeLine;
   if (apps >= 15) {
-    tier = 'scale';
+    tier = 'enterprise';
     themeLine = stock ? `a theme-store theme${themeName ? ` (${themeName})` : ''} carrying a heavy app load` : 'a customized theme';
   } else if (stock === true && apps < 5) {
     tier = 'starter';

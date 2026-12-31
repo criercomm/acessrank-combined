@@ -4,7 +4,7 @@ import config, { readiness } from '../lib/config.js';
 import { log } from '../lib/logger.js';
 import { getStore, QuotaError, isUuid } from '../lib/store.js';
 import { consumeScanQuota, reserveReport, releaseReport, quotaStatus } from '../lib/quota.js';
-import { runScan, ScanError, AXE_VERSION } from '../lib/scanner.js';
+import { runScan, runAltCheck, ScanError, AXE_VERSION } from '../lib/scanner.js';
 import { fetchLighthouseAccessibility } from '../lib/pagespeed.js';
 import { isStaff } from '../lib/staff.js';
 import { BlockedTargetError, normalizeTargetUrl } from '../lib/ssrf.js';
@@ -188,6 +188,25 @@ router.post('/scan', wrap(async (req, res) => {
 
   res.json({ ok: true, scanId: row.id, cached: false, ...publicScan(result) });
   if (checkerLead) notifySales({ lead: checkerLead, result, kind: 'checker' });
+}));
+
+/**
+ * POST /api/alt-check  { url, turnstileToken? }
+ * The free image-description check. Nothing is stored and no email is asked for; it spends the same
+ * daily quota as a scan because it opens the same browser.
+ */
+router.post('/alt-check', wrap(async (req, res) => {
+  const input = parseOrThrow(scanSchema, req.body);
+  const ip = clientIp(req);
+  await verifyTurnstile(input.turnstileToken, ip);
+  try {
+    normalizeTargetUrl(input.url);
+  } catch (err) {
+    if (err instanceof BlockedTargetError) throw err;
+    throw new ValidationError("That doesn't look like a valid web address.", { field: 'url' });
+  }
+  if (!isStaff(req)) await consumeScanQuota(await getStore(), hashIp(ip));
+  res.json({ ok: true, ...(await runAltCheck(input.url)) });
 }));
 
 /** Record the checker's email as a lead (no name yet: the closing form asks for it). */

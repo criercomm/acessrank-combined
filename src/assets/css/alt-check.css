@@ -1,0 +1,15 @@
+/* /alt-check: open layout, plain rules between results. */
+.ac{padding:clamp(36px,5vw,72px) var(--edge) 72px}
+.ov .ac-h{margin:0 0 14px;font-size:clamp(32px,4vw,56px);font-weight:800;letter-spacing:-.025em;line-height:1.08;color:var(--ov-heading)}
+.ac-lead{margin:0 0 28px;font-size:19px;color:var(--ov-muted)}
+.ac-form label{display:block;margin-bottom:8px;font-weight:600;color:var(--ov-heading)}
+.ac-row{display:flex;flex-wrap:wrap;gap:12px}
+.ac-row input{flex:1 1 260px;min-height:48px;padding:0 14px;font:inherit;color:var(--ov-heading);background:transparent;border:1px solid var(--ov-muted);border-radius:8px}
+.ac-note,.ac-after{color:var(--ov-muted)}
+.ac-status{min-height:1.5em;font-weight:600;color:var(--ov-heading)}
+.ov .ac-result h2{margin:24px 0 8px;font-size:28px;color:var(--ov-heading)}
+.ac-result>p{color:var(--ov-muted)}
+.ac-list{margin:20px 0;padding:0;list-style:none}
+.ac-list li{display:grid;gap:4px;border-top:1px solid var(--ov-border);padding:14px 0;color:var(--ov-muted);overflow-wrap:anywhere}
+.ac-file{color:var(--ov-heading)}
+.ac-page{font-size:14px}

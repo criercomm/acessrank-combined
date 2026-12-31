@@ -34,11 +34,11 @@ export const copy = {
 
   s03: {
     title: ["Simply adding an accessibility plug-in isn't a fix.", 'It can trigger a lawsuit.'],
-    lede: "The FTC fined accessiBe $1 million for misleading claims in 2025. Overlays don't fix the underlying code; they're a litigation signal. Accessrank fixes the source.",
+    lede: "A plug-in can't make your store compliant on its own: it adds a script and leaves your code as it was. In 2025 the FTC ordered accessiBe to pay $1 million over its compliance claims. Accessrank fixes the source.",
     pct: '25', pctSuffix: '%',
     pctLabel: 'of September 2026 lawsuits involved a site already running an accessibility widget (91 of 360)',
     pctSource: 'UsableNet monthly lawsuit tracker',
-    notes: 'The wall is every store that bought a plug-in. Click: the red ones were sued anyway. "About one in four of the lawsuits filed last month involved a site that already had a widget. The FTC fined the biggest vendor a million dollars. A widget is not a defense; it is a signal to the plaintiff\'s bar. We fix the source."',
+    notes: 'The wall is every store that bought a plug-in. Click: the red ones were sued anyway. "About one in four of the lawsuits filed last month involved a site that already had a widget. The FTC ordered one vendor, accessiBe, to pay a million dollars. A widget is not a defense; it is a signal to the plaintiff\'s bar. We fix the source."',
   },
 
   s04: {
@@ -105,7 +105,7 @@ export const copy = {
     title: ['No site downtime.', 'Every fix documented to keep the lawyers at bay.'],
     steps: [
       { id: 'draft', label: 'Draft, never live', line: 'Shopify fixes are written to a draft theme. The published theme is never touched until someone explicitly publishes.' },
-      { id: 'approve', label: 'Approval per change', line: 'Every change is approved file by file. Who approved it, and why, is recorded.' },
+      { id: 'approve', label: 'Approval per change', line: 'You review on a private page, with nothing to send us. Every change is approved file by file, and who approved it is recorded.' },
       { id: 'verify', label: 'Write verified', line: 'After every write, the file is read back and compared with the approved version. If anything differs, nothing goes out.' },
       { id: 'zero', label: '0 remaining', line: 'A fix is accepted only when the re-scan of the same pages reports zero remaining issues.' },
       { id: 'evidence', label: 'Evidence pack', line: 'Each fix ships with the rule, the WCAG criterion and before-and-after screenshots — evidence that can support a legal defense.' },
@@ -135,15 +135,14 @@ export const copy = {
   s07: {
     title: ['Pay for results,', 'not promises.'],
     plans: [
-      { id: 'starter', name: 'Starter', once: '$1,500', monthly: '$79', who: 'Stock theme, a handful of apps', items: ['Code fixes, product data rebuild, alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Evidence File and lawsuit response', 'Proof: add human testing and a report, from $2,500'], time: 'About 2 weeks' },
-      { id: 'growth', name: 'Growth', once: null, monthly: '$249', who: 'Customized theme, up to 15 apps', items: ['Everything in Starter', 'Regressions fixed within 5 business days', 'AI visibility checks at 30 and 60 days', 'Proof: yearly human testing and a report'], time: '2–4 weeks' },
-      { id: 'scale', name: 'Scale', once: null, monthly: '$599', who: 'Heavily customized theme, 15+ apps', items: ['Everything in Growth', 'Regressions fixed within 2 business days', 'Alt text up to 150/mo, named specialist', 'Proof: testing twice a year and a full-store report'], time: '4–6 weeks' },
-      { id: 'enterprise', name: 'Enterprise', once: 'Custom', monthly: null, who: 'Large catalogs, multi-storefront, headless or custom', items: ['Everything in Scale', 'Contracted fix window, unlimited alt text', 'Security review, cross-storefront monitoring', 'Proof: human testing and reports by contract'], time: '8–12 weeks' },
+      { id: 'starter', name: 'Starter', once: '$1,500', monthly: '$79', who: 'Stock theme, a handful of apps', items: ['Code fixes and alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Product data and feed rebuild, AI crawlers let in', 'Evidence File for your lawyer', 'Human testing and a report: add-on'], time: 'About 2 weeks' },
+      { id: 'growth', name: 'Growth', once: null, monthly: '$249', who: 'Customized theme, up to 15 apps', items: ['Everything in Starter', 'Monthly keyboard test, fixes within 5 business days', 'AI visibility checks at 30 and 60 days, SEO rank tracking', 'Two blog posts a month, promoted on your social accounts', 'Human testing and a report: add-on'], time: '2–4 weeks' },
+      { id: 'enterprise', name: 'Enterprise', once: 'On request', monthly: null, who: 'Large catalogs, 15+ apps, multi-storefront or custom', items: ['Everything in Growth', 'Fix times and limits set by contract', 'Named specialist and quarterly review', 'Security review and data agreement', 'Human testing, reports and lawsuit response by contract'], time: '8–12 weeks' },
     ],
     express: { name: 'Already been served', price: '$5,900', line: 'Everything, now: from $5,900, in about 7 days. Emergency audit, source-code fixes to the items the letter cites, a barrier-by-barrier response for your counsel, a signed human testing record, and a review of settlement terms.' },
     today: 'Today: an operated service with a client portal.',
     next: 'Next: self-serve billing and an agency tier.',
-    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus onboarding that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: included from Growth, from $2,500 on Starter. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
+    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus onboarding that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: from $2,500 on Starter and Growth, included in Enterprise contracts. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
   },
 
   s08: {

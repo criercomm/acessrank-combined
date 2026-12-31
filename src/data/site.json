@@ -291,6 +291,16 @@
       "dateModified": "2026-12-24"
     },
     {
+      "file": "alt-check.html",
+      "url": "/alt-check",
+      "layout": "page",
+      "title": "Free image description (alt text) checker | Accessrank",
+      "description": "Enter your store's address and see which photos have no description for screen readers, or only a file name. Free, images only.",
+      "priority": "0.6",
+      "changefreq": "monthly",
+      "dateModified": "2026-12-30"
+    },
+    {
       "file": "about.html",
       "url": "/about",
       "layout": "page",

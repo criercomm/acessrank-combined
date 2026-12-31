@@ -1,4 +1,4 @@
-// S07 — Pay for results, not promises. The four plans from accessrank.ai as cards (monthly price first, in flap digits; onboarding payable over 3 months), the lawsuit-response lane, and the honest "today / next" line about billing.
+// S07 — Pay for results, not promises. The three plans from accessrank.ai as cards (monthly price first, in flap digits; onboarding payable over 3 months), the lawsuit-response lane, and the honest "today / next" line about billing.
 import { gsap, T } from '@lib/motion/ease.js'
 import { Stagger } from '@lib/motion/stagger.js'
 import { FlapDigits } from '@lib/motion/flap-digits.js'
@@ -17,12 +17,12 @@ export default {
     const cards = C.plans.map((p) => {
       const lead = el('div', { class: 'plan-lead' })
       const price = el('span', { class: 'plan-price mono' })
-      flaps.push(FlapDigits(price, { value: p.monthly || 'Custom', clack: true, dur: T[4], sound }))
+      flaps.push(FlapDigits(price, { value: p.monthly || 'On request', clack: true, dur: T[4], sound }))
       lead.append(price)
       if (p.monthly) lead.append(el('span', { class: 'plan-per mono', text: '/mo' }))
-      const holdLabel = el('p', { class: 'plan-once label', text: p.id === 'starter' ? 'to hold your score' : p.monthly ? 'to hold and prove your score' : 'custom plan to hold and prove your score' })
+      const holdLabel = el('p', { class: 'plan-once label', text: p.id === 'starter' ? 'to hold your score' : p.monthly ? 'to hold your score and get found' : 'quoted for your store' })
       const setup = !p.monthly
-        ? el('p', { class: 'plan-monthly mono', text: 'plus custom onboarding' })
+        ? el('p', { class: 'plan-monthly mono', text: 'onboarding included in the quote' })
         : p.once
           ? el('p', { class: 'plan-monthly mono' }, 'plus ', el('b', { text: p.once }), ' onboarding, payable over 3 months')
           : el('p', { class: 'plan-monthly mono' }, 'plus onboarding ', el('b', { text: 'on request' }), ', payable over 3 months')

@@ -277,6 +277,12 @@ app.use('/api/scan', burst(
   'That is a lot of scans at once. Wait a minute and try again.',
 ));
 
+app.use('/api/alt-check', burst(
+  config.limits.scanBurstPerMinute,
+  'scan_burst_limit',
+  'That is a lot of checks at once. Wait a minute and try again.',
+));
+
 /*
  * Staff pass. /staff?pass=<code> sets the cookie, then redirects to /staff so the code leaves the
  * address bar; /staff alone reports whether this browser has a pass. A wrong or missing code gets
