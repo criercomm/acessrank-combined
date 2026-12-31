@@ -879,3 +879,10 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
   .levels-col { padding: 22px 4px 18px; }
   .levels-col + .levels-col { border-left: 0; border-top: 1px solid var(--keyline); }
 }
+
+/* Plan lists split into Access and Rank. */
+.pf-split { flex: 1; margin-bottom: 16px; }
+.pf-split .price-features { flex: none; margin: 0; }
+.pf-split h4 { margin: 14px 0 2px; font-size: 13px; color: var(--text); }
+.pf-split .pf-plus { margin: 0; font-size: 12px; font-style: italic; color: var(--text-faint); }
+.pf-split .pf-sub { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--text-soft); }
