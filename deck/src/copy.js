@@ -114,22 +114,14 @@ export const copy = {
   },
 
   s06: {
-    title: ['Accessibility fixes lift SEO and AI readiness.', 'Product data decides who gets recommended. We do both.'],
-    lede: 'Screen readers, search engines and AI agents all read the same thing: the structure of the page. Real headings, labeled controls and a text description for every image make a store usable for the blind, readable for Google and shoppable by the agents that browse on people\x27s behalf. Whether an assistant names the brand depends on titles, ratings, brand facts and shopping feeds that no accessibility rule covers. We rebuild those across the catalog and check at 30 and 60 days whether the assistants have noticed.',
+    title: ['Accessibility fixes help you get found.', 'Product data gets you recommended.'],
+    lede: 'Screen readers, Google and AI assistants read the structure of your page, so we fix it. Then we go further: we rebuild the product titles, ratings, brand facts and shopping feeds that no accessibility rule covers.',
     tiles: [
-      { value: '54.5%', label: 'of ecommerce sites have images with no text description, invisible to screen readers and to search', source: 'WebAIM Million' },
-      { value: '73%', label: 'of remediated sites saw organic-traffic growth, +12% on average', source: 'Semrush, 847-site study' },
-      { value: '27%', label: 'of disabled online shoppers abandon a purchase at least once a month because of accessibility barriers', source: 'Fable survey of disabled shoppers' },
-      { value: '70M+', label: 'U.S. adults live with a disability, more than 1 in 4', source: 'CDC, 2024 (2022 data)' },
+      { value: '54.5%', label: 'of ecommerce sites have images with no text description', source: 'WebAIM Million' },
+      { value: '73%', label: 'of remediated sites saw organic traffic grow', source: 'Semrush, 847-site study' },
+      { value: '27%', label: 'of disabled shoppers abandon a purchase every month over access barriers', source: 'Fable survey of disabled shoppers' },
     ],
-    standards: [
-      { label: 'Accessibility', line: 'WCAG 2.2 AA plus 11 ADA ecommerce lawsuit patterns' },
-      { label: 'Core Web Vitals', line: 'Lab performance and image delivery fixes' },
-      { label: 'SEO / AI search', line: 'Metadata, structured data, agent annotations' },
-      { label: 'Security', line: 'OWASP Top 10 basics: headers, TLS, cookies' },
-    ],
-    platforms: ['Shopify · deep', 'WordPress', 'GitHub', 'Bitbucket', 'Cloudflare', 'Code ZIP'],
-    notes: '"Screen readers, Google and AI shopping agents read the same structure. Fix it once for the blind and the page becomes more visible to search and to agents. Seventy-three percent of remediated sites grew organic traffic. And it is revenue: seventy million American adults live with a disability, and more than a quarter of disabled shoppers abandon a purchase every month because a store does not work for them." The standards rail below is the engine that does it.',
+    notes: '"Screen readers, Google and AI shopping agents read the same structure, so we fix it. Seventy-three percent of remediated sites grew organic traffic. More than a quarter of disabled shoppers abandon a purchase every month. Then we go further, into the product data no accessibility rule covers."',
   },
 
   s07: {
@@ -142,7 +134,7 @@ export const copy = {
     express: { name: 'Already been served', price: '$5,900', line: 'Everything, now: from $5,900, in about 7 days. Emergency audit, source-code fixes to the items the letter cites, a barrier-by-barrier response for your counsel, a signed human testing record, and a review of settlement terms.' },
     today: 'Today: an operated service with a client portal.',
     next: 'Next: self-serve billing and an agency tier.',
-    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus onboarding that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: from $2,500 on Starter and Growth, included in Enterprise contracts. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
+    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus onboarding that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: from $2,000 on Starter and Growth, included in Enterprise contracts. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
   },
 
   s08: {

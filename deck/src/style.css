@@ -994,3 +994,11 @@ p, li, .lede, .s01-sub, .s03-lede, .s06-lede, .s11-lede, .s12-sub, .tile-label, 
 @media (min-width: 768px) and (min-height: 621px) and (min-aspect-ratio: 1/1) {
   .s01-mock img { max-height: calc(76vh / var(--k)); }
 }
+
+/* S06 simplified: three open figures across the page, no boxes. */
+.s06-grid { width: var(--span); grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 48px; row-gap: 20px; }
+.s06-grid .tile { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 24px 0 0; }
+.s06-grid .tile-num { font-size: clamp(40px, calc(4.4 * var(--vw)), 72px); }
+.s06-grid .tile-label { font-size: 17px; line-height: 25px; max-width: none; }
+@media (max-width: 700px) { .s06-grid { width: 100%; grid-template-columns: minmax(0, 1fr); row-gap: 12px; } .s06-grid .tile { padding-top: 12px; } .s06-grid .tile-num { font-size: 32px; } .s06-grid .tile-label { font-size: 13px; line-height: 18px; } }
+.s06-title { text-wrap: balance; }
