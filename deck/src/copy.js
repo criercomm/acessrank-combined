@@ -33,12 +33,12 @@ export const copy = {
   },
 
   s03: {
-    title: ["Simply adding an accessibility plug-in isn't a fix.", 'It can trigger a lawsuit.'],
-    lede: "A plug-in can't make your store compliant on its own: it adds a script and leaves your code as it was. In 2025 the FTC ordered accessiBe to pay $1 million over its compliance claims. Accessrank fixes the source.",
+    title: ["Simply adding an accessibility plug-in isn't a fix.", 'Stores that have one still get sued.'],
+    lede: "A plug-in adds a script and leaves your code as it was. It doesn't check whether anyone can buy. In 2025 the FTC ordered accessiBe to pay $1 million over its compliance claims. Accessrank fixes the source.",
     pct: '25', pctSuffix: '%',
     pctLabel: 'of September 2026 lawsuits involved a site already running an accessibility widget (91 of 360)',
     pctSource: 'UsableNet monthly lawsuit tracker',
-    notes: 'The wall is every store that bought a plug-in. Click: the red ones were sued anyway. "About one in four of the lawsuits filed last month involved a site that already had a widget. The FTC ordered one vendor, accessiBe, to pay a million dollars. A widget is not a defense; it is a signal to the plaintiff\'s bar. We fix the source."',
+    notes: 'The wall is every store that bought a plug-in. Click: the red ones were sued anyway. "About one in four of the lawsuits filed last month involved a site that already had a widget. The FTC ordered one vendor, accessiBe, to pay a million dollars. A widget is not a defense. We fix the source, then shop the store by keyboard, from menu to cart."',
   },
 
   s04: {

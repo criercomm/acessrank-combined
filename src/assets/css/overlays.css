@@ -163,3 +163,5 @@
   .ov-hero-pic img{height:auto;aspect-ratio:1/1;max-height:70vh}
 }
 .ov-wg .ov-s27{text-wrap:balance}
+
+.ov .ov-s49 + h3.ov-s38{margin-top:40px}
