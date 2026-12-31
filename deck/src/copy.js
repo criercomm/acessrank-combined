@@ -127,14 +127,14 @@ export const copy = {
   s07: {
     title: ['Pay for results,', 'not promises.'],
     plans: [
-      { id: 'starter', name: 'Starter', once: '$1,500', monthly: '$79', who: 'Stock theme, a handful of apps', items: ['Code fixes and alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Product data and feed rebuild, AI crawlers let in', 'Evidence File for your lawyer', 'Human testing and a report: add-on'], time: 'About 2 weeks' },
+      { id: 'starter', name: 'Starter', once: null, monthly: '$79', who: 'Stock theme, a handful of apps', items: ['Code fixes and alt text up to 20/mo', 'Monitoring with dated certificates, regressions fixed next cycle', 'Product data and feed rebuild, AI crawlers let in', 'Evidence File for your lawyer', 'Human testing and a report: add-on'], time: 'About 2 weeks' },
       { id: 'growth', name: 'Growth', once: null, monthly: '$249', who: 'Customized theme, up to 15 apps', items: ['Everything in Starter', 'Monthly keyboard test, fixes within 5 business days', 'AI visibility checks at 30 and 60 days, SEO rank tracking', 'Two blog posts a month, promoted on your social accounts', 'Human testing and a report: add-on'], time: '2–4 weeks' },
       { id: 'enterprise', name: 'Enterprise', once: 'On request', monthly: null, who: 'Large catalogs, 15+ apps, multi-storefront or custom', items: ['Everything in Growth', 'Fix times and limits set by contract', 'Named specialist and quarterly review', 'Security review and data agreement', 'Human testing, reports and lawsuit response by contract'], time: '8–12 weeks' },
     ],
     express: { name: 'Already been served', price: '$5,900', line: 'Everything, now: from $5,900, in about 7 days. Emergency audit, source-code fixes to the items the letter cites, a barrier-by-barrier response for your counsel, a signed human testing record, and a review of settlement terms.' },
     today: 'Today: an operated service with a client portal.',
     next: 'Next: self-serve billing and an agency tier.',
-    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus onboarding that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: from $2,000 on Starter and Growth, included in Enterprise contracts. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
+    notes: '"Two layers. Every plan raises the score and holds it there: a monthly plan, plus a one-time first repair that can be paid over three months. When a store needs proof, a person tests it and we write an Accessibility Conformance Report: from $2,000 on Starter and Growth, included in Enterprise contracts. The lawsuit-response lane is the fastest path to a first check: brands that were served this week." Be transparent: today the service is operated by our team; billing automation is on the roadmap.',
   },
 
   s08: {

@@ -8,10 +8,10 @@
       <div class="intro">
         <span class="eyebrow-pill">Private beta &middot; Launching Q1 2027</span>
         <h1>Apply to be an <span class="accent">Accessrank</span> beta client.</h1>
-        <p>We fix the code under an online store's accessibility problems, and we are taking on a small group of stores before our official launch. Tell us about your store and we will be in touch. Applying is not an agreement; terms are confirmed in conversation.</p>
+        <p>We fix the code under an online store's accessibility problems, and we are taking on a limited number of beta clients at no cost before our launch in Q1 2027. In return, we ask for a short footer credit and to list you as a beta client. Tell us about your store and we will be in touch. Applying is not an agreement; terms are confirmed in conversation.</p>
       </div>
       <div class="trust-row">
-        <span class="item"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7 L6 10 L11 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Hands-on onboarding: we run your free check with you and walk through the first fixes</span>
+        <span class="item"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7 L6 10 L11 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>A hands-on start: we run your free check with you and walk through the first fixes</span>
         <span class="item"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7 L6 10 L11 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Direct access to the founders and the people who write the code fixes</span>
         <span class="item"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7 L6 10 L11 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>A say in the product: your feedback shapes the reports and the Evidence File</span>
         <span class="item"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7 L6 10 L11 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Honest limits: a small number of stores while we finish the full service</span>
@@ -51,6 +51,38 @@
         <div class="field">
           <label for="beta-website">Store web address</label>
           <input type="url" id="beta-website" name="website" autocomplete="url" placeholder="https://yourstore.com" required>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="beta-yearFounded">Year founded</label>
+            <input type="number" id="beta-yearFounded" name="yearFounded" min="1800" max="2027" inputmode="numeric" placeholder="2018" required>
+          </div>
+          <div class="field">
+            <label for="beta-siteLaunched">When did your site launch?</label>
+            <input type="text" id="beta-siteLaunched" name="siteLaunched" maxlength="40" placeholder="Month and year, or year" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="beta-dtcShare">Direct-to-consumer share of sales, in percent (the rest is retail)</label>
+          <input type="number" id="beta-dtcShare" name="dtcShare" min="0" max="100" inputmode="numeric" placeholder="25" required>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="beta-footprint">Distribution footprint</label>
+            <select id="beta-footprint" name="footprint" required>
+              <option value="" disabled selected>Select&hellip;</option>
+              <option>National</option>
+              <option>Regional</option>
+              <option>Local</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="beta-footprintStates">Number of states, or which states</label>
+            <input type="text" id="beta-footprintStates" name="footprintStates" maxlength="300" placeholder="32, or CA, OR, WA" required>
+          </div>
         </div>
 
         <div class="field-row">

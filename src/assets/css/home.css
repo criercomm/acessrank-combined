@@ -894,3 +894,10 @@ html:not([data-theme="light"]) .overlay-content p strong { background: var(--bra
 .pick-path p { margin: 0 0 14px; color: var(--text-soft); line-height: 1.6; }
 .pick-path-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; }
 .pick-path-links a { color: var(--brand-text); font-weight: 600; }
+
+.beta-offer { margin: 36px 0; text-align: center; }
+.beta-offer h3 { margin: 0 0 8px; font-size: 22px; }
+.beta-offer p { margin: 0 0 18px; }
+.site .beta-offer a, .beta-offer a { display: inline-block; padding: 15px 28px; border-radius: 10px; background: var(--brand); color: var(--brand-ink); font-weight: 700; text-decoration: none; }
+.site .beta-offer a:hover, .beta-offer a:hover { color: var(--brand-ink); filter: brightness(1.06); }
+.beta-offer a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

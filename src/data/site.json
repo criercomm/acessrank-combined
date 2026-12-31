@@ -219,7 +219,7 @@
       "url": "/food",
       "layout": "page",
       "title": "ADA Website Accessibility for Food Brands | Accessrank",
-      "description": "We test and fix food and beverage stores so blind shoppers can buy, from nutrition facts and allergens to the cart. Plans from $79 a month plus onboarding. Free check.",
+      "description": "We test and fix food and beverage stores so blind shoppers can buy, from nutrition facts and allergens to the cart. Plans from $79 a month plus a one-time first repair. Free check.",
       "schema": [
         "FAQPage",
         "FoodService"
@@ -235,7 +235,7 @@
         {"q": "Do food and beverage websites have to be ADA compliant?", "a": "If you sell online in the US, plan on it. The Department of Justice says the ADA covers business websites, and courts have applied it to websites for over a decade, though they don't all agree on the details. There's no official technical standard for private businesses, so most lawsuits point to the Web Content Accessibility Guidelines, WCAG 2.1 or 2.2 Level AA. This is not legal advice."},
         {"q": "Isn't an accessibility scan enough?", "a": "No. A scan checks one page at a time for problems software can see. It can't tell you whether someone can choose a product, fix a mistake at checkout and place the order. That's why our team also runs software that shops your store with only a keyboard, and why we offer testing by a person through checkout."},
         {"q": "What do your tests check today?", "a": "Our free check scores your pages and tells you whether AI shopping assistants can read and use your store. Our staff also run a walk-through, software that shops your store by keyboard, from menu to cart. Real screen readers and checkout are tested by a person. That's human testing, an add-on from $1,500."},
-        {"q": "What does it cost?", "a": "Starter is $79 a month and Growth is $249 a month. Enterprise is quoted on request. There's also a one-time onboarding cost, from $1,500 on Starter and quoted for your store on the other plans. A custom-built store, designed to be accessible from the start, is bid per project."},
+        {"q": "What does it cost?", "a": "Starter is $79 a month and Growth is $249 a month. Enterprise is quoted on request. Starter and Growth also have a one-time first repair of your existing store, priced on request, because fixing the backlog takes far more work than keeping it fixed. A custom-built store, designed to be accessible from the start, is bid per project."},
         {"q": "Is human testing included in the monthly price?", "a": "No. A person reviews your photo descriptions on every plan, but human testing, where a person shops your store with a keyboard and a screen reader, is on demand. You can add it to any plan."},
         {"q": "My nutrition facts are in a product photo. Is that a problem?", "a": "Yes. A screen reader can't read words inside a photo, so a blind or partially sighted shopper can't check the ingredients or allergens. We rebuild the label as a real nutrition table and ingredient list on your product page, and a person checks both against the package. On Shopify, we save them with your product, so a recipe change is made in one place."},
         {"q": "Will this change how my store looks?", "a": "Most fixes happen in the code, where shoppers never see them. Anything visual, such as adding a nutrition facts section to a product page, needs your approval first."},

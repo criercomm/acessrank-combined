@@ -149,8 +149,8 @@
   // No step-by-step instructions: the fix is the work we sell. Other problems use FIX_DEFAULT.
   /* What each suggested plan costs, in the same words as the pricing cards. */
   var PLAN = {
-    starter: '$79/mo for Access + Rank, plus $1,500 one-time onboarding payable over 3 months.',
-    growth: '$249/mo for more Access + Rank, plus one-time onboarding priced on request.',
+    starter: '$79/mo for Access + Rank, plus a one-time first repair, priced on request.',
+    growth: '$249/mo for more Access + Rank, plus a one-time first repair, priced on request.',
     enterprise: 'priced on request.',
   };
 

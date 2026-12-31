@@ -434,6 +434,10 @@ router.post('/lead', wrap(async (req, res) => {
     message: [
       input.source === 'beta' && input.widget ? `Accessibility widget: ${cleanText(input.widget, 80)}` : '',
       input.source === 'beta' && input.demandLetter ? `Received a demand letter: ${cleanText(input.demandLetter, 10)}` : '',
+      ...(input.source === 'beta' ? [
+        ['Year founded', input.yearFounded], ['Site launched', input.siteLaunched],
+        ['Direct-to-consumer share of sales (%)', input.dtcShare], ['Distribution footprint', input.footprint], ['States', input.footprintStates],
+      ].filter(([, v]) => v).map(([label, v]) => `${label}: ${cleanText(v, 300)}`) : []),
       input.message ? cleanText(input.message, 4000) : '', input.placementNote ? `First-scan placement: ${cleanText(input.placementNote, 400)}` : '']
       .filter(Boolean).join('\n\n') || null,
     ipHash,

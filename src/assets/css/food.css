@@ -146,7 +146,7 @@
 .fd-gets strong,.fd-gets strong a{color:var(--ov-heading)}
 .fd-onboard{margin-top:64px}
 .fd .fd-onboard .fd-stage-h{color:var(--ov-heading)}
-.fd-onboard-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px}
+.fd-onboard-row{display:grid;grid-template-columns:minmax(0,1fr)}
 .fd-onboard-row>div{border-top:1px solid var(--ov-border);padding-top:20px}
 .fd .fd-onboard h4{margin:0 0 10px;font-size:21px;color:var(--ov-heading)}
 .fd .fd-onboard .ov-s31{font-size:clamp(40px,4vw,56px)}
@@ -167,7 +167,6 @@
   .fd .ov-hero-h{font-size:clamp(32px,9.4vw,60px)}
   .fd-hero .fd-loop{margin-bottom:26px}
   .fd-row,.fd-plan-in,.fd-list{grid-template-columns:minmax(0,1fr)}
-  .fd-onboard-row{grid-template-columns:minmax(0,1fr);gap:28px}
   .fd-stages{grid-template-columns:minmax(0,1fr);gap:44px}
   .fd-risk{padding:44px var(--edge)}
   .fd-risk-cols{grid-template-columns:minmax(0,1fr);gap:44px}
@@ -213,7 +212,11 @@
 .fd-tier ul,.fd-extras{margin:0;padding:0;list-style:none}
 .fd-tier li,.fd-extras li{border-top:1px solid var(--ov-border);padding:12px 0;color:var(--ov-muted)}
 .fd-tiers-note{margin:20px 0 24px;color:var(--ov-muted)}
-.fd .fd-tiers-btn{display:inline-block;margin-top:28px}
+.fd .fd-tiers-btn{display:inline-block;margin-top:20px}
+.fd-why{margin:28px 0 0}
+.fd-beta-offer{margin-top:40px;padding-top:24px;border-top:1px solid var(--ov-border)}
+.fd .fd-beta-offer h3{margin:0 0 8px;font-size:24px;color:var(--ov-heading)}
+.fd-beta-offer p{margin:0}
 .fd-extras{margin-top:12px}
 .fd .fd-onboard h3{margin:0 0 10px;font-size:21px;color:var(--ov-heading)}
 @media (max-width:860px){.fd-tiers{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:40px}.fd-tier{grid-row:auto;grid-template-rows:none}}
@@ -260,3 +263,5 @@
 
 #pick-path{padding:56px var(--edge) 32px}
 #pick-path .ov-s27{margin-top:0}
+.fd .fd-beta-offer .fd-tiers-btn,.fd .fd-beta-offer .fd-tiers-btn:hover{color:var(--ov-on-ax);text-decoration:none}
+.fd .fd-beta-offer .fd-tiers-btn:hover{filter:brightness(1.06)}

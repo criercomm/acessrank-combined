@@ -72,6 +72,11 @@ export const leadSchema = z.object({
   // Beta application answers; folded into the message so the sales inbox sees them without a schema change.
   widget: trimmed(80).optional().nullable(),
   demandLetter: trimmed(10).optional().nullable(),
+  yearFounded: trimmed(4).optional().nullable(),
+  siteLaunched: trimmed(40).optional().nullable(),
+  dtcShare: trimmed(3).optional().nullable(),
+  footprint: trimmed(20).optional().nullable(),
+  footprintStates: trimmed(300).optional().nullable(),
   placementNote: trimmed(400).optional().nullable(),
   message: trimmed(4000).optional().nullable(),
   consent: z.union([z.boolean(), z.literal('on'), z.literal('true')]).refine(

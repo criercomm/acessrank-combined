@@ -120,8 +120,10 @@ function slideBody(key, s) {
   if (Array.isArray(s.plans)) {
     const rows = s.plans.map((pl) => {
       if (!has(pl?.name)) return '';
-      const price = [has(pl.once) ? `${esc(pl.once)} once` : '', has(pl.monthly) ? `${esc(pl.monthly)} a month` : '']
-        .filter(Boolean).join(' · ');
+      // Same wording as the price lines on the slide (deck/src/slides/s07-model.js).
+      const price = has(pl.monthly)
+        ? `${esc(pl.monthly)} a month · plus a first repair priced on request, payable over 3 months`
+        : 'Quoted for your store, first repair included';
       return `<div class="dt-plan"><h3>${esc(pl.name)}</h3>`
         + (price ? `<p class="dt-price">${price}</p>` : '')
         + p(pl.who) + plainList(pl.items) + '</div>';

@@ -1,4 +1,4 @@
-// S07 — Pay for results, not promises. The three plans from accessrank.ai as cards (monthly price first, in flap digits; onboarding payable over 3 months), the lawsuit-response lane, and the honest "today / next" line about billing.
+// S07 — Pay for results, not promises. The three plans from accessrank.ai as cards (monthly price first, in flap digits; first repair priced on request), the lawsuit-response lane, and the honest "today / next" line about billing.
 import { gsap, T } from '@lib/motion/ease.js'
 import { Stagger } from '@lib/motion/stagger.js'
 import { FlapDigits } from '@lib/motion/flap-digits.js'
@@ -22,10 +22,8 @@ export default {
       if (p.monthly) lead.append(el('span', { class: 'plan-per mono', text: '/mo' }))
       const holdLabel = el('p', { class: 'plan-once label', text: p.id === 'starter' ? 'for Access + Rank' : p.monthly ? 'for more Access + Rank' : 'quoted for your store' })
       const setup = !p.monthly
-        ? el('p', { class: 'plan-monthly mono', text: 'onboarding included in the quote' })
-        : p.once
-          ? el('p', { class: 'plan-monthly mono' }, 'plus ', el('b', { text: p.once }), ' onboarding, payable over 3 months')
-          : el('p', { class: 'plan-monthly mono' }, 'plus onboarding ', el('b', { text: 'on request' }), ', payable over 3 months')
+        ? el('p', { class: 'plan-monthly mono', text: 'first repair included in the quote' })
+        : el('p', { class: 'plan-monthly mono' }, 'plus first repair ', el('b', { text: 'on request' }), ', payable over 3 months')
       return el('div', { class: 'plan' + (p.tag ? ' is-featured' : ''), 'data-hotspot': '' },
         el('div', { class: 'plan-head' }, label(p.name, 'plan-name'), p.tag ? el('span', { class: 'plan-tag label', text: p.tag }) : null),
         lead, holdLabel, setup,
