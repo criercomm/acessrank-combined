@@ -39,9 +39,13 @@ export function classifyImage(image) {
 }
 
 const PROBLEMS = ['missing', 'empty-link', 'filename', 'generic'];
-const MAX_LISTED = 60;
+export const MAX_LISTED = 60;
 
-export function summarizeImages(pages) {
+export function needsDescription(image) {
+  return PROBLEMS.includes(classifyImage(image));
+}
+
+export function summarizeImages(pages, previews = new Map()) {
   const counts = { total: 0, missing: 0, 'empty-link': 0, filename: 0, generic: 0, decorative: 0, described: 0 };
   const seen = new Set();
   const problems = [];
@@ -60,6 +64,7 @@ export function summarizeImages(pages) {
           file: fileName(image.src),
           alt: (image.alt ?? '').trim().slice(0, 140) || image.label.slice(0, 140),
           page: page.url,
+          ...(previews.has(image.src) ? { preview: previews.get(image.src) } : {}),
         });
       }
     }

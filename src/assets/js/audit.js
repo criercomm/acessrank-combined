@@ -785,6 +785,18 @@
 
   /* Deep link: /#audit focuses the field so the nav CTA lands somewhere useful. */
   if (location.hash === '#audit' && input) {
+    try {
+      var stored = sessionStorage.getItem('ar:checked-store');
+      if (stored) {
+        sessionStorage.removeItem('ar:checked-store');
+        var checked = JSON.parse(stored);
+        var store = new URL(checked.url);
+        var age = Date.now() - checked.time;
+        if (!input.value && age >= 0 && age < 60000 && /^https?:$/.test(store.protocol) && !store.username && !store.password) {
+          input.value = store.origin + store.pathname;
+        }
+      }
+    } catch (_) { /* Keep the normal empty audit form if storage is unavailable. */ }
     input.focus({ preventScroll: true });
   }
   /* Same-page links to the check (like the one above the plan cards) also land in the field. */
