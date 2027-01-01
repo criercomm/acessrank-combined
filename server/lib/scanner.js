@@ -2,6 +2,7 @@ import { extractNutrition, nutritionFinding } from './nutrition-light.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { summarizeImages } from './alt-check.js';
+import { addPreviews, watchImages } from './alt-previews.js';
 import config from './config.js';
 import { log } from './logger.js';
 import { validateScanTarget, isAllowedHopSync, ipBlockReason, BlockedTargetError } from './ssrf.js';
@@ -543,6 +544,7 @@ function extractImages() {
       const link = img.closest('a[href], button');
       return {
         src: img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '',
+        pixels: img.naturalWidth * img.naturalHeight,
         alt: img.getAttribute('alt'),
         label: clean(img.getAttribute('aria-label') || img.getAttribute('title')),
         inLink: !!link,
@@ -569,15 +571,18 @@ export async function runAltCheck(rawUrl, { maxPages = config.scanner.maxPages }
       reducedMotion: 'reduce',
     });
     context.setDefaultTimeout(config.scanner.navigationTimeoutMs);
+    const previews = new Map();
     const read = async (target) => {
       const page = await context.newPage();
       try {
+        const requests = watchImages(page);
         await openGuarded(page, target, deadline);
         const images = await page.evaluate(extractImages);
         const links = await page.evaluate(() => [...document.querySelectorAll('a[href]')]
           .map((a) => a.href)
           .filter((href) => { try { return new URL(href).origin === location.origin; } catch { return false; } })
           .slice(0, 200));
+        await addPreviews(context, requests, images, previews, deadline);
         return { url: page.url(), images, links };
       } finally {
         await page.close().catch(() => {});
@@ -595,7 +600,7 @@ export async function runAltCheck(rawUrl, { maxPages = config.scanner.maxPages }
         log.debug('secondary page skipped', { err: err.message });
       }
     }
-    return summarizeImages(pages);
+    return summarizeImages(pages, previews);
   } catch (err) {
     if (err instanceof BlockedTargetError || err instanceof ScanError) throw err;
     if (/net::ERR_NAME_NOT_RESOLVED/.test(err.message)) {

@@ -206,6 +206,7 @@ router.post('/alt-check', wrap(async (req, res) => {
     throw new ValidationError("That doesn't look like a valid web address.", { field: 'url' });
   }
   if (!isStaff(req)) await consumeScanQuota(await getStore(), hashIp(ip));
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, ...(await runAltCheck(input.url)) });
 }));
 
