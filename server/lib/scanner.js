@@ -533,7 +533,8 @@ function extractImages() {
   const clean = (v) => (v || '').replace(/\s+/g, ' ').trim();
   return [...document.querySelectorAll('img')]
     .filter((img) => {
-      if (img.closest('[aria-hidden="true"], noscript, template')) return false;
+      // Images inside native media are fallback content, not the separate gallery thumbnails.
+      if (img.closest('[aria-hidden="true"], noscript, template, video, audio')) return false;
       if (Number(img.getAttribute('width')) <= 2 && img.hasAttribute('width')) return false; // tracking pixels
       const style = getComputedStyle(img);
       return style.display !== 'none' && style.visibility !== 'hidden';
