@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
+import { zonedToUtc, copyPost, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
 import { socialRepo } from '../../server/lib/social-repo.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign, imageIdFor, renderDesignHtml } from '../../server/lib/social-layouts.js';
@@ -275,4 +275,27 @@ test('finished images are copied to the library once, named after the post, and 
   const left = await listMedia(store);
   assert.deepEqual(left.map((m) => m.name).sort(), ['Check Whats In Your Website Landscape.png', 'Check Whats In Your Website Portrait.png', 'Check Whats In Your Website Square V2.png', 'Check Whats In Your Website Square.png', 'Check Whats In Your Website Story.png']);
   assert.ok(left.every((m) => m.finished && m.altText === 'A jar' && m.postId === null));
+});
+
+test('an ad can be used as a new one: wording and files come across, approvals and dates do not', async () => {
+  const store = memStore();
+  const source = await createPost(store, jp, { title: 'Label ad', date: '2027-01-13' });
+  const clip = await socialRepo(store).insertAsset({ post_id: source.id, kind: 'video', name: 'clip.mp4', content_type: 'video/mp4', bytes: 1, notes: '', slide: 0, layout: {}, alt_text: '' });
+  await saveVariant(store, jp, source.id, 'linkedin', { body: 'Old words', mediaMode: 'uploads', mediaIds: [clip.id] });
+  await approve(store, jp, source.id, (await getPost(store, source.id)).version);
+  const before = await getPost(store, source.id);
+  const copy = await copyPost(store, jp, source.id);
+  assert.notEqual(copy.id, source.id);
+  assert.equal(copy.title, 'Label ad (new)');
+  assert.equal(copy.status, 'draft');
+  assert.equal(copy.date, null);
+  assert.equal(copy.approval.approvedBy.length, 0);
+  assert.equal(copy.variants.find((v) => v.platform === 'linkedin').body, 'Old words');
+  await saveVariant(store, jp, copy.id, 'linkedin', { body: 'New words' });
+  const after = await getPost(store, source.id);
+  assert.equal(after.variants.find((v) => v.platform === 'linkedin').body, 'Old words');
+  assert.equal(after.version, before.version);
+  assert.deepEqual(copy.media.map((m) => m.id), [clip.id], 'the copy shows the original\u2019s video');
+  await deletePost(store, jp, source.id);
+  assert.deepEqual((await getPost(store, copy.id)).media.map((m) => m.id), [clip.id], 'and keeps it after the original is deleted');
 });

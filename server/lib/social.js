@@ -185,6 +185,9 @@ export async function getPost(store, id) {
     repo.listVariants(id), repo.listAssets(id), repo.listApprovals(id), repo.listLog(id, 40),
   ]);
   const renders = await repo.renderedFormats(assets.map((a) => a.id));
+  // A post made from another one uses files that still sit with the original, so those are listed here too.
+  const borrowed = [...new Set(variants.flatMap((v) => v.media_ids ?? []))].filter((m) => !assets.some((a) => a.id === m));
+  const files = [...assets, ...(await Promise.all(borrowed.map((m) => repo.getAsset(m)))).filter(Boolean)];
   const byPlatform = Object.fromEntries(variants.map((v) => [v.platform, v]));
   return {
     ...postSummary(post, variants, approvals),
@@ -195,7 +198,7 @@ export async function getPost(store, id) {
       scheduled_at: null, publish_status: 'draft', external_url: '', error: '', posted_at: null,
     }))),
     slides: assets.filter((a) => a.kind === 'design').sort((a, b) => a.slide - b.slide).map((a) => assetOut(a, renders)),
-    media: assets.filter((a) => a.kind !== 'design' && a.notes !== AD_BACKGROUND).map((a) => assetOut(a)),
+    media: files.filter((a) => a.kind !== 'design' && a.notes !== AD_BACKGROUND).map((a) => assetOut(a)),
     log: logRows.map((l) => ({ at: iso(l.at), actor: l.actor, action: l.action, detail: l.detail })),
   };
 }
@@ -255,6 +258,49 @@ export async function createPost(store, session, input = {}) {
     }
   }
   await note(repo, post.id, session, 'Created');
+  return getPost(store, post.id);
+}
+
+/**
+ * A new, undated draft made from an existing post: its wording, designs and files, with none of its
+ * approvals, schedule or posting record. The original is not touched.
+ */
+export async function copyPost(store, session, id) {
+  const repo = socialRepo(store);
+  const source = await postOrThrow(repo, id);
+  const post = await repo.insertPost({
+    title: `${source.title} (new)`.slice(0, 200), bucket: source.bucket, cta: source.cta, angle: source.angle, notes: source.notes,
+    sources: source.sources ?? [], alt_text: source.alt_text, plan_date: null, status: 'draft', created_by_name: by(session), updated_by_name: by(session),
+  });
+  // An ad's wordless backgrounds belong to its post and go when it is deleted, so the copy gets its own.
+  const backgrounds = new Map();
+  const ownBackground = async (imageId) => {
+    if (backgrounds.has(imageId)) return backgrounds.get(imageId);
+    const asset = await repo.getAsset(imageId, true);
+    let next = imageId;
+    if (asset && asset.notes === AD_BACKGROUND && asset.post_id === id) {
+      next = (await repo.insertAsset({
+        post_id: post.id, kind: asset.kind, slide: asset.slide, name: asset.name, layout: asset.layout, content_type: asset.content_type,
+        data: asset.data, bytes: asset.bytes, alt_text: asset.alt_text, notes: asset.notes, added_by_name: by(session),
+      })).id;
+    }
+    backgrounds.set(imageId, next);
+    return next;
+  };
+  const slides = (await repo.listAssets(id)).filter((a) => a.kind === 'design').sort((a, b) => a.slide - b.slide);
+  for (const slide of slides) {
+    const layout = structuredClone(slide.layout);
+    if (layout.imageId) layout.imageId = await ownBackground(layout.imageId);
+    for (const size of Object.values(layout.ad ?? {})) if (size.imageId) size.imageId = await ownBackground(size.imageId);
+    const row = await repo.insertAsset({ post_id: post.id, kind: 'design', slide: slide.slide, layout, alt_text: slide.alt_text, name: slide.name, added_by_name: by(session) });
+    await renderSlide(store, row.id);
+  }
+  for (const v of await repo.listVariants(id)) {
+    await repo.upsertVariant(post.id, v.platform, {
+      enabled: v.enabled, body: v.body, first_comment: v.first_comment, link: v.link, media_mode: v.media_mode, media_ids: v.media_ids ?? [],
+    });
+  }
+  await note(repo, post.id, session, 'Created', `Copied from “${source.title}”`);
   return getPost(store, post.id);
 }
 

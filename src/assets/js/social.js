@@ -327,9 +327,12 @@
 
     function renderMedia() {
       clear(mediaList);
-      root.querySelector('[data-media-count]').textContent = '(' + state.media.length + ')';
-      if (!state.media.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
-      var shown = state.media.filter(function (m) { return (!mediaFilter.value || mediaState(m) === mediaFilter.value) && (!kindFilter.value || mediaKind(m) === kindFilter.value); });
+      // Finished copies of old ads would crowd out the photos and videos, so they show only when asked for by type.
+      var sources = state.media.filter(function (m) { return mediaKind(m) !== 'finished'; });
+      var files = kindFilter.value === 'finished' ? state.media : sources;
+      root.querySelector('[data-media-count]').textContent = '(' + sources.length + ')';
+      if (!files.length) { mediaList.appendChild(h('li', { class: 'portal-empty', text: 'No files yet.' })); return; }
+      var shown = files.filter(function (m) { return (!mediaFilter.value || mediaState(m) === mediaFilter.value) && (!kindFilter.value || mediaKind(m) === kindFilter.value); });
       function row(m) { return mediaRow(m, state.posts, status, load, openEditor); }
       mediaList.classList.toggle('media-grid', grouped.checked);
       if (grouped.checked) {
@@ -1540,6 +1543,12 @@
       var last = state.slides[state.slides.length - 1];
       state.slides.push({ design: { layout: 'headline', theme: last ? last.design.theme : 'navy', kicker: last ? last.design.kicker : '', headline: '', footer: 'accessrank.ai' }, altText: '', format: 'square' });
       dirtySlides = true; renderSlides();
+    });
+    var copy = root.querySelector('[data-post-copy]');
+    copy.addEventListener('click', function () {
+      if (dirtySlides) { setStatus(status, 'Save the designs first, so the new ad gets them as they are now.', 'error'); return; }
+      var done = busy(copy, 'Making a copy…');
+      api('POST', '/api/portal/social/posts/' + id + '/copy').then(function (r) { window.location.assign('/portal/social-post?id=' + encodeURIComponent(r.post.id)); }, fail).catch(function () {}).then(done);
     });
     var toLibrary = root.querySelector('[data-slides-library]');
     toLibrary.addEventListener('click', function () {
