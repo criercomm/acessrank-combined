@@ -21,3 +21,6 @@ node_modules/zlibjs/
 # The screen reader listening tool installs its own packages and is never part of the site.
 tools/listen/node_modules/
 tools/listen/results/
+
+# screenshots from scripts/checkout-purchase.mjs
+checkout-run/
