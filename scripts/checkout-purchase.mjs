@@ -15,13 +15,13 @@ import readline from 'node:readline';
 import { Writable } from 'node:stream';
 import { chromium } from 'playwright';
 
-const TEST_STORES = ['ur41-zqf4t3-21.myshopify.com']; // Accessrank Test Kitchen
+const TEST_STORES = ['accessrank-checkout-lab.myshopify.com']; // Accessrank Checkout Lab (free Shopify dev store)
 const SHOPPER = { email: 'test.shopper@example.com', firstName: 'Test', lastName: 'Shopper', address1: '123 Test Street', city: 'Los Angeles', zone: 'California', postalCode: '90001' };
 
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
 const base = new URL(opt('--store', `https://${TEST_STORES[0]}`));
-const productPath = opt('--product', '/products/oat-granola-test');
+const productPath = opt('--product', '/products/the-complete-snowboard');
 const local = ['localhost', '127.0.0.1'].includes(base.hostname);
 if (!local && !TEST_STORES.includes(base.hostname)) {
   console.error(`Refusing to run: ${base.hostname} is not one of our test stores. This script places orders.`);
@@ -104,10 +104,10 @@ try {
   await page.goto(product, { waitUntil: 'domcontentloaded' });
 
   if (new URL(page.url()).pathname === '/password') {
-    const password = process.env.STORE_PASSWORD || await askHidden('Store password (Online Store > Preferences; it stays hidden): ');
+    const password = process.env.STORE_PASSWORD || await askHidden('Store password (Checkout Lab admin: Online Store > Preferences; it stays hidden): ');
     if (!password) throw new Stop('The store has a password page and no password was given.');
     const box = page.locator('input[type="password"]').first();
-    if (!(await box.isVisible())) await page.getByText(/enter using password|enter store/i).first().click();
+    if (!(await box.isVisible())) await page.getByText(/enter (using|with) password|enter store/i).first().click();
     await box.fill(password);
     await box.press('Enter');
     await page.waitForURL((u) => u.pathname !== '/password', { timeout: 20_000 }).catch(() => { throw new Stop('The store password was not accepted.'); });
@@ -117,13 +117,13 @@ try {
   await botCheck();
   done('Opened the product page');
 
-  const radio = await tabTo('the size choices', (f) => f.type === 'radio', { max: 60, required: false });
-  if (radio) { await page.keyboard.press('ArrowRight'); await wait(800); done('Chose a size with the arrow keys', (await focused())?.value || ''); }
+  const radio = await tabTo('the product choices', (f) => f.type === 'radio', { max: 60, required: false });
+  if (radio) { await page.keyboard.press('ArrowRight'); await wait(800); done('Chose an option with the arrow keys', (await focused())?.value || ''); }
   else {
     await page.goto(product, { waitUntil: 'domcontentloaded' });
-    const list = await tabTo('the size list', (f) => f.tag === 'SELECT', { max: 60, required: false });
-    if (list) { await page.keyboard.press('ArrowDown'); await wait(800); done('Chose a size with the arrow keys'); }
-    else { console.log('  [problem] No size choice could be reached by keyboard.'); await page.goto(product); }
+    const list = await tabTo('the option list', (f) => f.tag === 'SELECT', { max: 60, required: false });
+    if (list) { await page.keyboard.press('ArrowDown'); await wait(800); done('Chose an option with the arrow keys'); }
+    else { console.log('  [problem] No product choice could be reached by keyboard.'); await page.goto(product); }
   }
 
   await tabTo('the "Add to cart" button', (f) => /add to (cart|bag)/i.test(f.name));

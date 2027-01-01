@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../../server/lib/markdown.js';
-import { zonedToUtc, copyPost, createPost, updatePost, saveVariant, submitForReview, approve, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
+import { zonedToUtc, copyPost, createPost, updatePost, saveVariant, submitForReview, approve, deny, schedule, unschedule, getPost, listPosts, markPosted, approvalState, getSavedSources, setSavedSources, addMedia, listMedia, updateMedia, deletePost, saveFinished } from '../../server/lib/social.js';
 import { socialRepo } from '../../server/lib/social-repo.js';
 import { createBlog, updateBlog, setBlogPublished } from '../../server/lib/blog.js';
 import { cleanDesign, imageIdFor, renderDesignHtml } from '../../server/lib/social-layouts.js';
@@ -79,6 +79,26 @@ test('Instagram is given JPEG addresses; other platforms keep PNG', async () => 
   assert.match(await url('instagram'), /\.portrait\.[\w-]{22}\.jpg$/);
   assert.match(await url('instagram_story'), /\.story\.[\w-]{22}\.jpg$/);
   assert.match(await url('facebook'), /\.square\.[\w-]{22}\.png$/);
+});
+
+test('a denied post comes off the schedule and stays on record until it is reopened', async () => {
+  const store = memStore();
+  let post = await createPost(store, jp, { title: 'Deny me', date: '2027-01-13', bucket: 'lawsuit', cta: 'check' });
+  post = await saveVariant(store, jp, post.id, 'x', { body: 'Hello' });
+  post = await submitForReview(store, jp, post.id);
+  post = await approve(store, jp, post.id, post.version);
+  post = await approve(store, carlos, post.id, post.version);
+  post = await schedule(store, jp, post.id);
+  await assert.rejects(deny(store, carlos, post.id, post.version - 1), /changed/);
+  post = await deny(store, carlos, post.id, post.version, 'Wrong headline');
+  assert.equal(post.status, 'denied');
+  assert.equal(post.approval.approvedBy.length, 0);
+  assert.equal(post.variants.find((v) => v.platform === 'x').status, 'draft');
+  assert.ok(post.log.some((l) => l.action === 'Denied' && l.detail === 'Wrong headline'));
+  await assert.rejects(approve(store, jp, post.id, post.version), /draft or a post in review/);
+  await assert.rejects(schedule(store, jp, post.id), /approvals/);
+  post = await saveVariant(store, jp, post.id, 'x', { body: 'Better headline' });
+  assert.equal(post.status, 'draft');
 });
 
 test('a post needs two approvals on the exact version, and an edit clears them', async () => {

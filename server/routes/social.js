@@ -5,7 +5,7 @@ import { getStore } from '../lib/store.js';
 import { PortalError, sessionFor, isStaff, contentDisposition, clearSessionCookie } from '../lib/portal.js';
 import {
   BUILDER, listPosts, getPost, createPost, updatePost, deletePost, copyPost, saveFinished, saveVariant, saveSlides, previewDesign,
-  listMedia, addMedia, updateMedia, deleteMedia, mediaFile, mediaThumb, renderFile, submitForReview, approve, withdrawApproval,
+  listMedia, addMedia, updateMedia, deleteMedia, mediaFile, mediaThumb, renderFile, submitForReview, approve, deny, withdrawApproval,
   schedule, unschedule, setHeld, markPosted, importPlan, approvalState, canOverride, getSavedSources, setSavedSources, PLATFORMS,
 } from '../lib/social.js';
 import { socialRepo } from '../lib/social-repo.js';
@@ -105,6 +105,7 @@ social.get('/posts/:id/variants/:platform/carousel.pdf', wrap(async (req, res) =
 
 social.post('/posts/:id/review', wrap(async (req, res) => { res.json({ ok: true, post: await submitForReview(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/approve', wrap(async (req, res) => { res.json({ ok: true, post: await approve(await getStore(), req.portal, req.params.id, req.body?.version, { override: req.body?.override === true }) }); }));
+social.post('/posts/:id/deny', wrap(async (req, res) => { res.json({ ok: true, post: await deny(await getStore(), req.portal, req.params.id, req.body?.version, req.body?.reason) }); }));
 social.post('/posts/:id/withdraw', wrap(async (req, res) => { res.json({ ok: true, post: await withdrawApproval(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/schedule', wrap(async (req, res) => { res.json({ ok: true, post: await schedule(await getStore(), req.portal, req.params.id) }); }));
 social.post('/posts/:id/unschedule', wrap(async (req, res) => { res.json({ ok: true, post: await unschedule(await getStore(), req.portal, req.params.id) }); }));

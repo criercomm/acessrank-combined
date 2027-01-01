@@ -42,7 +42,7 @@ export const BUCKETS = {
   origin: { label: 'Our story', pillar: 'story' },
 };
 export const CTAS = { check: 'Run the free check', beta: 'Apply for the beta', follow: 'Follow' };
-const STATUSES = ['idea', 'draft', 'review', 'approved', 'scheduled', 'published', 'held'];
+const STATUSES = ['idea', 'draft', 'review', 'approved', 'scheduled', 'published', 'held', 'denied'];
 
 /** The note that marks an image as the wordless background of an ad: part of the design, not a file to post. */
 export const AD_BACKGROUND = 'ad-background';
@@ -215,7 +215,7 @@ async function note(repo, postId, session, action, detail = '') {
  */
 async function bump(repo, post, session, what) {
   const wasLive = post.status === 'approved' || post.status === 'scheduled';
-  const status = wasLive ? 'review' : post.status === 'idea' ? 'draft' : post.status;
+  const status = wasLive ? 'review' : ['idea', 'denied'].includes(post.status) ? 'draft' : post.status;
   await repo.updatePost(post.id, { version: post.version + 1, status, updated_by_name: by(session) });
   if (post.status === 'scheduled') {
     for (const v of await repo.listVariants(post.id)) {
@@ -640,7 +640,7 @@ export async function publicMedia(store, assetId, format) {
 export async function submitForReview(store, session, id) {
   const repo = socialRepo(store);
   const post = await postOrThrow(repo, id);
-  if (!['idea', 'draft', 'held'].includes(post.status)) return getPost(store, id);
+  if (!['idea', 'draft', 'held', 'denied'].includes(post.status)) return getPost(store, id);
   await repo.updatePost(id, { status: 'review', updated_by_name: by(session) });
   await note(repo, id, session, 'Sent for review', `Version ${post.version}`);
   return getPost(store, id);
@@ -683,6 +683,35 @@ export async function withdrawApproval(store, session, id) {
   await repo.removeApproval(id, post.version, String(session.email || '').toLowerCase());
   if (post.status === 'approved') await repo.updatePost(id, { status: 'review' });
   await note(repo, id, session, 'Approval withdrawn', `Version ${post.version}`);
+  return getPost(store, id);
+}
+
+/**
+ * Say no to a post. It comes off the schedule and its approvals are cleared, but it stays on record
+ * with the reason. Editing it, or sending it for review again, reopens it.
+ */
+export async function deny(store, session, id, version, reason = '') {
+  const repo = socialRepo(store);
+  const post = await postOrThrow(repo, id);
+  if (Number(version) !== post.version) {
+    throw new PortalError('This post changed while you were reading it. Review the latest version first.', { code: 'stale_version', status: 409 });
+  }
+  if (!['draft', 'review', 'approved', 'scheduled'].includes(post.status)) {
+    throw new PortalError('Only a draft, or a post in review, approved or scheduled, can be denied.', { code: 'bad_status', status: 409 });
+  }
+  const email = String(session.email || '').toLowerCase();
+  if (!canOverride(session) && config.social.approvers.length && !config.social.approvers.includes(email)) {
+    throw new PortalError('You aren’t one of the approvers for social posts.', { code: 'not_approver', status: 403 });
+  }
+  if ((await repo.listVariants(id)).some((v) => ['posting', 'posted'].includes(v.publish_status))) {
+    throw new PortalError('Part of this post has already gone out, so it can’t be denied.', { code: 'has_posted', status: 409 });
+  }
+  if (post.status === 'scheduled') await unschedule(store, session, id);
+  for (const a of await repo.listApprovals(id)) {
+    if (a.version === post.version) await repo.removeApproval(id, post.version, a.approver_email);
+  }
+  await repo.updatePost(id, { status: 'denied', updated_by_name: by(session) });
+  await note(repo, id, session, 'Denied', str(reason, 400).trim() || `Version ${post.version}`);
   return getPost(store, id);
 }
 

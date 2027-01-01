@@ -92,7 +92,7 @@
     return new Date(guess).toISOString();
   }
 
-  var STATUS_LABELS = { idea: 'Topic', draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', held: 'Held' };
+  var STATUS_LABELS = { idea: 'Topic', draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', held: 'Held', denied: 'Denied' };
   var VSTATUS = { draft: 'Not scheduled', queued: 'Scheduled', posting: 'Posting…', posted: 'Posted', failed: 'Failed', manual: 'Post by hand' };
   var MEDIA_MODES = [['designs', 'All design slides'], ['first', 'First slide only'], ['uploads', 'Files from the media library'], ['none', 'Text only']];
   var FIELD_LABELS = {
@@ -1393,7 +1393,11 @@
       var p = state.post; var a = p.approval;
       var me = (cfg.me.email || '').toLowerCase();
       var mine = a.approvedBy.some(function (x) { return x.email === me; });
-      root.querySelector('[data-approve-state]').textContent = a.complete
+      var no = p.status === 'denied' && (p.log || []).filter(function (l) { return l.action === 'Denied'; }).sort(function (x, y) { return x.at < y.at ? 1 : -1; })[0];
+      root.querySelector('[data-deny-form]').hidden = true;
+      root.querySelector('[data-approve-state]').textContent = p.status === 'denied'
+        ? 'Denied' + (no ? ' by ' + no.actor + (/^Version \d+$/.test(no.detail) ? '.' : ': ' + no.detail) : '.') + ' Edit it or send it for review again to reopen it.'
+        : a.complete
         ? (p.status === 'scheduled' ? 'Approved and scheduled. ' : p.status === 'published' ? 'Published. ' : 'Approved. Ready to schedule. ')
           + (a.overriddenBy ? 'Approved alone by ' + a.overriddenBy + ' (override). ' : '') + 'Version ' + p.version + '.'
         : 'Version ' + p.version + ' needs approval from ' + a.needed.join(', ') + '.';
@@ -1402,7 +1406,8 @@
       var canOverride = Boolean(cfg.me.canOverride);
       root.querySelector('[data-override-hint]').hidden = !canOverride;
       var show = {
-        review: ['idea', 'draft', 'held'].indexOf(p.status) >= 0,
+        review: ['idea', 'draft', 'held', 'denied'].indexOf(p.status) >= 0,
+        deny: ['draft', 'review', 'approved', 'scheduled'].indexOf(p.status) >= 0 && !p.posted.done,
         approve: ['draft', 'review'].indexOf(p.status) >= 0 && !mine,
         override: canOverride && !a.complete && ['draft', 'review'].indexOf(p.status) >= 0,
         withdraw: mine && ['review', 'approved'].indexOf(p.status) >= 0,
@@ -1848,6 +1853,18 @@
           setStatus(status, messages[k], 'success');
         }, fail).catch(function () {}).then(done);
       });
+    });
+    // Deny asks for a reason first, so the writer knows what to change.
+    var denyBtn = root.querySelector('[data-act="deny"]');
+    var denyForm = root.querySelector('[data-deny-form]');
+    var denyReason = root.querySelector('[data-deny-reason]');
+    denyBtn.addEventListener('click', function () { denyForm.hidden = false; denyReason.value = ''; denyReason.focus(); });
+    root.querySelector('[data-deny-cancel]').addEventListener('click', function () { denyForm.hidden = true; denyBtn.focus(); });
+    root.querySelector('[data-deny-confirm]').addEventListener('click', function () {
+      var done = busy(this);
+      api('POST', '/api/portal/social/posts/' + id + '/deny', { version: state.post.version, reason: denyReason.value }).then(function (d) {
+        take(d.post); setStatus(status, 'Denied. It won’t go out.', 'success');
+      }, fail).catch(function () {}).then(done);
     });
     var delBtn = root.querySelector('[data-act="delete"]');
     delBtn.addEventListener('click', function () {
