@@ -133,7 +133,12 @@
     }
     function leave() { return !dirty || window.confirm('Leave without saving your changes?'); }
     function refresh(after) { return api('GET', base + q).then(function (d) { data = d; if (after) after(); }); }
-    function back() { return h('p', { class: 'cb-back' }, [link('Back to your posts', function () { if (leave()) { dirty = false; say(status, ''); refresh(function () { home(true); }).catch(function (e) { say(status, e.message, 'error'); }); } })]); }
+    function back(onLeave) { return link('Back to your posts', function () {
+      if (!leave()) return;
+      if (onLeave) onLeave();
+      say(status, '');
+      refresh(function () { dirty = false; home(true); }).catch(function (e) { say(status, e.message, 'error'); });
+    }); }
 
     /* ---- start --- */
     function home(focus) {
@@ -173,7 +178,7 @@
       var form = h('form', { class: 'cb-help', novalidate: true }, [
         field('Topic', topic, 'A sentence or two is plenty.'), field('Anything to include (optional)', notes, 'A point you want made, a detail only you know, or something to leave out.'), field('What would a shopper search for? (optional)', search, 'For example: nut-free pasta sauce for school lunches'),
         kind.node, products && products.node, h('div', { class: 'cb-pair' }, [length.node, voice.node, reader.node, extra.node]),
-        h('div', { class: 'cb-go' }, [go, h('p', { class: 'field-hint', text: 'Takes about a minute. It\u2019s saved as a draft that only you can see.' })]), said]);
+        h('div', { class: 'cb-go' }, [go, h('p', { class: 'field-hint', text: 'Takes about a minute. Your draft stays unpublished. Your authorized Accessrank team can read it.' })]), said]);
       form.addEventListener('submit', function (e) {
         e.preventDefault(); topic.removeAttribute('aria-invalid');
         if (!topic.value.trim()) { say(said, 'Say what the post is about.', 'error'); topic.setAttribute('aria-invalid', 'true'); topic.focus(); return; }
@@ -181,7 +186,7 @@
         api('POST', base + '/draft', { topic: topic.value, notes: notes.value, search: search.value, kind: kind.values()[0], products: products ? products.values() : [], length: length.values()[0], voice: voice.values()[0], audience: reader.values()[0], faq: x.indexOf('faq') >= 0, headlines: x.indexOf('headlines') >= 0 })
           .then(function (d) { dirty = false; say(status, ''); editor(d.post, d.headlines); }, function (err) { go.disabled = false; say(said, err.message, 'error'); });
       });
-      show([back(), title, form], title);
+      show([h('p', { class: 'cb-back' }, [back()]), title, form], title);
     }
 
     /* ---- the editor --- */
@@ -196,7 +201,13 @@
       var social = h('textarea', { rows: '4', maxlength: '600' }); social.value = post ? post.social : '';
       var byline = h('p', { class: 'cb-byline' });
       var hand = h('div', { class: 'cb-hand', role: 'status' }); var said = h('p', { class: 'form-status', role: 'status' });
-      var approveButton = button('Approve and post', approve, true); var saveButton = button('Save draft', function () { save().catch(function () {}); });
+      var approveButton = button('Approve and post', approve, true); var saveButton = button('Save draft', saveDraft);
+      var saveState = h('p', { class: 'form-status', role: 'status', 'aria-atomic': 'true' });
+      var warnings = h('div', { class: 'cb-hand', role: 'status' });
+      var revision = 0; var timer; var saving = false; var uploading = false; var closing = false;
+      var checkedClaims = false;
+      var backButton = back(cancelAutosave);
+      var deleteButton = link('Delete this draft', removeDraft);
       var still = h('p', { class: 'field-hint' });
       var picture = h('div', { class: 'cb-photo' });
       var products = data.products.length ? options('checkbox', 'Products in this post', 'cb-p', data.products.map(function (p) { return { id: p.key, label: p.product }; }), post ? post.products : []) : null;
@@ -228,18 +239,72 @@
         if (/\[ADD FACT/i.test(head.value + sum.value + text.textContent + social.value)) m.push('the [ADD FACT] gaps filled in'); if (!saved || !saved.hasPhoto) m.push('a photo'); if (!alt.value.trim()) m.push('a description of the photo');
         var left = 3 - checks.values().length; if (left) m.push(plural(left, 'check')); return m;
       }
-      function refreshButtons() { var m = missing(); approveButton.disabled = m.length > 0; still.textContent = m.length ? 'Still needed: ' + m.join(', ') + '.' : data.direct ? 'This puts it on your store\u2019s blog now.' : 'We\u2019ll post it on your store\u2019s blog and show you the link here.'; }
-      function touched() { dirty = true; refreshButtons(); }
-      function save(quiet) {
-        if (!quiet) say(said, 'Saving\u2026', 'busy');
-        return (saved ? api('PUT', base + '/posts/' + saved.id, collect()) : api('POST', base + '/posts', collect())).then(function (d) { saved = d.post; dirty = false; setPicture(); refreshButtons(); if (!quiet) say(said, 'Saved. Only you can see it.', 'success'); return d.post; },
-          function (e) { say(said, e.message, 'error'); throw e; });
+      function refreshButtons() {
+        var m = missing();
+        backButton.disabled = deleteButton.disabled = saveButton.disabled = file.disabled = saving || uploading || closing;
+        deleteButton.hidden = !saved;
+        approveButton.disabled = saveButton.disabled || dirty || m.length > 0;
+        still.textContent = m.length ? 'Still needed: ' + m.join(', ') + '.' : data.direct ? 'This puts it on your store\u2019s blog now.' : 'We\u2019ll post it on your store\u2019s blog and show you the link here.';
+      }
+      function cancelAutosave() { window.clearTimeout(timer); }
+      function scheduleSave() {
+        cancelAutosave();
+        if (saving || uploading || closing || !dirty || !grid.isConnected) return;
+        if (!saved && !head.value.trim() && !text.textContent.trim()) return;
+        timer = window.setTimeout(saveDraft, 1500);
+      }
+      function touched() {
+        if (ro || closing || !grid.isConnected) return;
+        revision++;
+        if (saveState.textContent !== 'Unsaved changes') say(saveState, 'Unsaved changes');
+        dirty = true;
+        checks.inputs.forEach(function (i) { i.checked = false; });
+        clear(warnings);
+        if (checkedClaims) {
+          clear(hand).textContent = 'The draft changed. Check the claims again.';
+          checkedClaims = false;
+        }
+        refreshButtons(); scheduleSave();
+      }
+      function saveDraft() {
+        if (saving || uploading || closing || !grid.isConnected) return;
+        save().catch(function () { /* saveState shows the error and the draft stays editable. */ });
+      }
+      // Serialize saves. A slow response must not mark newer keystrokes as saved.
+      async function save() {
+        cancelAutosave();
+        var version = revision;
+        saving = true; refreshButtons(); say(saveState, 'Saving\u2026', 'busy');
+        try {
+          var d = await api(saved ? 'PUT' : 'POST', base + '/posts' + (saved ? '/' + saved.id : ''), collect());
+          saved = d.post;
+          if (version === revision) {
+            dirty = false; watchList(saved.watch);
+            say(saveState, 'All changes saved. Nothing has been published.', 'success');
+            var image = picture.querySelector('img');
+            if (image) image.alt = saved.photoAlt || 'Photo waiting for a description';
+          } else say(saveState, 'Unsaved changes');
+        } catch (e) {
+          say(saveState, 'Changes not saved. ' + e.message, 'error');
+          throw e;
+        } finally {
+          saving = false; refreshButtons();
+          if (version !== revision) scheduleSave();
+        }
+      }
+      function removeDraft() {
+        if (!window.confirm('Delete this draft for good?')) return;
+        cancelAutosave(); closing = true; refreshButtons(); grid.inert = true;
+        api('DELETE', base + '/posts/' + saved.id).then(function () {
+          dirty = false;
+          return refresh(function () { home(true); say(status, 'Draft deleted.', 'success'); });
+        }).catch(function (e) { closing = false; grid.inert = false; refreshButtons(); say(said, e.message, 'error'); });
       }
       function approve() {
-        approveButton.disabled = saveButton.disabled = true; say(said, data.direct ? 'Posting it\u2026' : 'Sending it\u2026', 'busy'); var ticks = checks.values(); var body = collect(); ticks.forEach(function (k) { body[k] = true; });
+        cancelAutosave(); closing = true; refreshButtons(); grid.inert = true; say(status, data.direct ? 'Posting it\u2026' : 'Sending it\u2026', 'busy'); var ticks = checks.values(); var body = collect(); ticks.forEach(function (k) { body[k] = true; });
         api('POST', base + '/posts/' + saved.id + '/approve', body).then(function (d) {
           dirty = false; return refresh(function () { home(true); say(status, d.post.status === 'live' ? 'Your post is live.' : 'Approved. Our team will post it and the link will appear here.', 'success'); });
-        }).catch(function (e) { saveButton.disabled = false; refreshButtons(); say(said, e.message, 'error'); });
+        }).catch(function (e) { closing = false; grid.inert = false; refreshButtons(); say(status, ''); say(said, e.message, 'error'); });
       }
 
       /* ---- help from AI --- */
@@ -252,26 +317,35 @@
         hand.appendChild(h('ul', { class: 'cb-rows' }, items.map(function (t) { var use = link('Use it', function () { head.value = t; usedAi(); head.focus(); }); use.setAttribute('aria-label', 'Use \u201c' + t + '\u201d'); return h('li', {}, [h('span', { text: t }), use]); })));
       }
       function checkList(d) {
-        clear(hand); var words = { label: 'On your label', source: 'Check the source', none: 'Needs a source' };
-        hand.appendChild(h('p', { class: 'cb-hand-title', text: d.claims.length ? plural(d.claims.length, 'claim') + ' to check' : 'No factual claims found' }));
-        if (d.claims.length) hand.appendChild(h('ul', { class: 'cb-claims' }, d.claims.map(function (c) { return h('li', { class: 'is-' + c.support }, [h('span', { text: c.claim }), h('strong', { text: words[c.support] }), c.where ? h('span', { class: 'cb-when', text: c.where }) : null]); })));
+        checkedClaims = true;
+        clear(hand); var words = { label: 'Compare with your label', source: 'Suggested source. Verification required.', none: 'Needs a source' };
+        hand.appendChild(h('p', { class: 'cb-hand-title', text: d.claims.length ? plural(d.claims.length, 'claim') + ' to check' : d.watch.length ? 'Review the wording flagged below.' : 'No claims flagged. Check the facts yourself before approval.' }));
+        if (d.claims.length) hand.appendChild(h('ul', { class: 'cb-claims' }, d.claims.map(function (c) {
+          var where = c.url ? h('a', { class: 'cb-link', href: c.url, target: '_blank', rel: 'noopener noreferrer', text: c.where + ' (opens in a new tab)' }) : c.where ? h('span', { class: 'cb-when', text: c.where }) : null;
+          return h('li', { class: 'is-' + c.support }, [h('span', { text: fieldName(c) + c.claim }), h('strong', { text: words[c.support] }), where]);
+        })));
         watchList(d.watch);
-        hand.appendChild(h('p', { class: 'field-hint', text: 'A helper, not a legal review. Nothing in your post has changed.' }));
+        hand.appendChild(h('p', { class: 'field-hint', text: 'These suggestions do not replace a legal review. Your text is unchanged.' }));
       }
+      function fieldName(item) { return item.field === 'social' ? 'Social post — ' : 'Article — '; }
       function watchList(list) {
+        clear(warnings);
         if (!list || !list.length) return;
-        hand.appendChild(h('p', { class: 'cb-hand-title', text: 'Look again at this wording' }));
-        hand.appendChild(h('ul', { class: 'cb-claims' }, list.map(function (w) { return h('li', { class: 'is-none' }, [h('span', { text: '\u201c' + w.words + '\u201d' }), h('span', { class: 'cb-when', text: w.note })]); })));
+        warnings.appendChild(h('p', { class: 'cb-hand-title', text: 'Look again at this wording' }));
+        warnings.appendChild(h('ul', { class: 'cb-claims' }, list.map(function (w) { return h('li', { class: 'is-none' }, [h('span', { text: fieldName(w) + '\u201c' + w.words + '\u201d' }), h('span', { class: 'cb-when', text: w.note })]); })));
       }
       function run(action, direction) {
+        var version = revision; checkedClaims = false;
         clear(hand).appendChild(h('p', { class: 'form-status is-working', text: 'Working on it\u2026' })); busy(true);
         var body = collect(); body.action = action; body.direction = direction || '';
         api('POST', base + '/assist', body).then(function (d) {
           busy(false); clear(hand);
+          if (closing || !grid.isConnected) return;
+          if (version !== revision) { hand.textContent = 'The draft changed. Try again with the latest text.'; return; }
           if (d.kind === 'headlines') headlineList(d.items);
           else if (d.kind === 'outline') { hand.appendChild(h('p', { class: 'cb-hand-title', text: 'An outline to work from' })); hand.appendChild(h('ol', { class: 'cb-outline' }, d.items.map(function (t) { return h('li', { text: t }); }))); }
           else if (d.kind === 'check') checkList(d);
-          else if (d.kind === 'social') { var was = social.value; social.value = d.text; touched(); hand.appendChild(h('p', {}, ['Your social post is filled in, under the article. ', link('Undo', function () { social.value = was; clear(hand); })])); }
+          else if (d.kind === 'social') { var was = social.value; social.value = d.text; touched(); hand.appendChild(h('p', {}, ['Your social post is filled in, under the article. ', link('Undo', function () { social.value = was; clear(hand); touched(); })])); }
           else { var keep = text.innerHTML; var before = ai; text.innerHTML = d.bodyHtml; usedAi(); hand.appendChild(h('p', {}, ['The post has been changed. Read it through. ', link('Undo', function () { text.innerHTML = keep; ai = before; setByline(); clear(hand); touched(); text.focus(); })])); }
         }, function (e) { busy(false); clear(hand).appendChild(h('p', { class: 'form-status is-error', text: e.message })); });
       }
@@ -288,8 +362,13 @@
       var file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', class: 'visually-hidden', id: 'cb-file' });
       file.addEventListener('change', function () {
         if (!file.files[0]) return; var f = file.files[0]; file.value = ''; say(said, 'Adding the photo\u2026', 'busy');
-        shrink(f).then(function (src) { return (saved ? Promise.resolve() : save(true)).then(function () { return api('POST', base + '/posts/' + saved.id + '/photo', { photo: src }, true); }); })
-          .then(function (d) { saved = d.post; setPicture(); refreshButtons(); say(said, 'Photo added. Now describe it.', 'success'); alt.focus(); }).catch(function (e) { say(said, e.message, 'error'); });
+        cancelAutosave(); uploading = true; refreshButtons();
+        shrink(f).then(function (src) { return (saved ? Promise.resolve() : save()).then(function () { return api('POST', base + '/posts/' + saved.id + '/photo', { photo: src }, true); }); })
+          .then(function (d) {
+            saved = d.post; setPicture(); checks.inputs.forEach(function (i) { i.checked = false; });
+            say(said, 'Photo added. Now describe it.', 'success'); alt.focus();
+          }).catch(function (e) { say(said, e.message, 'error'); })
+          .finally(function () { uploading = false; refreshButtons(); scheduleSave(); });
       });
 
       var main = h('div', { class: 'cb-main' }, [
@@ -302,16 +381,23 @@
       var side = h('div', { class: 'cb-side' }, [
         ro || !data.ai ? null : h('section', { 'aria-labelledby': 'cb-hand-h' }, [h('h3', { id: 'cb-hand-h', text: 'Need a hand?' }), h('p', { class: 'field-hint', text: 'Optional. Nothing is sent to AI unless you press one of these.' }),
           h('div', { class: 'cb-helpers' }, [helper('Suggest headlines', 'headlines'), helper('Suggest an outline', 'outline'), helper('Tighten what I wrote', 'tighten'), helper('Check my claims', 'check'), helper('Write a social post', 'social')]),
+          h('p', { class: 'field-hint', text: 'Check my claims reviews the article and social post. AI sees source titles and links only. Open each source to verify it.' }),
           hand, field('Ask for changes', ask, 'For example: shorter, and start with the recipe'), changeIt]),
+        ro ? null : warnings,
         h('section', { 'aria-labelledby': 'cb-photo-h' }, [h('h3', { id: 'cb-photo-h', text: 'Photo' }), picture, ro ? null : file, ro ? null : h('label', { class: 'btn-small cb-file', for: 'cb-file', text: 'Choose a photo' }), field('Describe the photo', alt, ro ? '' : 'For shoppers who can\u2019t see it. For example: Pasta with tomato sauce in a blue bowl')]),
         ro ? (post.status === 'live' && post.liveUrl ? h('p', {}, [h('a', { class: 'cb-link', href: post.liveUrl, target: '_blank', rel: 'noopener', text: 'See it on your store (opens in a new tab)' })]) : null)
-          : h('section', { class: 'cb-finish' }, [checks.node, still, h('div', { class: 'cb-buttons' }, [approveButton, saveButton]), said,
-            post ? h('p', {}, [link('Delete this draft', function () { if (!window.confirm('Delete this draft for good?')) return; api('DELETE', base + '/posts/' + saved.id).then(function () { dirty = false; return refresh(function () { home(true); say(status, 'Draft deleted.', 'success'); }); }).catch(function (e) { say(said, e.message, 'error'); }); })]) : null])]);
+          : h('section', { class: 'cb-finish' }, [checks.node, still, h('div', { class: 'cb-buttons' }, [approveButton, saveButton]), saveState, said,
+            h('p', {}, [deleteButton])])]);
       if (products) products.inputs.forEach(function (i) { i.disabled = ro; });
       setByline(); setPicture(); setSources(post ? post.sources.map(function (s) { return s.url; }) : []);
       var grid = h('div', { class: 'cb-editor' }, [main, side]);
-      show([back(), title, grid], title); refreshButtons();
-      if (!ro) grid.addEventListener('input', function (e) { if (e.target === ask) return; if (checks.inputs.indexOf(e.target) >= 0) refreshButtons(); else touched(); });
+      show([h('p', { class: 'cb-back' }, [backButton]), title,
+        ro ? null : h('p', { class: 'field-hint', text: 'Drafts save automatically once you enter a headline or article text. Your authorized Accessrank team can read drafts. Your approval is required to publish.' }),
+        grid], title); refreshButtons();
+      if (!ro) grid.addEventListener('input', function (e) {
+        if (e.target === ask || e.target === file || e.target.closest('.cb-more')) return;
+        if (checks.inputs.indexOf(e.target) >= 0) refreshButtons(); else touched();
+      });
       if (!ro && headlines && headlines.length) headlineList(headlines);
       if (!ro && post && post.watch.length) watchList(post.watch);
     }

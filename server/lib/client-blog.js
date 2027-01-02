@@ -97,25 +97,27 @@ export const usedThisMonth = (posts, now = new Date()) => posts.filter((p) => p.
  * person still decides. Each entry says what to check, and "label" ones are quiet when the chosen products'
  * approved label text already carries the same words.
  */
+const ALLERGEN = String.raw`(?:gluten|(?:tree[- ])?nuts?|peanuts?|dairy|milk|soy|eggs?|wheat|sesame|lactose|allergens?|shellfish|fish)`;
 const WATCH = [
   { re: /\b(?:cures?|treats?|heals?|prevents?|reverses?)\b(?=[^.!?\n]{0,60}\b(?:disease|cancer|diabetes|arthritis|anxiety|depression|inflammation|common cold|flu|illness|infection|blood pressure|cholesterol|migraines?|ibs|eczema)\b)/gi, note: 'This says a food treats or prevents a health condition. Food brands generally can\u2019t say that.' },
   { re: /\b(?:boosts?|strengthens?|supports?) (?:your |the )?(?:immune system|immunity|metabolism|gut health|brain function|heart health)\b/gi, note: 'This is a health claim. Keep it only if you have evidence you can show.' },
   { re: /\b(?:detox(?:es|ify|ifying)?|superfoods?|miracle|guilt[- ]free|fat[- ]burning)\b/gi, note: 'A vague health promise. Say what\u2019s in the food instead.' },
   { re: /\b(?:low|reduced|no|zero|free of|high|rich|good source|excellent source)(?:[- ](?:in|of|added))*[- ](?:sodium|salt|sugars?|fat|calories|cholesterol|fiber|fibre|protein|iron|calcium|potassium|vitamin [a-e]\d*)\b/gi, label: true, note: 'Words like these have set meanings in US labeling rules. Check them against your label.' },
   { re: /\b(?:sugar|fat|sodium|calorie|salt)[- ]free\b/gi, label: true, note: 'Words like these have set meanings in US labeling rules. Check them against your label.' },
-  { re: /\b(?:gluten|nut|peanut|tree[- ]nut|dairy|soy|egg|wheat|sesame|lactose|allergen|shellfish)[- ]free\b/gi, label: true, note: 'Shoppers with allergies rely on this. Keep it only if your label or your testing backs it up.' },
+  { re: new RegExp(String.raw`\b(?:${ALLERGEN}[- ]free|(?:no|without|free (?:of|from)|does(?: not|n['’]t) contain)\s+(?:any\s+)?${ALLERGEN})\b`, 'gi'), label: true, note: 'Shoppers with allergies rely on this. Keep it only if your label or your testing backs it up.' },
   { re: /\bsafe for (?:people with |anyone with |those with )?[^.!?\n]{0,30}(?:allerg\w+|celiac\w*|coeliac\w*)\b/gi, note: 'Promising safety to people with allergies is risky. Point them to the label.' },
   { re: /\b(?:organic|non[- ]gmo|kosher|halal|vegan|plant[- ]based|all[- ]natural|100% natural|keto|paleo|whole30)\b/gi, label: true, note: 'Keep this only if the product carries the certification or meets the definition.' },
 ];
-const fold = (s) => String(s).toLowerCase().replace(/[-\s]+/g, ' ');
+const fold = (s) => String(s).toLowerCase().replace(/[-\s\u2010\u2011]+/g, ' ');
 
 /** Phrases in a post to look at again: [{ text, note }], in reading order, one of each. */
 export function watchWords(text, labelText = '') {
   const label = fold(labelText); const found = new Map();
+  text = String(text).replace(/[\u2010\u2011]/g, '-');
   for (const w of WATCH) {
-    for (const m of String(text).matchAll(w.re)) {
+    for (const m of text.matchAll(w.re)) {
       const key = fold(m[0]);
-      if (found.has(key) || (w.label && label.includes(key))) continue;
+      if (found.has(key) || (w.label && new RegExp('\\b' + key + '\\b').test(label))) continue;
       // Show the sentence, so the person can see it without hunting for it.
       const from = Math.max(text.lastIndexOf('.', m.index), text.lastIndexOf('\n', m.index)) + 1; const stop = text.slice(m.index).search(/[.!?\n]/);
       const sentence = text.slice(from, stop < 0 ? undefined : m.index + stop + 1).replace(/[#*_>]+/g, '').replace(/^\s*[-\d.]+\s/, '').replace(/\s+/g, ' ').trim();

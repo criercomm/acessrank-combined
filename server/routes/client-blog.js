@@ -74,8 +74,15 @@ async function load(clientId) {
 async function mine(req) { const d = await load(req.portal.clientId); if (!d) throw notHere(); return d; }
 const chosen = (d, keys) => { const want = new Set((Array.isArray(keys) ? keys : []).map(String)); return d.labels.filter((l) => want.has(l.key)); };
 const brief = (p) => ({ id: p.id, status: p.status, title: p.title || 'Untitled post', ai: p.ai, updatedAt: p.updated_at, approvedAt: p.approved_at, liveUrl: p.live_url });
+function wording(p, labels) {
+  const approved = labels.map(labelText).join('\n');
+  // Keep the two lists independent so a repeated claim is visible in both places.
+  const article = [p.title, p.summary, markdownToText(p.body_md)].join('\n');
+  return [...watchWords(article, approved).map(w => ({ ...w, field: 'article' })),
+    ...watchWords(p.social, approved).map(w => ({ ...w, field: 'social' }))];
+}
 const full = (d, p) => ({ ...brief(p), title: p.title, summary: p.summary, bodyHtml: editorHtml(p.body_md), social: p.social, products: p.products, sources: p.sources, hasPhoto: p.has_photo, photoAlt: p.photo_alt, approvedBy: p.approved_by,
-  watch: watchWords(`${p.title}\n${p.summary}\n${p.body_md}`, chosen(d, p.products).map(labelText).join('\n')) });
+  watch: wording(p, chosen(d, p.products)) });
 const overview = (d, req) => ({ ok: true, enabled: true, readOnly: isStaff(req.portal), ai: blogAiReady(), brand: d.settings.brand, byline: d.settings.byline, site: d.settings.site_url, aiLabel: aiLabel(isStaff(req.portal) ? d.settings.byline || d.settings.brand : who(req)),
   direct: Boolean(blogAccess(d.settings.site_url)), sources: d.settings.sources, products: d.labels.map((l) => ({ key: l.key, product: l.product })),
   allowance: { month: monthName(), used: usedThisMonth(d.posts), limit: d.settings.monthly_limit }, posts: d.posts.map(brief),
@@ -123,12 +130,13 @@ clientBlog.post('/draft', wrap(async (req, res) => {
 clientBlog.post('/assist', wrap(async (req, res) => {
   const d = await mine(req); const b = req.body ?? {}; const p = readPost(d, b);
   if (!ASSISTS.includes(b.action)) throw bad('Choose what you\u2019d like help with.', 'action');
-  if (!p.body_md && !(p.title && ['headlines', 'outline'].includes(b.action))) throw bad(['headlines', 'outline'].includes(b.action) ? 'Add a headline or a few words first.' : 'Write something first.', 'body');
+  const canStart = (b.action === 'check' && (p.title || p.summary || p.social)) || (p.title && ['headlines', 'outline'].includes(b.action));
+  if (!p.body_md && !canStart) throw bad(['headlines', 'outline'].includes(b.action) ? 'Add a headline or a few words first.' : 'Write something first.', 'body');
   const direction = block(b.direction, 1500); if (b.action === 'rewrite' && !direction) throw bad('Say what you\u2019d like changed.', 'direction');
   const labels = chosen(d, p.products);
-  const out = await assist(req.portal.clientId, d.settings, b.action, { title: p.title, summary: p.summary, body: p.body_md }, { labels, sources: p.sources, direction });
+  const out = await assist(req.portal.clientId, d.settings, b.action, { title: p.title, summary: p.summary, body: p.body_md, social: p.social }, { labels, sources: p.sources, direction });
   if (out.kind === 'body') { out.bodyHtml = editorHtml(out.body); delete out.body; }
-  res.json({ ok: true, ...out, ...(out.kind === 'check' ? { watch: watchWords(`${p.title}\n${p.summary}\n${p.body_md}`, labels.map(labelText).join('\n')) } : {}) });
+  res.json({ ok: true, ...out, ...(out.kind === 'check' ? { watch: wording(p, labels) } : {}) });
 }));
 
 clientBlog.post('/posts', wrap(async (req, res) => {
