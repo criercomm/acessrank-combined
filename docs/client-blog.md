@@ -1,6 +1,8 @@
 # The Blog tab for clients
 
-A food brand writes a post itself or has AI write the first draft, checks it and approves it in the client portal (`/portal#blog`). Nothing leaves the portal until the client approves it.
+A food brand writes a post itself or has AI write the first draft, checks it and approves it in the client portal (`/portal#blog`). Authorized team members can read drafts in the client view. Only the client can edit or approve them.
+
+The editor saves a draft after a short pause once a headline or article text is present. Saving does not call AI, publish, notify the team or use a monthly approval. The editor shows unsaved changes if a newer edit arrives while a save is running. Save draft is still available for manual saves and retries.
 
 ## Switch it on
 
@@ -18,6 +20,8 @@ AI help uses the same `ANTHROPIC_API_KEY` as the Nutrition tab. `CLIENT_BLOG_AI=
 If a store refuses a post, the approval is kept and the post waits for the team with the reason. Social words are written and approved here, but not sent to the client's accounts: post them by hand for now.
 
 ## Checks
+
+On save and reopen, the editor flags wording in the article and social copy separately, even when AI help is off. Editing clears the previous review and approval ticks. The optional **Check my claims** action sends both texts to AI with the selected label facts and source titles and URLs. AI cannot read the linked pages. A suggested source is a prompt for the client to open it and verify the claim. The editor only links to sources the client selected.
 
 A post can't be approved without a headline, summary, 200 characters of text, a described photo and three ticks, or while it has an `[ADD FACT]` gap. "Check my claims" compares claims with the label and lists wording to look at again (`WATCH` in `server/lib/client-blog.js`). It is a helper, not a legal review.
 

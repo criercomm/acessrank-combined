@@ -53,6 +53,8 @@
 .cb-claims { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--hairline); }
 .cb-claims li { padding: 10px 0; border-bottom: 1px solid var(--hairline); font-size: 15px; line-height: 1.45; color: var(--text); } .cb-claims strong { display: block; font-size: 14px; color: var(--success); }
 .cb-claims .is-source strong { color: var(--text-soft); } .cb-claims .is-none strong { color: var(--brand-text); }
+.cb-claims, .cb-claims .cb-link { overflow-wrap: anywhere; }
+.cb-link[hidden] { display: none; }
 .cb-photo { display: grid; place-items: center; aspect-ratio: 3 / 2; margin: 10px 0 12px; background: var(--field-bg); border-radius: 8px; overflow: hidden; color: var(--text-muted); font-size: 15px; } .cb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cb-file { display: inline-flex; align-items: center; margin-bottom: 18px; cursor: pointer; } input:focus-visible + .cb-file { outline: 3px solid var(--focus); outline-offset: 2px; }
 .cb-more summary { min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 600; color: var(--brand-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

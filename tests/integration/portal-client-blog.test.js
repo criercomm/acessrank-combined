@@ -98,6 +98,133 @@ test('AI writes a hidden draft from the approved label', async () => {
   assert.equal((await c.post(`${B}/assist`, { action: 'rewrite', title: 'T', body: 'Hello' })).body.field, 'direction');
 });
 
+test('article and social warnings survive reopening, clear on correction and use no AI or allowance', async () => {
+  const c = await client('sauce'); const t = await team();
+  const before = [asked.length, mail.length, shop.length];
+  const fields = { title: 'Soup', body: 'A **low sodium** soup.', social: 'Low sodium and made without peanuts.', products: ['tomato'] };
+  const post = (await c.post(B + '/posts', fields)).body.post;
+  const url = B + '/posts/' + post.id;
+  assert.deepEqual(post.watch.map(w => [w.field, w.words]), [['article', 'low sodium'], ['social', 'Low sodium'], ['social', 'without peanuts']]);
+  assert.deepEqual((await c.get(url)).body.post.watch, post.watch);
+  const teamView = url + '?as=' + clients.sauce.id;
+  assert.equal((await t.get(teamView)).body.post.social, fields.social);
+  assert.equal((await t.put(teamView, fields)).status, 403);
+  assert.deepEqual((await c.put(url, { ...fields, body: LONG, social: 'A quick dinner.' })).body.post.watch, []);
+  assert.equal((await c.get(B)).body.allowance.used, 0);
+  assert.deepEqual([asked.length, mail.length, shop.length], before);
+});
+
+test('AI checks social copy only on request and only suggests selected links', async () => {
+  const c = await client('sauce');
+  answer = { claims: [
+    { field: 'social', claim: 'Made in Maine', support: 'source', where: 'USDA' },
+    { field: 'social', claim: 'Organic', support: 'source', where: 'https://unlisted.test/' },
+    { field: 'social', claim: 'No peanuts', support: 'label', where: 'Unselected' },
+  ] };
+  const social = 'Made in Maine. Organic. No peanuts.';
+  const result = await c.post(B + '/assist', { action: 'check', social, sources: ['https://www.usda.gov/'] });
+  assert.equal(result.status, 200);
+  assert.ok(asked.at(-1).messages[0].content.includes(social));
+  assert.deepEqual(result.body.claims.map(c => c.support), ['source', 'none', 'none']);
+  assert.equal(result.body.claims[0].url, 'https://www.usda.gov/');
+  assert.equal(result.body.claims[0].field, 'social');
+  assert.ok(result.body.watch.every(w => w.field === 'social'));
+  assert.equal(result.body.watch.length, 2);
+  const unselected = await c.post(B + '/assist', { action: 'check', body: LONG, social });
+  assert.ok(unselected.body.claims.every(c => c.support === 'none' && !c.url));
+  answer = { items: ['Dinner'] };
+  await c.post(B + '/assist', { action: 'headlines', body: LONG, social });
+  assert.ok(!asked.at(-1).messages[0].content.includes(social));
+});
+
+test('editor autosaves the latest revision, refreshes warnings and keeps a failed save editable', {
+  skip: !fs.existsSync(new URL('../../dist/portal/index.html', import.meta.url)) && 'Run npm run build first',
+}, async t => {
+  const { getBrowser, closeBrowser } = await import('../../server/lib/browser.js');
+  t.after(closeBrowser);
+  const page = await (await getBrowser()).newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  const auth = await page.request.post(base + '/api/portal/login', { data: logins.sauce });
+  assert.ok(auth.ok());
+  await page.goto(base + '/portal#blog');
+  const btn = name => page.getByRole('button', { name, exact: true });
+  const headline = page.getByLabel('Headline', { exact: true });
+  const social = page.getByLabel('Words for your social accounts (optional)');
+  const saved = page.getByText('All changes saved. Nothing has been published.');
+  const calls = [asked.length, shop.length, mail.length];
+  await btn('Start writing').click();
+  await page.getByText(/authorized Accessrank team can read/).waitFor();
+  // Hold the first response until after a second edit. There must only be one draft.
+  const gate = Promise.withResolvers();
+  let creates = 0;
+  await page.route('**/client-blog/posts', async route => {
+    creates++;
+    const response = await route.fetch();
+    await gate.promise;
+    await route.fulfill({ response });
+  });
+  await headline.fill('Testing the editor');
+  await page.getByText('Saving…', { exact: true }).waitFor();
+  await social.fill('Made without peanuts. Low sodium.');
+  gate.resolve();
+  await saved.waitFor();
+  assert.equal(creates, 1);
+  assert.deepEqual([asked.length, shop.length, mail.length], calls);
+  await page.getByText('Social post — “without peanuts”').waitFor();
+  await page.reload();
+  await btn('Open “Testing the editor”').click();
+  assert.equal(await social.inputValue(), 'Made without peanuts. Low sodium.');
+  await page.getByText('Social post — “Low sodium”').waitFor();
+  await page.getByLabel('USDA', { exact: true }).check();
+  answer = { claims: [{ claim: 'Low sodium', field: 'social', support: 'source', where: 'USDA' }] };
+  await btn('Check my claims').click();
+  await page.getByText('Suggested source. Verification required.').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'USDA (opens in a new tab)' }).getAttribute('href'), 'https://www.usda.gov/');
+  await page.getByLabel('I’ve read the whole post').check();
+  await page.route('**/client-blog/posts/*', route => route.abort(), { times: 1 });
+  await social.fill('A simple tomato sauce.');
+  assert.equal(await page.getByLabel('I’ve read the whole post').isChecked(), false);
+  assert.equal(await saved.isVisible(), false);
+  await page.getByText('The draft changed. Check the claims again.').waitFor();
+  await page.getByText(/Changes not saved/).waitFor();
+  assert.equal(await social.inputValue(), 'A simple tomato sauce.');
+  await btn('Save draft').click();
+  await saved.waitFor();
+  assert.equal(await page.getByText('Look again at this wording').count(), 0);
+  assert.ok(await btn('Approve and post').isDisabled());
+  // Simulate a slow review. A response for old copy must never replace newer advice.
+  const review = Promise.withResolvers();
+  await page.route('**/client-blog/assist', async route => {
+    await review.promise;
+    await route.fulfill({ json: { ok: true, kind: 'check', claims: [], watch: [] } });
+  });
+  await btn('Check my claims').click();
+  await page.getByLabel('Summary', { exact: true }).fill('Updated after saving');
+  await page.getByText('Unsaved changes', { exact: true }).waitFor();
+  review.resolve();
+  await page.getByText('The draft changed. Try again with the latest text.').waitFor();
+  await page.getByRole('textbox', { name: 'Post', exact: true }).fill(LONG);
+  await social.fill('No peanuts. [ADD FACT: source]');
+  await saved.waitFor();
+  await page.getByText('Social post — “No peanuts”').waitFor();
+  await page.getByText(/the \[ADD FACT\] gaps filled in/).waitFor();
+  await social.fill('Try our sauce with pasta.');
+  await saved.waitFor();
+  assert.equal(await page.getByText('Look again at this wording').count(), 0);
+  assert.equal(await page.getByText(/the \[ADD FACT\] gaps filled in/).count(), 0);
+  assert.equal(creates, 1);
+  await btn('Back to your posts').click();
+  await page.getByText(/0 of 2 posts approved/).waitFor();
+  await btn('Open “Testing the editor”').click();
+  assert.equal(await page.getByLabel('Summary', { exact: true }).inputValue(), 'Updated after saving');
+  assert.equal(await social.inputValue(), 'Try our sauce with pasta.');
+  assert.equal(await btn('Approve and post').isDisabled(), true);
+  assert.deepEqual([shop.length, mail.length], calls.slice(1));
+  assert.deepEqual(errors, []);
+});
+
 test('approval needs everything, then waits for the team when we have no access to the store', async () => {
   const c = await client('sauce'); const made = (await c.post(`${B}/posts`, ready)).body.post; const go = (x) => c.post(`${B}/posts/${made.id}/approve`, { ...ready, ...x });
   assert.equal((await go({})).body.field, 'photo'); assert.equal((await c.raw(`${B}/posts/${made.id}/photo`, { photo: 'data:image/png;base64,AAAA' })).body.field, 'photo');
@@ -128,10 +255,16 @@ test('with access, approval puts it on the store; a refusal keeps the approval',
 test('no client reaches another client\u2019s posts', async () => {
   const c = await client('sauce'); const id = (await c.post(`${B}/posts`, ready)).body.post.id; const o = await client('other');
   for (const r of [await o.get(`${B}/posts/${id}`), await o.put(`${B}/posts/${id}`, ready), await o.del(`${B}/posts/${id}`), await o.post(`${B}/posts/${id}/approve`, ready), await o.raw(`${B}/posts/${id}/photo`, { photo: PHOTO }), await o.get(`${B}/posts/${id}/photo`)]) assert.equal(r.status, 404);
-  assert.equal((await (await team()).get(`${T}/posts/${id}`)).status, 404); // a draft is the client's alone until they approve it
+  assert.equal((await (await team()).get(`${T}/posts/${id}`)).status, 404); // only approved posts enter the publishing queue
 });
 
 test('wording to look at again', () => {
+  for (const claim of ['Made without peanuts', 'No peanuts', 'Peanut‑free', 'Free from tree nuts', 'Does not contain milk', 'Doesn’t contain any eggs']) {
+    assert.equal(watchWords(claim).length, 1, claim);
+  }
+  assert.equal(watchWords('Nut-free', 'Peanut-free').length, 1);
+  assert.equal(watchWords('No peanuts', 'No peanuts').length, 0);
+  assert.deepEqual(watchWords('Cook without oil. No nutmeg. Serve without eggplant.'), []);
   assert.deepEqual(watchWords('A plain tomato sauce with olive oil. Treats for a cold evening.'), []);
   assert.equal(watchWords('Our gluten-free crackers.', 'Gluten Free crackers').length, 0); assert.equal(watchWords('Our gluten-free crackers.').length, 1);
   assert.equal(watchWords('It prevents heart disease.').length, 1); assert.equal(watchWords('High in protein and low sodium.').length, 2);
