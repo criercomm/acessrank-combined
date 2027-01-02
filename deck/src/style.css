@@ -1002,3 +1002,38 @@ p, li, .lede, .s01-sub, .s03-lede, .s06-lede, .s11-lede, .s12-sub, .tile-label, 
 .s06-grid .tile-label { font-size: 17px; line-height: 25px; max-width: none; }
 @media (max-width: 700px) { .s06-grid { width: 100%; grid-template-columns: minmax(0, 1fr); row-gap: 12px; } .s06-grid .tile { padding-top: 12px; } .s06-grid .tile-num { font-size: 32px; } .s06-grid .tile-label { font-size: 13px; line-height: 18px; } }
 .s06-title { text-wrap: balance; }
+
+/* ---- Large windows: margins ----
+   From 1600px the slides and the nav sit on the same side margins as the main site, and the nav takes its size there:
+   --site-edge and --site-z are large.css's --nav-edge and --z. Change them together. */
+@media (min-width: 1600px) {
+  :root { --site-z: 1.03; --site-edge: max(132px, (100vw - 2240px) / 2); }
+  .ar-nav { zoom: calc(var(--site-z) / var(--k)); --ar-edge: calc(var(--site-edge) / var(--site-z)); }
+}
+@media (min-width: 1800px) { :root { --site-z: 1.06; } }
+@media (min-width: 2100px) { :root { --site-z: 1.1; } }
+@media (min-width: 2400px) { :root { --site-z: 1.14; } }
+@media (min-width: 1600px) and (min-height: 621px) and (min-aspect-ratio: 1/1) {
+  :root { --gx: calc(var(--site-edge) / var(--k) - var(--margin)); }
+  /* the letter hangs below the nav (it is taller here, now that its column is wider) */
+  .s02-right { top: calc(var(--pad-y) - 44px); bottom: 72px; }
+  /* slides with little on them get larger content and more room under the headline, so the lower half is not left empty */
+  #s05, #s06, #s08, #s12 { --copy-gap: 56px; }
+  /* the plug-in wall fills the space between the copy and the bottom bar, whatever the window's shape */
+  .slide .bleed.s03-wall { bottom: 84px; padding-bottom: 0; align-content: stretch; grid-auto-rows: minmax(0, 1fr); }
+  .s03-wall .badge { aspect-ratio: auto; height: 100%; }
+  .s05-body { row-gap: 110px; }
+  .s05-rail { flex-wrap: nowrap; gap: 20px; }
+  .s05-step { min-width: 0; }
+  .s05-line { font-size: 17px; line-height: 25px; max-width: 250px; }
+  .s05-railwrap .hotspot { font-size: 13px; }
+  .s06-lede { font-size: 20px; line-height: 31px; }
+  .s06-grid { margin-top: 32px; } /* its top is set in s06-engine.js */
+  .s06-grid .tile-num { font-size: 88px; }
+  .s06-grid .tile-label { font-size: 21px; line-height: 31px; }
+  #s08.is-active, #s08.is-leaving { row-gap: 40px; }
+  .s08-col { row-gap: 15px; }
+  .s12-sub { font-size: 24px; line-height: 36px; }
+  .s12-cards { zoom: 1.3; top: calc((var(--pad-y) + var(--copy-h-s12, 114px) + var(--copy-gap)) / 1.3); left: calc(var(--margin) / 1.3); right: calc(var(--margin) / 1.3); }
+  .s12-foot { top: calc(var(--pad-y) + var(--copy-h-s12, 114px) + var(--copy-gap) + 163px + 64px); }
+}

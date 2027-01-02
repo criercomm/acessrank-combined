@@ -309,11 +309,9 @@
 }
 
 /* ---- Large screens (1600px and up) ----
-   Laptops keep the 1152px column. Above that the column widens to as much as 2240px, so the page fills
-   the screen: photos take the extra width, and --z scales type, gaps and controls together so lines stay readable.
-   Everything inside is zoomed by --z, so lengths tied to the real screen (vw, svh) are divided by it. */
+   The margins (--edge) and the scale (--z) are the whole site's: see large.css. Lengths tied to the real screen
+   (vw, svh) are divided by --z. */
 @media (min-width:1600px){
-  .site[data-page="/food"]{--z:1.03;zoom:var(--z);--edge:calc(max(132px,(100vw - 2240px) / 2) / var(--z))}
   .site[data-page="/food"] .fd{--edge-half:var(--edge)}
   .fd .fd-hero .ov-hero-in{min-height:calc(min(100svh,1440px) / var(--z))}
   .fd .fd-hero .ov-hero-h{font-size:90px;max-width:none}
@@ -330,6 +328,3 @@
   .fd .fd-ar p{font-size:20px;text-wrap:pretty}
   .fd .fd-ar h3{font-size:34px}
 }
-@media (min-width:1800px){.site[data-page="/food"]{--z:1.06}}
-@media (min-width:2100px){.site[data-page="/food"]{--z:1.1}}
-@media (min-width:2400px){.site[data-page="/food"]{--z:1.14}}

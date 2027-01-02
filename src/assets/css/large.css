@@ -1,0 +1,54 @@
+/*
+ * large.css: the public site on large screens (1600px and up). Loads last.
+ *
+ * Laptops keep the 1152px column. Above that the nav, the footer and the whole food page widen to as much as 2240px
+ * (--nav-edge), and the other pages' content to as much as 1840px (--content-edge), so the page fills more of the screen.
+ * --z scales type, gaps and controls together so lines stay readable. Everything in .site is zoomed by --z, so
+ * lengths tied to the real screen (vw, vh) are divided by it. The food page's own sizes are at the end of food.css;
+ * the overview deck uses the nav's margins and the same steps (deck/src/style.css, "Large windows"). Change them together.
+ * The client and team portal keeps its own layout.
+ */
+@media (min-width: 1600px) {
+  .site:not([data-page^="/portal"]) {
+    --z: 1.03; zoom: var(--z); min-height: calc(100vh / var(--z));
+    --nav-edge: calc(max(132px, (100vw - 2240px) / 2) / var(--z));
+    --edge: var(--content-edge);
+    --content-edge: calc(max(14vw, (100vw - 1840px) / 2) / var(--z));
+  }
+  .site:not([data-page^="/portal"]) :is(.site-nav, .site-footer) { padding-left: var(--nav-edge); padding-right: var(--nav-edge); }
+  .site[data-page="/food"]:not([data-page^="/portal"]) { --edge: var(--nav-edge); }
+  .site:not([data-page^="/portal"]) .scan-panel { max-height: calc(100dvh / var(--z) - 40px); }
+
+  /* Home: every section sits on the page margins; centred groups widen with it. */
+  .site[data-page="/"] :is(.platforms, .features, .process, .record, .rank, .pricing, .proof, .lawsuit, .faq, .closing-band) { max-width: none; padding-left: var(--edge); padding-right: var(--edge); }
+  .site[data-page="/"] .platforms::after { inset: 0 var(--edge); }
+  .site[data-page="/"] .hero.hero--check .hero-split { max-width: 1480px; gap: 96px; }
+  .site[data-page="/"] .risk-grid { max-width: 1320px; gap: 80px; }
+  .site[data-page="/"] :is(.price-proof, .price-includes, .price-credit, .wcag-grid, .credit-grid, .credit-disclaimer) { max-width: none; }
+
+  .site[data-page="/"] .stats-strip .stat { align-items: flex-start; }
+  .site[data-page="/"] .stats-strip .stat-num { text-align: left; }
+
+  /* Guides and other two-column pages: a wider copy column and larger reading type, so a line of copy stays near 100 characters */
+  .doc:has(.doc-section-nav) { --doc-col: calc((100% - 56px) * .4); }
+  .doc:has(.doc-section-nav) :is(section, .doc-toc) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .doc:has(.doc-section-nav) :is(section, .callout, .blog-body) :is(p, li), .doc:has(.doc-section-nav) .doc-toc a { font-size: 18px; }
+  .doc:has(.doc-section-nav) section > h2 { font-size: 32px; }
+  .doc:has(.doc-section-nav) section > h3 { font-size: 20px; }
+  .doc:has(.doc-section-nav) section .score-fine { font-size: 15px; }
+  .doc:has(.doc-section-nav) .opt-list > li { grid-template-columns: calc((100% - 56px) * .4 + 56px) minmax(0, 1fr) 210px; }
+  .doc:has(.doc-section-nav) .opt-list--two > li { grid-template-columns: calc((100% - 56px) * .4 + 56px) minmax(0, 1fr) 130px 180px; }
+
+  /* Widget and overlay pages */
+  .ov:not(.fd) :is(.ov-s1, .ov-s26, .ov-s34, .ov-s40, .ov-s71, .ov-s76, .ov-check-in, .ov-sources-in) { max-width: none; padding-left: var(--edge); padding-right: var(--edge); }
+  .ov:not(.fd) .ov-s36 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px; }
+  .ov:not(.fd) :is(.ov-s64, .ov-check-h) { text-wrap: balance; }
+  .ov-check-widget > * { margin-left: auto; margin-right: 0; }
+
+  /* Sign-up, contact and beta forms */
+  .auth-grid { max-width: 1200px; }
+  .auth-grid.wide { max-width: 1320px; gap: 96px; }
+}
+@media (min-width: 1800px) { .site:not([data-page^="/portal"]) { --z: 1.06; } }
+@media (min-width: 2100px) { .site:not([data-page^="/portal"]) { --z: 1.1; } }
+@media (min-width: 2400px) { .site:not([data-page^="/portal"]) { --z: 1.14; } }

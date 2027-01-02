@@ -274,7 +274,7 @@ async function build() {
   // Order is the cascade. a11y.css is deliberately last so a component rule
   // cannot silently override a conformance requirement.
   const cssSource = bundle(
-    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'working.css', 'alt-check.css', 'components.css', 'desktop.css', 'a11y.css'],
+    ['tokens.css', 'fonts.css', 'base.css', 'layout.css', 'home.css', 'pages.css', 'overlays.css', 'food.css', 'working.css', 'alt-check.css', 'components.css', 'desktop.css', 'a11y.css', 'large.css'],
     cssDir,
   );
   const css = minifyCss(cssSource);
