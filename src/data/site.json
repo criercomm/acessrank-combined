@@ -230,7 +230,7 @@
       "priority": "0.7",
       "changefreq": "monthly",
       "datePublished": "2026-12-28",
-      "dateModified": "2026-12-30",
+      "dateModified": "2027-01-01",
       "faq": [
         {"q": "Do food and beverage websites have to be ADA compliant?", "a": "If you sell online in the US, plan on it. The Department of Justice says the ADA covers business websites, and courts have applied it to websites for over a decade, though they don't all agree on the details. There's no official technical standard for private businesses, so most lawsuits point to the Web Content Accessibility Guidelines, WCAG 2.1 or 2.2 Level AA. This is not legal advice."},
         {"q": "Isn't an accessibility scan enough?", "a": "No. A scan checks one page at a time for problems software can see. It can't tell you whether someone can choose a product, fix a mistake at checkout and place the order. That's why our team also runs software that shops your store with only a keyboard, and why we offer testing by a person through checkout."},

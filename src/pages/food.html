@@ -1,28 +1,41 @@
 <div class="ov ov-wg fd" id="top">
 
-<!-- HERO: the risk and the test that answers it. The photo shows the shopper the headline asks about. -->
+<!-- HERO: the risk and the test that answers it, over a full-width photo of the shopper the headline asks about. -->
 <section class="ov-hero fd-hero">
 <div class="ov-hero-in">
-<h1 class="ov-h1 ov-hero-h" id="ov-headline" aria-label="Can a blind shopper buy from your store? Find out before an ADA lawyer does.">
-<span class="ov-hl" aria-hidden="true" data-ov-text="Can a blind shopper buy from your store?">Can a blind shopper buy from your store?</span>
-<span class="ov-hl ov-hl-accent" aria-hidden="true" data-ov-text="Find out before an ADA lawyer does.">Find out before an ADA lawyer does.</span>
+<h1 class="ov-h1 ov-hero-h" id="ov-headline" aria-label="She&rsquo;s ready to buy. Is your store?">
+<span class="ov-hl" aria-hidden="true" data-ov-text="She&rsquo;s ready to buy.">She&rsquo;s ready to buy.</span>
+<span class="ov-hl" aria-hidden="true" data-ov-text="Is your store?">Is your store?</span>
 </h1>
 <picture class="ov-hero-pic">
-<source srcset="/assets/img/food/food-shopper.webp" type="image/webp">
-<img src="/assets/img/food/food-shopper.jpg" width="2000" height="1125" fetchpriority="high" alt="A blind shopper wearing headphones sits at a table with her eyes closed, one hand on a laptop showing an online food store. A folded white cane rests beside her.">
+<source srcset="/assets/img/food/food-shopper-navy.webp" type="image/webp">
+<img src="/assets/img/food/food-shopper-navy.jpg" width="2560" height="1440" fetchpriority="high" alt="A blind shopper in a yellow sweater listens through headphones with her eyes closed, her hands on a laptop keyboard. A white cane leans beside her.">
 </picture>
 <div class="ov-hero-body">
-<p class="fd-halves"><span><strong>Access:</strong> can every shopper buy from you?</span> <span><strong>Rank:</strong> can Google and AI find you?</span> We work on both.</p>
-<p class="ov-hero-p">Listen to your site the way a blind or partially sighted shopper does. <a class="ov-s13" href="#listen">Hear an example</a>. If they can't buy from you, you not only lose the sale, you could win yourself an ADA lawsuit. Accessrank for Food &amp; Beverage tests the path to purchase, fixes what's broken in your store's code, and checks it again every month.</p>
-<form class="ov-s6" data-ov-form>
-<label class="ov-s7" for="store-hero">Your store's web address</label>
-<div class="ov-s8">
-<input class="ov-s9" id="store-hero" type="text" placeholder="yourstore.com" autocomplete="url">
-<button type="submit" class="btn ov-s10">Check your store free</button>
+<p class="ov-hero-p fd-hero-law">If she can&rsquo;t, you lose the sale and risk an ADA lawsuit.</p>
+<p class="ov-hero-p">More than 5,000 digital accessibility lawsuits were filed in 2025, most of them against online stores. We fix your store&rsquo;s accessibility, then supercharge your SEO and AI search to help <em>all</em> shoppers find you.</p>
+<form class="fd-check" data-fd-check aria-label="Free store check" novalidate>
+<div class="fd-check-bar">
+<div><label for="hero-url">Store address</label><input id="hero-url" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="yourstore.com"></div>
+<div><label for="hero-email">Email</label><input id="hero-email" type="email" autocomplete="email" spellcheck="false" placeholder="you@yourstore.com"></div>
+<button type="submit">Check my store</button>
 </div>
-<p class="ov-s11">US stores only. Already been served? <a class="ov-s13" href="/home#lawsuit-response">Start here</a>.</p>
+<p class="fd-check-err" id="hero-err" role="alert"></p>
+<p class="fd-check-note">Free. By checking, you agree to our <a href="/privacy">privacy policy</a> and to hear from us about your results.</p>
 </form>
 </div>
+</div>
+</section>
+
+<!-- ACCESS + RANK: split in two -->
+<section class="fd-ar" id="access-rank" aria-label="Access and Rank">
+<div class="fd-ar-access">
+<h2>Access</h2>
+<div><h3>Can every shopper buy from you?</h3><p>We fix your store&rsquo;s code to help keep predatory lawyers at bay. We don&rsquo;t cover it with a widget. We turn label photos into text and check your store again every month, and no change to its look goes live without your OK.</p></div>
+</div>
+<div class="fd-ar-rank">
+<h2>Rank</h2>
+<div><h3>Can Google and AI find you?</h3><p>This goes beyond accessibility. We handle your SEO, then tune your product data and shopping feeds for agentic visibility, so AI assistants like ChatGPT can find your products and recommend them.</p></div>
 </div>
 </section>
 
@@ -259,9 +272,9 @@
 <h2 class="ov-s27" id="fd-works-h">We go further than Lighthouse and axe.</h2>
 <p class="fd-lead">They're the two tests you'll hear about most. Ours start there and keep going.</p>
 <dl class="fd-list fd-list--three">
-<div><dt>Our free check</dt><dd>Runs axe on several pages of your store, then checks two things it doesn't: whether your nutrition facts are real text, and which accessibility widget you use. It also scores how well Google and AI assistants can read your store.</dd></div>
+<div><dt>Our free check</dt><dd>We scan several pages of your store for accessibility problems using axe, a widely used testing tool. Then we look for two things axe doesn't: nutrition facts trapped in a photo, and an accessibility widget running on your site. You also get a score for how well Google and AI assistants can read your store.</dd></div>
 <div><dt>Our walk-through, now in beta</dt><dd>Software that shops your store by keyboard, from menu to cart, the way a human tester would. At each step, it checks what a screen reader would be told.</dd></div>
-<div><dt>Checked by a person</dt><dd>An independent tester who uses three screen readers reviewed the walk-through on a live food store. Of its 12 findings, 8 were confirmed as accessibility failures, and 3 of those were new to the tester's own audit.</dd></div>
+<div><dt>Checked by a person</dt><dd>An independent tester who uses three screen readers checked our walk-through's results on a live food store. Our software reported 12 problems. The tester confirmed 8 as accessibility failures, including 3 that the tester's own audit had missed.</dd></div>
 </dl>
 <p class="fd-test-cta"><a class="btn ov-s75" href="/beta">Be a beta store</a></p>
 </section>
@@ -287,15 +300,16 @@
 </section>
 
 <section class="fd-plan" id="plan" aria-labelledby="fd-plan-h">
-<h2 class="ov-s27" id="fd-plan-h">Plans for food brands of every size.</h2>
-<p class="fd-lead"><strong>Give ADA lawyers less to find.</strong> Every plan covers both. <strong>Access:</strong> shoppers with disabilities can use your store. <strong>Rank:</strong> Google and AI assistants can read your products, so they can recommend them.</p>
+<h2 id="fd-plan-h">Give ADA lawyers less to find.</h2>
 <div class="fd-tiers">
 <div class="fd-tier">
 <h3>Starter</h3>
-<p class="fd-tier-for">For a standard theme with a handful of apps.</p>
 <p class="fd-amount">$79 <span>a month</span></p>
-<p class="fd-tier-on">Plus a one-time first repair, priced on request and payable over 3 months<span class="fd-tier-terms">Or $690 a year. Live in about 2 weeks.</span></p>
+<p class="fd-tier-sum">A scan every month, fixes in the next monthly cycle and up to 5 new labels a month. Your product data and shopping feed rebuilt.</p>
+<details class="fd-tier-more">
+<summary><span>Start with Starter</span></summary>
 <div class="fd-tier-gets">
+<p class="fd-tier-terms">For a standard theme with a handful of apps. $79 a month, or $690 a year. The first repair is payable over 3 months. Live in about 2 weeks.</p>
 <h4>Access</h4>
 <ul>
 <li>A keyboard test with the first repair, then a scan every month</li>
@@ -315,15 +329,18 @@
 <li>Your product data and shopping feed rebuilt</li>
 <li>AI crawlers allowed in to read your store</li>
 </ul>
+<a class="btn ov-s75 fd-tier-go" href="/signup?plan=starter">Sign up for Starter</a>
 </div>
-<div class="fd-tier-cta"><a href="/signup?plan=starter" aria-label="Start Access + Rank with the Starter plan">Start Access + Rank</a><p>Fixes monthly. Product data readable by Google and AI.</p></div>
+</details>
 </div>
 <div class="fd-tier">
 <h3>Growth</h3>
-<p class="fd-tier-for">For a customized theme with up to 15 apps.</p>
 <p class="fd-amount">$249 <span>a month</span></p>
-<p class="fd-tier-on">Plus a one-time first repair, priced on request and payable over 3 months<span class="fd-tier-terms">Or $2,090 a year. Live in 2 to 4 weeks.</span></p>
+<p class="fd-tier-sum">A keyboard test every month, fixes within five business days and up to 15 new labels a month. AI checks, search rank tracking and two blog posts a month.</p>
+<details class="fd-tier-more">
+<summary><span>Start with Growth</span></summary>
 <div class="fd-tier-gets">
+<p class="fd-tier-terms">For a customized theme with up to 15 apps. $249 a month, or $2,090 a year. The first repair is payable over 3 months. Live in 2 to 4 weeks.</p>
 <p class="fd-tier-plus">Everything in Starter, plus:</p>
 <h4>Access</h4>
 <ul>
@@ -344,15 +361,18 @@
 <li>Tracking of where you rank in search</li>
 <li>A blog with two posts a month, written by you, by AI or both, posted to your site and promoted by posts on your social accounts automatically once you approve them</li>
 </ul>
+<a class="btn ov-s75 fd-tier-go" href="/signup?plan=growth">Sign up for Growth</a>
 </div>
-<div class="fd-tier-cta"><a href="/signup?plan=growth" aria-label="Grow Access + Rank with the Growth plan">Grow Access + Rank</a><p>Faster fixes, plus AI checks, rank tracking and two blog posts a month.</p></div>
+</details>
 </div>
 <div class="fd-tier">
 <h3>Enterprise</h3>
-<p class="fd-tier-for">For large catalogs, more than 15 apps, or several brands or stores.</p>
 <p class="fd-amount">On request</p>
-<p class="fd-tier-on"><a href="/contact-sales">Ask for a quote</a><span class="fd-tier-terms">Live in 8 to 12 weeks.</span></p>
+<p class="fd-tier-sum">For large catalogs, more than 15 apps, or several brands or stores. Limits, fix times and human testing set by contract.</p>
+<details class="fd-tier-more">
+<summary><span>Ask for a quote</span></summary>
 <div class="fd-tier-gets">
+<p class="fd-tier-terms">Priced on request. Live in 8 to 12 weeks.</p>
 <p class="fd-tier-plus">Everything in Growth, plus:</p>
 <h4>Access</h4>
 <ul>
@@ -371,23 +391,23 @@
 <ul>
 <li>Product data and AI checks for every store you run</li>
 </ul>
+<a class="btn ov-s75 fd-tier-go" href="/contact-sales">Contact us for a quote</a>
 </div>
-<div class="fd-tier-cta"><a href="/contact-sales" aria-label="Plan Access + Rank with the Enterprise plan">Plan Access + Rank</a><p>Both, scoped to your catalog and storefronts.</p></div>
+</details>
 </div>
 </div>
-<p class="fd-why"><strong>First repair, then upkeep.</strong> Fixing an existing store the first time takes far more work than keeping it fixed, so we price that separately, on request. The amount depends on your theme, apps and catalog, and you see it before we start. After that, the monthly fee covers upkeep and new problems. If we build your new site, accessibility goes in from the start, so there is much less to repair.</p>
-<p class="fd-after">Smaller stores may qualify for the IRS Disabled Access Credit (Form 8826), up to $5,000 back a year. <a href="/home#faq-10">Do I qualify?</a></p>
-<div class="fd-onboard fd-onboard-row">
-<div><h3>Add-ons, on demand</h3><ul class="fd-extras">
+<div class="fd-plan-foot">
+<p>Every plan starts with a one-time first repair, priced on request before we begin.</p>
+<p>We&rsquo;re in beta and plan to launch in Q1 2027. A limited number of beta stores get all of this free. <a href="/beta">Apply for the beta</a></p>
+</div>
+<div class="fd-onboard">
+<h3>Add-ons, on demand</h3>
+<ul class="fd-extras">
 <li><a href="/human-testing#add-ons">Human testing and an accessibility report</a>: $2,000 for your core shopping path, $3,750 for the full store. Testing only, $1,500 or $3,000.</li>
 <li><a href="/home#lawsuit-response">Lawsuit response</a>, if you've already been served, from $5,900</li>
 <li>Automated, AI-assisted blog writing and posting engine, $750 one-time. It suits Starter clients, or anyone who wants more than two posts a month. <a href="https://maybebycrier.com/journal.html">See an example on MaybeByCrier.com</a>, another Crier business. Add automatic social posts that tee up each blog on your business social media profiles for $50 a month.</li>
-</ul></div>
-</div>
-<div class="fd-beta-offer">
-<h3>We&rsquo;re in beta.</h3>
-<p>We plan to launch in Q1 2027 and are taking on a limited number of beta clients at no cost. In return, we ask for a short footer credit and to list you as a beta client.</p>
-<a class="btn ov-s75 fd-tiers-btn" href="/beta">Apply to be a beta client</a>
+</ul>
+<p class="fd-after">Smaller stores may qualify for the IRS Disabled Access Credit (Form 8826), up to $5,000 back a year. <a href="/home#faq-10">Do I qualify?</a></p>
 </div>
 </section>
 

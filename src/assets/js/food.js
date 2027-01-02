@@ -71,3 +71,36 @@
     });
   });
 })();
+
+/* The short store check in the hero. It fills in the full checker further down the page and runs that,
+ * so there is one scan, one dialog and one set of rules. */
+(function () {
+  'use strict';
+  var form = document.querySelector('[data-fd-check]');
+  if (!form) return;
+  var url = document.getElementById('hero-url');
+  var email = document.getElementById('hero-email');
+  var error = document.getElementById('hero-err');
+
+  function fail(field, message) {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'hero-err');
+    error.textContent = message;
+    field.focus();
+  }
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    [url, email].forEach(function (f) { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); });
+    error.textContent = '';
+    if (!url.value.trim()) return fail(url, 'Enter the address of the store you want to check.');
+    // Same loose test as audit.js: the server has the final say.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) return fail(email, 'Enter your email to run the check.');
+    var fullUrl = document.getElementById('audit-url');
+    var fullEmail = document.getElementById('audit-email');
+    var run = document.getElementById('audit-submit');
+    if (!fullUrl || !fullEmail || !run) { window.location.href = '/home#audit'; return; }
+    fullUrl.value = url.value.trim();
+    fullEmail.value = email.value.trim();
+    run.click();
+  });
+})();

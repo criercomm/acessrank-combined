@@ -122,7 +122,7 @@
   --shadow-card: 0 30px 60px -38px rgba(20, 20, 42, 0.35);
 }
 
-[data-theme="light"] :is(.modal, .deck-overlay) {
+[data-theme="light"] :is(.modal, .deck-overlay, .site[data-page="/food"] .site-nav) { /* /food: the nav sits on the dark hero photo */
   color-scheme: dark;
 
   --brand-soft: rgba(255, 210, 63, 0.12);
