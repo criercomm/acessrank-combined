@@ -20,6 +20,7 @@
       <ul>
         <li><a href="#approvals" data-view-link="approvals">Approvals<span class="portal-tab-count" data-view-count="approvals"></span></a></li>
         <li data-labels-tab hidden><a href="#labels" data-view-link="labels">Labels<span class="portal-tab-count" data-view-count="labels"></span></a></li>
+        <li data-client-blog-tab hidden><a href="#blog" data-view-link="blog">Blog</a></li>
         <li><a href="#files" data-view-link="files">Files</a></li>
         <li><a href="#password" data-view-link="password">Password</a></li>
       </ul>
@@ -60,6 +61,11 @@
       <ul class="label-list" data-label-list></ul>
       <p class="portal-empty" data-label-empty hidden>Your labels will appear here once our team has checked them.</p>
     </section>
+    </div>
+
+    <div id="blog" data-view="blog" data-portal-client-blog hidden>
+    <p class="form-status portal-status" data-cb-status role="status" aria-live="polite"></p>
+    <section class="portal-section" aria-label="Blog" data-cb-view></section>
     </div>
 
     <div id="files" data-view="files" hidden>

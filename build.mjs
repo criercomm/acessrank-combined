@@ -287,13 +287,17 @@ async function build() {
   // stylesheet and script, linked only from pages marked `portal` in site.json.
   // Bundling them into the files above would put admin-screen CSS inline in the
   // <head> of every marketing page, and its JS in front of every visitor.
-  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css', 'nutrition.css', 'labels.css', 'reports.css', 'prospects.css', 'portal-large.css'], cssDir));
+  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css', 'nutrition.css', 'labels.css', 'client-blog.css', 'reports.css', 'prospects.css', 'portal-large.css'], cssDir));
   const portalCssName = `portal.${hashOf(portalCss)}.css`;
-  const portalJs = bundle(['portal.js', 'social.js', 'walk.js', 'nutrition.js', 'labels.js', 'reports.js', 'prospects.js'], jsDir);
+  const portalJs = bundle(['portal.js', 'social.js', 'walk.js', 'nutrition.js', 'labels.js', 'client-blog.js', 'reports.js', 'prospects.js'], jsDir);
   const portalJsName = `portal.${hashOf(portalJs)}.js`;
   // The home page headline animation: GSAP plus hero-motion.js, linked only from pages marked `heroMotion`.
   const heroJs = bundle(['vendor/gsap.min.js', 'hero-motion.js'], jsDir);
   const heroJsName = `hero.${hashOf(heroJs)}.js`;
+
+  // The blog builder tour: GSAP plus blog-tour.js, linked only from pages marked `blogTour`.
+  const tourJs = bundle(['vendor/gsap.min.js', 'blog-tour.js'], jsDir);
+  const tourJsName = `tour.${hashOf(tourJs)}.js`;
 
   fs.mkdirSync(path.join(DIST, 'assets', 'css'), { recursive: true });
   fs.mkdirSync(path.join(DIST, 'assets', 'js'), { recursive: true });
@@ -302,6 +306,7 @@ async function build() {
   fs.writeFileSync(path.join(DIST, 'assets', 'css', portalCssName), portalCss);
   fs.writeFileSync(path.join(DIST, 'assets', 'js', portalJsName), portalJs);
   fs.writeFileSync(path.join(DIST, 'assets', 'js', heroJsName), heroJs);
+  fs.writeFileSync(path.join(DIST, 'assets', 'js', tourJsName), tourJs);
 
   // The stylesheet is linked, not inlined (see shell.html), so CSP's style-src
   // stays 'self' alone and no block hash is recorded. server/app.js tolerates
@@ -391,6 +396,7 @@ async function build() {
       portalCssHref: `/assets/css/${portalCssName}`,
       portalJsHref: `/assets/js/${portalJsName}`,
       heroJsHref: `/assets/js/${heroJsName}`,
+      tourJsHref: `/assets/js/${tourJsName}`,
       maxFileMb: process.env.PORTAL_MAX_FILE_MB || '25',
       // canonicalUrl: an ad landing page that repeats another page points search engines at the original.
       canonical: `${SITE_URL}${page.canonicalUrl ?? (page.url === '/' ? '/' : page.url)}`,
@@ -402,7 +408,8 @@ async function build() {
       plausibleSrc: process.env.PLAUSIBLE_SRC || 'https://plausible.io/js/script.js',
     };
 
-    const body = render(fs.readFileSync(source, 'utf8'), context);
+    // Comments in the page files are notes for the team. Leave them out of what visitors can view.
+    const body = render(fs.readFileSync(source, 'utf8').replace(/<!--[\s\S]*?-->/g, ''), context);
     const html = render(shell, { ...context, ...shareImage(page), body, structuredData: structuredData(page) });
 
     // Extensionless URLs: / -> index.html, /about -> about/index.html

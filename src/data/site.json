@@ -215,6 +215,7 @@
     },
     {
       "file": "food.html",
+      "blogTour": true,
       "pricingHref": "#plan",
       "url": "/food",
       "layout": "page",
@@ -289,6 +290,17 @@
       "priority": "0.6",
       "changefreq": "monthly",
       "dateModified": "2026-12-24"
+    },
+    {
+      "file": "food-findings.html",
+      "url": "/food-findings",
+      "layout": "page",
+      "title": "What we found on 10 food and drink stores | Accessrank",
+      "description": "Our software flagged 121 accessibility problems on 10 live food and drink stores. See what they were and what a professional tester said.",
+      "priority": "0.5",
+      "changefreq": "monthly",
+      "datePublished": "2027-01-01",
+      "dateModified": "2027-01-01"
     },
     {
       "file": "alt-check.html",
@@ -612,6 +624,16 @@
       "url": "/portal/label-changes",
       "layout": "page",
       "title": "Label changes — Accessrank team",
+      "description": "Accessrank team access only.",
+      "portal": true,
+      "noindex": true,
+      "excludeFromSitemap": true
+    },
+    {
+      "file": "portal-client-blogs.html",
+      "url": "/portal/client-blogs",
+      "layout": "page",
+      "title": "Client blogs — Accessrank team",
       "description": "Accessrank team access only.",
       "portal": true,
       "noindex": true,

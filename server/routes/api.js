@@ -23,6 +23,8 @@ const CONSENT_TEXT =
 /** The line under the homepage checker's button; giving an email and checking is the agreement. */
 const CHECKER_CONSENT_TEXT =
   'Free. By checking, you agree to our privacy policy and to hear from us about your results.';
+/** The line under the food page's opening form. It is a notice, not an agreement, so no consent time is saved with it. */
+const CHECKER_NOTICE_SHORT = 'Free. Read our privacy policy.';
 
 /** Wrap an async handler so a rejected promise reaches the error middleware. */
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -235,8 +237,8 @@ async function captureCheckerLead(store, req, input, target, ipHash) {
     userAgent: context.userAgent,
     referer: context.referer,
     utm: context.utm,
-    consentAt: new Date().toISOString(),
-    consentText: CHECKER_CONSENT_TEXT,
+    consentAt: input.notice === 'short' ? null : new Date().toISOString(),
+    consentText: input.notice === 'short' ? CHECKER_NOTICE_SHORT : CHECKER_CONSENT_TEXT,
     marketingOptIn: false,
   }));
   log.info('checker lead captured', { leadId: lead.id, origin: target.origin });

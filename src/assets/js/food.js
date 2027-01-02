@@ -101,6 +101,7 @@
     if (!fullUrl || !fullEmail || !run) { window.location.href = '/home#audit'; return; }
     fullUrl.value = url.value.trim();
     fullEmail.value = email.value.trim();
+    run.dataset.notice = 'short'; // the words they saw were the ones under this form
     run.click();
   });
 })();

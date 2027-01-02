@@ -38,6 +38,8 @@ export const scanSchema = z.object({
   lighthouse: z.boolean().optional(),
   /** The homepage checker sends from: 'checker' and the visitor's work email, which is the lead. */
   from: z.enum(['checker']).optional(),
+  /** 'short' when they used the food page's opening form, which links the privacy policy but asks for no agreement. */
+  notice: z.enum(['short']).optional(),
   email: trimmed(254).optional().nullable(),
 });
 

@@ -21,6 +21,7 @@ import { social as socialApi, blog as blogApi } from './routes/social.js';
 import walkApi from './routes/walk.js';
 import nutritionApi from './routes/nutrition.js';
 import { labels as labelsApi, labelTeam as labelTeamApi } from './routes/labels.js';
+import { clientBlog as clientBlogApi, clientBlogTeam as clientBlogTeamApi, blogPhoto } from './routes/client-blog.js';
 import prospectsApi from './routes/prospects.js';
 import reportBuilderApi, { reportPreviewPage } from './routes/report-builder.js';
 import { getStore } from './lib/store.js';
@@ -323,6 +324,9 @@ app.use('/api/portal/walk', walkApi);
 app.use('/api/portal/nutrition', nutritionApi);
 app.use('/api/portal/labels', labelsApi);
 app.use('/api/portal/label-review', labelTeamApi);
+app.use('/api/portal/client-blog', clientBlogApi);
+app.use('/api/portal/client-blog-team', clientBlogTeamApi);
+app.get('/api/client-blog-photo/:id', blogPhoto);
 app.use('/api/portal/report-builder', reportBuilderApi);
 // Prospecting: master operators only.
 app.use('/api/portal/prospects', prospectsApi);

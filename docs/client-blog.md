@@ -1,0 +1,26 @@
+# The Blog tab for clients
+
+A food brand writes a post itself or has AI write the first draft, checks it and approves it in the client portal (`/portal#blog`). Nothing leaves the portal until the client approves it.
+
+## Switch it on
+
+1. Run migration `030_client_blog` (`npm run migrate`, or however the last ones were run).
+2. In `/portal/client-blogs` (linked from the team's Blog tab), choose the client and add the brand, store address, name on posts and posts a month. Growth is 2.
+3. Products appear when the client also has a Labels tab: their approved labels are the facts the AI may use.
+
+AI help uses the same `ANTHROPIC_API_KEY` as the Nutrition tab. `CLIENT_BLOG_AI=off` turns it off; `CLIENT_BLOG_AI_MODEL` changes the model. Each client gets 60 requests a day.
+
+## Getting posts onto the store
+
+- **Shopify, direct:** set `CLIENT_BLOG_SHOPIFY` to `{"example.com": {"shop": "abc.myshopify.com", "token": "shpat_...", "blog": "news"}}`. The token needs `write_content` only. Approving a post then publishes it at once. Without `blog`, the store's first blog is used.
+- **Everything else:** an approved post waits in `/portal/client-blogs` with its HTML, photo and social words to copy. Post it, paste the address and choose Mark as live. The team gets an email for each approval.
+
+If a store refuses a post, the approval is kept and the post waits for the team with the reason. Social words are written and approved here, but not sent to the client's accounts: post them by hand for now.
+
+## Checks
+
+A post can't be approved without a headline, summary, 200 characters of text, a described photo and three ticks, or while it has an `[ADD FACT]` gap. "Check my claims" compares claims with the label and lists wording to look at again (`WATCH` in `server/lib/client-blog.js`). It is a helper, not a legal review.
+
+## Files
+
+`server/lib/client-blog.js`, `server/lib/client-blog-ai.js`, `server/routes/client-blog.js`, `src/assets/js/client-blog.js`, `src/assets/css/client-blog.css`, `src/pages/portal-client-blogs.html`; tables in migration 030. Tests: `tests/integration/portal-client-blog.test.js`. The tour on `/food#blog-builder` is `src/assets/js/blog-tour.js`; its screens are drawn in `src/pages/food.html`.

@@ -1,0 +1,35 @@
+<section class="portal-main" data-portal-client-blogs>
+  <div class="portal-wrap portal-wrap--wide">
+    {{> team-nav }}
+
+    <header class="portal-head">
+      <div class="portal-head-text">
+        <h1 tabindex="-1">Client blogs</h1>
+        <p class="portal-meta">Which clients have a Blog tab in their portal, and the posts they&rsquo;ve approved that still need to go on their store. For accessrank.ai&rsquo;s own articles, use the <a href="/portal/blog">Blog tab</a>.</p>
+      </div>
+    </header>
+
+    <p class="form-status portal-status" data-cbt-status role="status" aria-live="polite"></p>
+    <p class="portal-notice" data-cbt-ai hidden>AI help is off: ANTHROPIC_API_KEY isn&rsquo;t set on this server, or CLIENT_BLOG_AI is off. Clients can still write their own posts.</p>
+
+    <section class="portal-section" data-cbt-post aria-label="Approved post" hidden></section>
+
+    <section class="portal-section" aria-labelledby="cbt-clients-heading">
+      <h2 id="cbt-clients-heading">Clients with a Blog tab</h2>
+      <div data-cbt-clients></div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="cbt-setup-heading">
+      <h2 id="cbt-setup-heading">Switch it on, or change it</h2>
+      <form class="cb-setup" data-cbt-form novalidate>
+        <div class="field"><label for="cbt-client">Client</label><select id="cbt-client" name="clientId"></select></div>
+        <div class="field"><label for="cbt-brand">Brand name</label><input type="text" id="cbt-brand" name="brand" maxlength="120" autocomplete="off"></div>
+        <div class="field"><label for="cbt-site">Store address</label><input type="url" id="cbt-site" name="siteUrl" maxlength="500" autocomplete="off"></div>
+        <div class="field"><label for="cbt-byline">Name on posts</label><input type="text" id="cbt-byline" name="byline" maxlength="120" autocomplete="off" aria-describedby="cbt-byline-hint"><p class="field-hint" id="cbt-byline-hint">Empty uses the brand name.</p></div>
+        <div class="field"><label for="cbt-limit">Posts a month</label><input type="text" inputmode="numeric" id="cbt-limit" name="monthlyLimit" autocomplete="off" aria-describedby="cbt-limit-hint"><p class="field-hint" id="cbt-limit-hint">Growth is 2. Leave empty for no limit.</p></div>
+        <div class="field cb-setup-wide"><label for="cbt-about">About the brand</label><textarea id="cbt-about" name="about" rows="4" maxlength="2000" aria-describedby="cbt-about-hint"></textarea><p class="field-hint" id="cbt-about-hint">True things the AI may use: what they make, where, how, and words they never use.</p></div>
+        <button class="btn-small btn-small--brand" type="submit">Save</button>
+      </form>
+    </section>
+  </div>
+</section>

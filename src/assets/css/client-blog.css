@@ -1,0 +1,71 @@
+/* Accessrank — the Blog tab (/portal#blog) and the team's Client blogs page. Columns, rows and hairlines, no boxed tiles. */
+.cb-begin, .cb-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; }
+[data-portal-client-blog] h2:not(.cb-text h2) { font-size: 28px; line-height: 1.2; letter-spacing: -.015em; }
+.cb-begin { margin: 18px 0 40px; }
+.portal-main .cb-begin h3 { font-size: 22px; margin: 0 0 8px; }
+.cb-begin p { font-size: 16px; line-height: 1.55; color: var(--text-soft); margin: 0 0 16px; }
+.cb-begin .btn-small, .cb-buttons .btn-small, .cb-go .btn-small, .cb-side .btn-small { min-height: 44px; font-size: 15px; }
+.portal-main .cb-lists h3 { font-size: 17px; margin: 0 0 8px; }
+.cb-none { font-size: 15px; color: var(--text-muted); margin: 0; padding: 12px 0; border-top: 1px solid var(--hairline); }
+.cb-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline); }
+.cb-rows li { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px 0; border-bottom: 1px solid var(--hairline); font-size: 15.5px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+.cb-rows strong { font-weight: 600; }
+.cb-when { display: block; font-size: 14px; line-height: 1.45; color: var(--text-muted); font-weight: 400; }
+.cb-link { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--brand-text); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
+.cb-link:hover { color: var(--text); } .cb-link:disabled { opacity: .5; cursor: default; }
+.cb-back { margin: 0 0 4px; }
+
+[data-portal-client-blog] .field { margin: 0 0 20px; }
+[data-portal-client-blog] :is(.field > label, legend), .cb-text-label { display: block; padding: 0; margin: 0 0 7px; font-size: 15px; font-weight: 600; color: var(--text); }
+[data-portal-client-blog] .field :is(input, textarea) { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.5; color: var(--text); background: var(--field-bg); border: 1px solid var(--text-faint); border-radius: 8px; padding: 10px 12px; }
+[data-portal-client-blog] .field textarea { resize: vertical; }
+[data-portal-client-blog] .field [aria-invalid="true"] { border-color: var(--error); }
+[data-portal-client-blog] .field-hint { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+.cb-help { margin-top: 18px; }
+.cb-set { border: 0; margin: 0 0 22px; padding: 0; min-width: 0; }
+.cb-set .field-hint { margin: -3px 0 6px !important; }
+.cb-opts { display: flex; flex-wrap: wrap; gap: 2px 26px; }
+.cb-opt { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15.5px; line-height: 1.4; color: var(--text-soft); cursor: pointer; }
+.cb-opt input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: var(--brand); }
+.cb-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+.cb-pair .cb-opts, .cb-side .cb-opts { flex-direction: column; }
+.cb-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 20px; border-top: 1px solid var(--hairline); } .cb-go .field-hint { margin: 0 !important; }
+
+.cb-editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; margin-top: 16px; }
+[data-portal-client-blog] .field .cb-headline { font-size: 24px; font-weight: 650; line-height: 1.3; }
+.cb-byline { margin: 0 0 20px; padding: 10px 0; border: solid var(--hairline); border-width: 1px 0; font-size: 15px; color: var(--text-soft); }
+.cb-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.cb-tool { min-height: 36px; padding: 0 13px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: none; border: 1px solid var(--text-faint); border-radius: 999px; cursor: pointer; }
+.cb-tool:hover { border-color: var(--text); }
+.cb-text { min-height: 420px; padding: 20px 24px; font-size: 17px; line-height: 1.65; color: var(--text); background: var(--field-bg); border: 1px solid var(--text-faint); border-radius: 8px; overflow-wrap: anywhere; }
+.cb-text[aria-readonly] { background: none; border-color: var(--hairline); }
+.cb-text:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cb-text > :first-child { margin-top: 0; } .cb-text p { margin: 0 0 16px; }
+.portal-main .cb-text h2 { font-size: 23px; line-height: 1.3; margin: 26px 0 10px; } .portal-main .cb-text h3 { font-size: 19px; margin: 22px 0 8px; }
+.cb-text :is(ul, ol) { margin: 0 0 16px; padding-left: 24px; } .cb-text li { margin: 0 0 6px; } .cb-text a { color: var(--brand-text); }
+.cb-under { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin-top: 30px; padding-top: 26px; border-top: 1px solid var(--hairline); } .cb-under .cb-opts { flex-direction: column; } .portal-main .cb-under h3 { font-size: 18px; margin: 0 0 8px; }
+.cb-side > section { padding: 0 0 26px; margin: 0 0 26px; border-bottom: 1px solid var(--hairline); } .cb-side > section:last-child { border: 0; margin: 0; }
+.portal-main .cb-side h3 { font-size: 18px; margin: 0 0 4px; }
+.cb-helpers { display: flex; flex-direction: column; align-items: flex-start; margin: 6px 0 14px; } .cb-helpers .cb-link { min-height: 38px; }
+.cb-hand > * { font-size: 15px; } .cb-hand:not(:empty) { margin-bottom: 20px; }
+[data-portal-client-blog] .cb-hand-title { margin: 12px 0 8px; font-weight: 600; color: var(--text); }
+.cb-hand .cb-link { min-height: 32px; } .cb-outline { padding-left: 22px; line-height: 1.5; color: var(--text); }
+.cb-claims { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--hairline); }
+.cb-claims li { padding: 10px 0; border-bottom: 1px solid var(--hairline); font-size: 15px; line-height: 1.45; color: var(--text); } .cb-claims strong { display: block; font-size: 14px; color: var(--success); }
+.cb-claims .is-source strong { color: var(--text-soft); } .cb-claims .is-none strong { color: var(--brand-text); }
+.cb-photo { display: grid; place-items: center; aspect-ratio: 3 / 2; margin: 10px 0 12px; background: var(--field-bg); border-radius: 8px; overflow: hidden; color: var(--text-muted); font-size: 15px; } .cb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cb-file { display: inline-flex; align-items: center; margin-bottom: 18px; cursor: pointer; } input:focus-visible + .cb-file { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cb-more summary { min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 600; color: var(--brand-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cb-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.cb-buttons .btn-small:disabled { opacity: .55; cursor: default; }
+
+/* The writing area needs more room than the rest of the client portal. */
+.portal-wrap:has([data-portal-client-blog]:not([hidden]) .cb-editor) { max-width: 1160px; }
+
+.cb-setup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; align-items: start; } .cb-setup .field { margin: 0; } .cb-setup-wide { grid-column: span 3; } .cb-setup .btn-small { min-height: 44px; justify-self: start; }
+.cb-setup textarea, [data-portal-client-blogs] .portal-section textarea { width: 100%; }
+.cb-team-photo { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; margin: 20px 0; } .cb-team-photo img { width: 100%; height: auto; border-radius: 6px; } .cb-team-done { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hairline); }
+
+@media (max-width: 1000px) { .cb-editor { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+@media (max-width: 560px) { .cb-under { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .cb-begin, .cb-lists, .cb-pair, .cb-setup, .cb-team-photo { grid-template-columns: minmax(0, 1fr); } .cb-setup-wide { grid-column: auto; } .cb-text { padding: 16px; } }

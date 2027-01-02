@@ -446,6 +446,8 @@
 
     // The email is the lead: the server records it with the store address before the scan runs.
     var payload = { url: url, email: email, from: 'checker' };
+    var pressed = document.getElementById('audit-submit');
+    if (pressed && pressed.dataset.notice) { payload.notice = pressed.dataset.notice; delete pressed.dataset.notice; }
 
     // 45s, not 10: on a slow connection Cloudflare's own check can take that long, and if it wants a
     // click the box appears in this view and the visitor needs time to answer it.

@@ -12,16 +12,16 @@
 <img src="/assets/img/food/food-shopper-navy.jpg" width="2560" height="1440" fetchpriority="high" alt="A blind shopper in a yellow sweater listens through headphones with her eyes closed, her hands on a laptop keyboard. A white cane leans beside her.">
 </picture>
 <div class="ov-hero-body">
-<p class="ov-hero-p fd-hero-law">If she can&rsquo;t, you lose the sale and risk an ADA lawsuit.</p>
-<p class="ov-hero-p">More than 5,000 digital accessibility lawsuits were filed in 2025, most of them against online stores. We fix your store&rsquo;s accessibility, then supercharge your SEO and AI search to help <em>all</em> shoppers find you.</p>
+<p class="fd-hero-ask">If a blind shopper can&rsquo;t check ingredients, pick a flavor and pay, you don&rsquo;t just lose the sale. <span class="fd-swipe" data-text="You could gain an ADA lawsuit.">You could gain an ADA lawsuit.</span></p>
+<p class="ov-hero-p">We make your website more accessible to every shopper, easier for Google to find and AI to recommend, and harder for ADA lawyers to target.</p>
 <form class="fd-check" data-fd-check aria-label="Free store check" novalidate>
 <div class="fd-check-bar">
 <div><label for="hero-url">Store address</label><input id="hero-url" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="yourstore.com"></div>
 <div><label for="hero-email">Email</label><input id="hero-email" type="email" autocomplete="email" spellcheck="false" placeholder="you@yourstore.com"></div>
-<button type="submit">Check my store</button>
+<button type="submit" aria-label="Check my store">Check<span> my store</span></button>
 </div>
 <p class="fd-check-err" id="hero-err" role="alert"></p>
-<p class="fd-check-note">Free. By checking, you agree to our <a href="/privacy">privacy policy</a> and to hear from us about your results.</p>
+<p class="fd-check-note">Free. Read our <a href="/privacy">privacy policy</a>.</p>
 </form>
 </div>
 </div>
@@ -31,12 +31,23 @@
 <section class="fd-ar" id="access-rank" aria-label="Access and Rank">
 <div class="fd-ar-access">
 <h2>Access</h2>
-<div><h3>Can every shopper buy from you?</h3><p>We fix your store&rsquo;s code to help keep predatory lawyers at bay. We don&rsquo;t cover it with a widget. We turn label photos into text and check your store again every month, and no change to its look goes live without your OK.</p></div>
+<div><h3>Can every shopper buy from you?</h3><p>We fix WCAG&nbsp;2.2&nbsp;AA failures in your store&rsquo;s code, the kind ADA lawsuits usually cite, to help keep predatory lawyers at bay. We don&rsquo;t cover them with a widget. We check your store again every month, and no change to its look goes live without your OK.</p></div>
 </div>
 <div class="fd-ar-rank">
 <h2>Rank</h2>
 <div><h3>Can Google and AI find you?</h3><p>This goes beyond accessibility. We handle your SEO, then tune your product data and shopping feeds for agentic visibility, so AI assistants like ChatGPT can find your products and recommend them.</p></div>
 </div>
+</section>
+
+<!-- PROOF: the scores come from the two clients' Accessibility Compliance Records, the 3 new failures from the outside tester's Dec 23, 2026 review, and the 121 from the Dec 12, 2026 batch (see food-findings.html). Don't call the tester certified or accredited until she confirms it. Re-check them and update the date before changing this. Never say what a score prevents. The no-guarantee line stays. -->
+<section class="fd-proof" id="score" aria-labelledby="fd-proof-h">
+<h2 class="ov-s27" id="fd-proof-h">First the score. Then the shopper.</h2>
+<div class="fd-proof-cols">
+<div><p class="fd-proof-n">81 to 100</p><p>Our first food store&rsquo;s home page on Lighthouse, Google&rsquo;s free accessibility check.</p></div>
+<div><p class="fd-proof-n">88 to 100</p><p>Our second food store, on the same check. Anyone can run it on your store, including a lawyer.</p></div>
+<div><p class="fd-proof-n">3 new finds</p><p>Our software caught three accessibility failures that a professional tester&rsquo;s own audit of a food store had missed. The tester confirmed all three. Across 10 food and drink stores, it flagged 121 problems. <a href="/food-findings">See what it found</a></p></div>
+</div>
+<p class="fd-score-note">Scores last checked December 28, 2026. Results vary by store, and no score or test can guarantee you won't be sued. <a href="#works-today">See how we test</a></p>
 </section>
 
 <!-- LISTEN -->
@@ -56,6 +67,59 @@
 <p><strong>After.</strong> Accessrank fixes it in your store's code. Screen reader: &ldquo;Jar of roasted tomato sauce. Nine dollars. Add to cart. Button.&rdquo;</p>
 <p>Fewer reasons to get sued. More ways for shoppers to find you. Check your store for free at accessrank.ai.</p>
 </details>
+</div>
+</section>
+
+<!-- LABEL -->
+<section class="fd-row" aria-labelledby="fd-label-h">
+<div>
+<h2 class="ov-s27" id="fd-label-h">To a blind shopper, a photo of your label is blank.</h2>
+<p class="fd-lead">Many food stores show nutrition facts and ingredients only in a photo of the package. A screen reader can't read the words inside it, so a blind shopper with a nut allergy may have no way to check.</p>
+<p class="fd-lead">We rebuild it as an easy-to-edit table. We double-check every percentage and every g, mg and mcg, and keep it all with your ingredients and allergens in one safe place.</p>
+<p class="fd-lead">Recipe changed? Edit the table and send a photo of the new label. A person checks it before your store changes.</p>
+<button type="button" class="fd-pause fd-pause--left" hidden>Pause animation</button>
+</div>
+<div class="fd-row-pic fd-loop" data-food-loop>
+<video width="1080" height="1080" muted loop playsinline preload="none" poster="/assets/img/food/food-label-reveal-poster.jpg" data-still="/assets/img/food/food-label-reveal-still.jpg" aria-label="Silent animation. The nutrition panel on a paper food pouch is blacked out. A yellow line moves down the panel, and each line turns into readable nutrition facts.">
+<source src="/assets/img/food/food-label-reveal.mp4" type="video/mp4">
+</video>
+</div>
+</section>
+
+<!-- WHERE FOOD STORES BREAK -->
+<section class="ov-s25" id="food-problems">
+<div class="ov-s34">
+<h2 class="ov-s27">Food stores have problems other stores don't.</h2>
+<p class="ov-s48">A shirt needs a size and a color. Food needs a label, an allergen warning and a way to pick a flavor.</p>
+<dl class="fd-list">
+<div><dt>Nutrition facts and ingredients</dt><dd>Often trapped in a photo of the package. We turn them into a real nutrition table and ingredient list, checked by a person.</dd></div>
+<div><dt>Allergen warnings</dt><dd>&ldquo;Contains milk&rdquo; has to reach every shopper, including the ones who can't see the pouch.</dd></div>
+<div><dt>Flavors and sizes</dt><dd>A row of choices that a screen reader may announce as &ldquo;button, button, button.&rdquo;</dd></div>
+<div><dt>Subscribe and save</dt><dd>Usually an add-on app, and one more place a keyboard shopper can get stuck.</dd></div>
+<div><dt>Variety packs</dt><dd>Six flavors, six labels, and a pack builder that may not work without a mouse. <button type="button" class="fd-more" data-food-dialog="fd-variety" aria-haspopup="dialog" hidden>See the details<span class="visually-hidden"> on variety packs</span></button></dd></div>
+<div><dt>Payment gateways</dt><dd>Some are known for barriers that can send a blind shopper elsewhere. <button type="button" class="fd-more" data-food-dialog="fd-payment" aria-haspopup="dialog" hidden>See the details<span class="visually-hidden"> on payment gateways</span></button></dd></div>
+</dl>
+<div class="fd-shop">
+<h3>Being on Shopify doesn't make your store accessible.</h3>
+<p>Shopify gives you a good start, but your theme, apps, photos and design changes can all add barriers. Even Shopify's help page says that following its guidelines <a href="https://help.shopify.com/en/manual/online-store/themes/customizing-themes/accessibility">doesn't guarantee an accessible store</a>. We test the store your shoppers actually use and fix its code. <a href="/guide/shopify-ada-compliance">How to check a Shopify store</a></p>
+</div>
+<dialog class="fd-dialog" id="fd-variety" aria-labelledby="fd-variety-h">
+<form method="dialog"><button class="fd-dialog-x" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form>
+<h2 id="fd-variety-h">Variety packs multiply every problem.</h2>
+<p>Six flavors can mean six ingredient lists and six allergen warnings. Federal rules call for nutrition facts for every variety on the package, but on a product page that can shrink to one photo of the box. If shoppers build their own pack, there's more to go wrong.</p>
+<dl class="fd-more-list">
+<div><dt>Adding a flavor</dt><dd>The plus button may not work without a mouse, or a screen reader may say only &ldquo;button,&rdquo; not which flavor it adds.</dd></div>
+<div><dt>Keeping count</dt><dd>The screen shows &ldquo;4 of 6 chosen.&rdquo; A screen reader may say nothing, so the shopper can't tell what's in the box.</dd></div>
+<div><dt>Sold-out flavors</dt><dd>Grayed out on screen, but a blind shopper may only find out when the pack won't go in the cart.</dd></div>
+</dl>
+<p class="ov-src"><a href="https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.9">Federal nutrition labeling rule, 21 CFR 101.9</a> &middot; <a href="https://blog.usablenet.com/common-accessibility-challenges-in-clearance-shopping-user-story">Michael Taylor, a blind shopper, on sold-out options, UsableNet, 2025</a></p>
+</dialog>
+<dialog class="fd-dialog" id="fd-payment" aria-labelledby="fd-payment-h">
+<form method="dialog"><button class="fd-dialog-x" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form>
+<h2 id="fd-payment-h">The last step can lose the sale.</h2>
+<p>Some payment gateways and express-pay buttons are known for putting up accessibility barriers. One common example is a row of payment logos that a screen reader announces only as &ldquo;graphic,&rdquo; so a blind shopper can't tell which one to choose. They've found your product and filled their cart, and the last step can send them elsewhere.</p>
+<p class="ov-src"><a href="https://blog.usablenet.com/shopping-cart-accessibility-screen-reader-barriers">Michael Taylor, a blind shopper, writing for UsableNet, 2026</a></p>
+</dialog>
 </div>
 </section>
 
@@ -96,48 +160,14 @@
 </picture>
 </section>
 
-<!-- WHERE FOOD STORES BREAK -->
-<section class="ov-s25" id="food-problems">
-<div class="ov-s34">
-<h2 class="ov-s27">Food stores have problems other stores don't.</h2>
-<p class="ov-s48">A shirt needs a size and a color. Food needs a label, an allergen warning and a way to pick a flavor.</p>
-<dl class="fd-list">
-<div><dt>Nutrition facts and ingredients</dt><dd>Often trapped in a photo of the package. We turn them into a real nutrition table and ingredient list, checked by a person.</dd></div>
-<div><dt>Allergen warnings</dt><dd>&ldquo;Contains milk&rdquo; has to reach every shopper, including the ones who can't see the pouch.</dd></div>
-<div><dt>Flavors and sizes</dt><dd>A row of choices that a screen reader may announce as &ldquo;button, button, button.&rdquo;</dd></div>
-<div><dt>Subscribe and save</dt><dd>Usually an add-on app, and one more place a keyboard shopper can get stuck.</dd></div>
-<div><dt>Variety packs</dt><dd>Six flavors, six labels, and a pack builder that may not work without a mouse. <button type="button" class="fd-more" data-food-dialog="fd-variety" aria-haspopup="dialog" hidden>See the details<span class="visually-hidden"> on variety packs</span></button></dd></div>
-<div><dt>Payment gateways</dt><dd>Some are known for barriers that can send a blind shopper elsewhere. <button type="button" class="fd-more" data-food-dialog="fd-payment" aria-haspopup="dialog" hidden>See the details<span class="visually-hidden"> on payment gateways</span></button></dd></div>
-</dl>
-<div class="fd-shop">
-<h3>Being on Shopify doesn't make your store accessible.</h3>
-<p>Shopify gives you a good start, but your theme, apps, photos and design changes can all add barriers. Even Shopify's help page says that following its guidelines <a href="https://help.shopify.com/en/manual/online-store/themes/customizing-themes/accessibility">doesn't guarantee an accessible store</a>. We test the store your shoppers actually use and fix its code. <a href="/guide/shopify-ada-compliance">How to check a Shopify store</a></p>
-</div>
-<dialog class="fd-dialog" id="fd-variety" aria-labelledby="fd-variety-h">
-<form method="dialog"><button class="fd-dialog-x" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form>
-<h2 id="fd-variety-h">Variety packs multiply every problem.</h2>
-<p>Six flavors can mean six ingredient lists and six allergen warnings. Federal rules call for nutrition facts for every variety on the package, but on a product page that can shrink to one photo of the box. If shoppers build their own pack, there's more to go wrong.</p>
-<dl class="fd-more-list">
-<div><dt>Adding a flavor</dt><dd>The plus button may not work without a mouse, or a screen reader may say only &ldquo;button,&rdquo; not which flavor it adds.</dd></div>
-<div><dt>Keeping count</dt><dd>The screen shows &ldquo;4 of 6 chosen.&rdquo; A screen reader may say nothing, so the shopper can't tell what's in the box.</dd></div>
-<div><dt>Sold-out flavors</dt><dd>Grayed out on screen, but a blind shopper may only find out when the pack won't go in the cart.</dd></div>
-</dl>
-<p class="ov-src"><a href="https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.9">Federal nutrition labeling rule, 21 CFR 101.9</a> &middot; <a href="https://blog.usablenet.com/common-accessibility-challenges-in-clearance-shopping-user-story">Michael Taylor, a blind shopper, on sold-out options, UsableNet, 2025</a></p>
-</dialog>
-<dialog class="fd-dialog" id="fd-payment" aria-labelledby="fd-payment-h">
-<form method="dialog"><button class="fd-dialog-x" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form>
-<h2 id="fd-payment-h">The last step can lose the sale.</h2>
-<p>Some payment gateways and express-pay buttons are known for putting up accessibility barriers. One common example is a row of payment logos that a screen reader announces only as &ldquo;graphic,&rdquo; so a blind shopper can't tell which one to choose. They've found your product and filled their cart, and the last step can send them elsewhere.</p>
-<p class="ov-src"><a href="https://blog.usablenet.com/shopping-cart-accessibility-screen-reader-barriers">Michael Taylor, a blind shopper, writing for UsableNet, 2026</a></p>
-</dialog>
-</div>
-</section>
-
 <!-- CHECKOUT TEST: the centrepiece. What works today is spelled out in #works-today, further down. -->
 <section class="fd-test" id="checkout-test" aria-labelledby="fd-test-h">
 <h2 class="fd-test-h" id="fd-test-h">A scan checks your pages. We're testing whether someone can buy.</h2>
+<div class="fd-test-split">
+<div>
 <p class="fd-lead">Most accessibility tools scan a page and hand you a score. A widget patches the page as it loads. Neither can tell you whether a shopper can pick a flavor, fix a mistyped ZIP code and place the order. Even the company that owns UserWay, a leading widget, says automated fixes <a href="https://www.levelaccess.com/blog/ada-compliance-software/">can't confirm that a page works</a> for the people using it. <strong>Our launch promise: we test through checkout and prove what we fixed.</strong></p>
 <p class="fd-dev"><strong>In development.</strong> This illustration shows the full test. Today, our software covers menu to cart. <a href="#works-today">See how we test</a>.</p>
+</div>
 <div class="fd-loop fd-test-film" data-food-loop>
 <video width="1600" height="800" muted loop playsinline preload="none" poster="/assets/img/food/food-checkout-test-wide-start.jpg" data-still="/assets/img/food/food-checkout-test-wide-poster.jpg" data-poster-small="/assets/img/food/food-checkout-test-square-start.jpg" data-still-small="/assets/img/food/food-checkout-test-square-poster.jpg" aria-label="In development. Silent animation of a full checkout test. Using only a keyboard, a shopper picks a 3-pack of tomato sauce, adds it to the cart and goes to checkout. The ZIP code is one number short, so the screen reader says: Error. ZIP code needs 5 numbers. The shopper fixes it, places the order and hears: Order confirmed.">
 <source src="/assets/img/food/food-checkout-test-square.mp4" type="video/mp4" media="(max-width: 860px)">
@@ -145,21 +175,6 @@
 </video>
 <div class="fd-film-foot"><button type="button" class="fd-pause" hidden>Pause animation</button></div>
 </div>
-</section>
-
-<!-- LABEL -->
-<section class="fd-row" aria-labelledby="fd-label-h">
-<div class="fd-row-pic fd-loop" data-food-loop>
-<video width="1080" height="1080" muted loop playsinline preload="none" poster="/assets/img/food/food-label-reveal-poster.jpg" data-still="/assets/img/food/food-label-reveal-still.jpg" aria-label="Silent animation. The nutrition panel on a paper food pouch is blacked out. A yellow line moves down the panel, and each line turns into readable nutrition facts.">
-<source src="/assets/img/food/food-label-reveal.mp4" type="video/mp4">
-</video>
-</div>
-<div>
-<h2 class="ov-s27" id="fd-label-h">To a blind shopper, a photo of your label is blank.</h2>
-<p class="fd-lead">Many food stores show nutrition facts and ingredients only in a photo of the package. A screen reader can't read the words inside it, so a blind shopper with a nut allergy may have no way to check.</p>
-<p class="fd-lead">We rebuild it as an easy-to-edit table. We double-check every percentage and every g, mg and mcg, and keep it all with your ingredients and allergens in one safe place.</p>
-<p class="fd-lead">Recipe changed? Edit the table and send a photo of the new label. A person checks it before your store changes.</p>
-<button type="button" class="fd-pause fd-pause--left" hidden>Pause animation</button>
 </div>
 </section>
 
@@ -201,11 +216,108 @@
 </div>
 <div>
 <h4>Blog: two posts a month</h4>
-<p>Written by you, by AI or both. Once you approve them, they are posted to your site and promoted by posts on your social accounts automatically.</p>
+<p>Written by you, by AI or both. Once you approve them, they are posted to your site and promoted by posts on your social accounts automatically. <a href="#blog-builder">See the blog builder</a></p>
 <p class="fd-on">Growth and above</p>
 </div>
 </div>
 </div>
+</section>
+
+<!-- BLOG BUILDER: the food version of the tour on MaybeByCrier.com. The screens are drawn in HTML so the words stay sharp at any zoom; they copy the real Blog tab in the portal (src/assets/js/client-blog.js). The brand is made up. Moves in blog-tour.js. -->
+<section class="fd-blog" id="blog-builder" aria-labelledby="fd-blog-h">
+<div class="fd-blog-top">
+<h2 class="ov-s27" id="fd-blog-h">A blog builder that starts with your label</h2>
+<p class="fd-lead">Write your own post, or give us a topic and get a first draft. Ingredients, nutrition and allergens come from the label you&rsquo;ve approved, and nothing goes on your store until you say so.</p>
+</div>
+<div class="bt" data-blog-tour hidden>
+<div class="bt-stage" role="img" aria-label="Animated tour of the blog builder, using a made-up sauce brand. Choose how to begin, type a topic, pick a product, get a draft, pick a headline, check each claim against the label, add and describe a photo, tick three checks and approve, then see the post live on the store.">
+<div class="bt-cam" aria-hidden="true">
+<div class="bt-win bt-w0" style="left:20px;top:40px;width:1000px;height:540px">
+<p class="bt-h" style="font-size:46px">How would you like to begin?</p>
+<div class="bt-two bt-gap">
+<div><p class="bt-h" style="font-size:28px">Write my own</p><p class="bt-m">Open a blank page and write in your own words. Add a photo and your sources, then approve it when you&rsquo;re ready.</p><span class="bt-btn">Start writing</span></div>
+<div><p class="bt-h" style="font-size:28px">Help me write one</p><p class="bt-m">Give a topic and say how it should read. You get a first draft to check, change and approve.</p><span class="bt-btn bt-go" data-bt="begin">Set up a draft</span></div>
+</div>
+<div class="bt-two">
+<div><p class="bt-l">Drafts</p><div class="bt-row"><b>Pesto for people who hate washing up</b><small>Saved January 4</small></div></div>
+<div><p class="bt-l">On your store</p><div class="bt-row"><b>How we roast our tomatoes</b><small>Live December 20</small></div><div class="bt-row"><b>Five ways to finish a jar of sauce</b><small>Live December 6</small></div></div>
+</div>
+</div>
+<div class="bt-win bt-w1" style="left:190px;top:110px;width:1000px;height:600px">
+<p class="bt-h" style="font-size:38px">What would you like to write about?</p>
+<p class="bt-l bt-gap">Topic</p><div class="bt-in" style="height:58px;font-size:21px"><span data-bt="topic"></span><i class="bt-caret"></i></div>
+<p class="bt-l">What would a shopper search for?</p><div class="bt-in">quick pasta with jar sauce</div>
+<p class="bt-l">Products in it</p><p class="bt-opts"><span><i class="bt-tick" data-bt="product"></i>Roasted Tomato Sauce</span><span><i class="bt-tick"></i>Arrabbiata Sauce</span><span><i class="bt-tick"></i>Basil Pesto</span></p>
+<div class="bt-two">
+<div><p class="bt-l">Kind of post</p><p class="bt-opts"><span><i class="bt-dot on"></i>A recipe</span><span><i class="bt-dot"></i>How to use or store it</span></p></div>
+<div><p class="bt-l">Voice</p><p class="bt-opts"><span><i class="bt-dot on"></i>Warm and plain</span><span><i class="bt-dot"></i>Playful</span></p></div>
+</div>
+<span class="bt-btn bt-go" data-bt="draft">Draft it for me</span>
+</div>
+<div class="bt-win bt-w2" style="left:340px;top:180px;width:1040px;height:600px">
+<div class="bt-side">
+<div><p class="bt-l">Headline</p><div class="bt-in" style="font-size:24px;font-weight:700">Roasted tomato pasta in 20 minutes</div>
+<p class="bt-l">Post</p><div class="bt-in bt-art"><p>Some nights call for dinner in the time it takes to boil pasta. This one leans on a jar of roasted tomato sauce. The trick is the last two minutes, when the pasta finishes cooking in the sauce.</p><p class="bt-h" style="font-size:22px">How to make it</p><p>1. Boil the pasta. Stop two minutes before the time on the packet.</p><p>2. Warm the sauce in a wide pan over a low heat.</p><p>3. Save a mug of the cooking water, then drain the pasta.</p><p>4. Tip the pasta into the sauce with a splash of the water and stir for two minutes.</p></div></div>
+<div><p class="bt-h" style="font-size:23px">Need a hand?</p><p class="bt-m" style="font-size:15px">Optional. You see the result before anything changes.</p>
+<p class="bt-help"><u data-bt="h0">Suggest headlines</u><u>Suggest an outline</u><u data-bt="h1">Tighten what I wrote</u><u data-bt="h2">Check my claims</u><u>Write a social post</u></p>
+<p class="bt-l">Ask for changes</p><div class="bt-in bt-m" style="height:76px;font-size:15px">Shorter, and start with the recipe</div><span class="bt-btn">Change the draft</span></div>
+</div>
+</div>
+<div class="bt-win bt-w3" style="left:50px;top:440px;width:640px;height:380px">
+<p class="bt-h" style="font-size:36px">Pick one, or keep yours</p>
+<div class="bt-gap"><div class="bt-row bt-pick"><i class="bt-dot" data-bt="p0"></i>Roasted tomato pasta in 20 minutes</div><div class="bt-row bt-pick"><i class="bt-dot" data-bt="p1"></i>The 20-minute pasta that tastes like Sunday</div><div class="bt-row bt-pick"><i class="bt-dot"></i>Rigatoni, a jar of sauce and one good trick</div></div>
+<span class="bt-btn">Use it</span>
+</div>
+<div class="bt-win bt-w4" style="left:860px;top:40px;width:700px;height:430px">
+<p class="bt-h" style="font-size:36px">3 claims to check</p>
+<div class="bt-gap"><div class="bt-row bt-claim"><span>Roasted tomatoes, tomato puree, extra virgin olive oil<small>Roasted Tomato Sauce</small></span><b class="ok" data-bt="c0">On your label</b></div><div class="bt-row bt-claim"><span>320 mg of sodium in each serving<small>Roasted Tomato Sauce</small></span><b class="ok" data-bt="c1">On your label</b></div><div class="bt-row bt-claim"><span>A low-sodium sauce<small>These words have a set meaning on US labels</small></span><b data-bt="c2">Look again</b></div></div>
+<p class="bt-m" style="font-size:16px">Nothing in your post has changed.</p>
+</div>
+<div class="bt-win bt-w5" style="left:480px;top:450px;width:700px;height:400px">
+<div class="bt-two">
+<div><p class="bt-l">Photo</p><img src="/assets/img/food/food-blog-pasta.jpg" width="640" height="478" alt="" loading="lazy" style="height:236px"><span class="bt-btn">Choose a photo</span></div>
+<div><p class="bt-l">Describe the photo</p><div class="bt-in" style="height:132px;font-size:19px"><span data-bt="alt"></span><i class="bt-caret"></i></div><p class="bt-m" style="font-size:16px">For shoppers who can&rsquo;t see it.</p></div>
+</div>
+</div>
+<div class="bt-win" style="left:900px;top:400px;width:660px;height:400px">
+<p class="bt-h" style="font-size:36px">Before you approve</p>
+<div class="bt-gap"><div class="bt-row bt-pick"><i class="bt-tick" data-bt="t0"></i>I&rsquo;ve read the whole post</div><div class="bt-row bt-pick"><i class="bt-tick" data-bt="t1"></i>I&rsquo;ve checked each fact against our label or its source</div><div class="bt-row bt-pick"><i class="bt-tick" data-bt="t2"></i>I&rsquo;m happy for this to go out in our name</div></div>
+<span class="bt-btn bt-go bt-wait" data-bt="approve">Approve and post</span>
+</div>
+<div class="bt-win bt-store" style="left:330px;top:90px;width:920px;height:700px">
+<p class="bt-brand"><b>Wren &amp; Ladle</b><span>Sauces</span><span>Recipes</span><span>Cart</span></p>
+<p class="bt-h" style="font-size:40px">The 20-minute pasta that tastes like Sunday</p>
+<p class="bt-m" style="font-size:16px">By Dana Wren. Written with AI, reviewed by Dana Wren.</p>
+<img src="/assets/img/food/food-blog-pasta.jpg" width="640" height="478" alt="" loading="lazy" style="height:290px">
+<p style="font-size:19px">Some nights call for dinner in the time it takes to boil pasta. This one leans on a jar of roasted tomato sauce and a handful of things you probably have already.</p>
+<span class="bt-live" data-bt="live">Your post is live</span>
+</div>
+</div>
+</div>
+<div class="bt-foot">
+<div class="bt-steps" role="group" aria-label="Steps in the tour"><button type="button">Begin</button><button type="button">Set up</button><button type="button">Draft</button><button type="button">Headline</button><button type="button">Claims</button><button type="button">Photo</button><button type="button">Approve</button><button type="button">Live</button></div>
+<button type="button" class="fd-pause" data-bt-pause>Pause animation</button>
+</div>
+</div>
+<div class="fd-beyond-cols">
+<div>
+<h3>Start with a topic</h3>
+<p>A recipe, a gift guide, how to store it. Say how long it should be, who it&rsquo;s for and how it should sound. Or open a blank page and write it yourself.</p>
+</div>
+<div>
+<h3>Facts from your label</h3>
+<p>Drafts take ingredients, nutrition and allergens from your approved label. Where a fact is missing, you get a marked gap to fill, and a post can&rsquo;t go out with one in it.</p>
+</div>
+<div>
+<h3>Claims get a second look</h3>
+<p>Each claim is compared with your label or flagged for a source. So is wording that gets food brands in trouble, such as &ldquo;boosts immunity&rdquo; or &ldquo;low sodium.&rdquo; It&rsquo;s a helper, not a legal review.</p>
+</div>
+<div>
+<h3>You approve, it goes live</h3>
+<p>You read it, check it and describe the photo. Then it&rsquo;s posted to your store&rsquo;s blog, with a note that AI helped, if it did.</p>
+</div>
+</div>
+<p class="fd-blog-plan">Two posts a month come with Growth. On Starter, or for more posts, it&rsquo;s a one-time $750 add-on. <a href="#plan">See plans</a></p>
 </section>
 
 <!-- WITHOUT A MOUSE: Carlos's keyboard ad, with the steps from his post. -->
@@ -254,19 +366,7 @@
 </div>
 </section>
 
-<!-- SCORE AND PEOPLE: the scores come from the two clients' Accessibility Compliance Records; re-check them and update the date before changing this. Never say what a score prevents. The no-guarantee line stays. -->
-<section class="ov-s25 fd-score" id="score" aria-labelledby="fd-score-h">
-<div class="ov-s34">
-<h2 class="ov-s27" id="fd-score-h">First the score. Then the shopper.</h2>
-<dl class="fd-list">
-<div><dt>A score that holds up</dt><dd>Our first two food stores went from 81 and 88 to a perfect 100 on Lighthouse, Google's free accessibility check. Anyone can run it on your store, including a lawyer looking for easy targets.</dd></div>
-<div><dt>Testing by a person</dt><dd>A score can't catch everything. If you want to fully serve shoppers with disabilities, add human testing at a competitive price. <a href="https://www.pinsentmasons.com/out-law/news/targets-6m-web-accessibility-payout-is-a-warning-to-all-us-sites-says-lawyer">Some lawsuit settlements</a> require testing by people, too. <a href="/human-testing#add-ons">See human testing options</a>.</dd></div>
-</dl>
-<p class="fd-score-note">Scores last checked on both home pages December 28, 2026. Results vary by store, and no score or test can guarantee you won't be sued.</p>
-</div>
-</section>
-
-<!-- HOW FAR THE TESTS GO. Keep literal: the walk-through stops at the cart (server/lib/walkthrough.js), and the 8 of 12
+<!-- HOW FAR THE TESTS GO. JP, Jan 1, 2027: say nothing yet about the version that completes a purchase. Keep literal: the walk-through stops at the cart (server/lib/walkthrough.js), and the 8 of 12
      figure is from the outside tester's Dec 23, 2026 review. The tester's certifications are left out until confirmed. -->
 <section class="fd-test fd-works" id="works-today" aria-labelledby="fd-works-h">
 <h2 class="ov-s27" id="fd-works-h">We go further than Lighthouse and axe.</h2>
@@ -274,7 +374,7 @@
 <dl class="fd-list fd-list--three">
 <div><dt>Our free check</dt><dd>We scan several pages of your store for accessibility problems using axe, a widely used testing tool. Then we look for two things axe doesn't: nutrition facts trapped in a photo, and an accessibility widget running on your site. You also get a score for how well Google and AI assistants can read your store.</dd></div>
 <div><dt>Our walk-through, now in beta</dt><dd>Software that shops your store by keyboard, from menu to cart, the way a human tester would. At each step, it checks what a screen reader would be told.</dd></div>
-<div><dt>Checked by a person</dt><dd>An independent tester who uses three screen readers checked our walk-through's results on a live food store. Our software reported 12 problems. The tester confirmed 8 as accessibility failures, including 3 that the tester's own audit had missed.</dd></div>
+<div><dt>Checked by a person</dt><dd>A score can't catch everything, so we had an independent tester who uses three screen readers check our walk-through's findings. You can add human testing of your own store at a competitive price. <a href="https://www.pinsentmasons.com/out-law/news/targets-6m-web-accessibility-payout-is-a-warning-to-all-us-sites-says-lawyer">Some lawsuit settlements</a> require testing by people. <a href="/human-testing#add-ons">See human testing options</a>.</dd></div>
 </dl>
 <p class="fd-test-cta"><a class="btn ov-s75" href="/beta">Be a beta store</a></p>
 </section>
@@ -305,11 +405,12 @@
 <div class="fd-tier">
 <h3>Starter</h3>
 <p class="fd-amount">$79 <span>a month</span></p>
+<p class="fd-repair">Plus a one-time first repair, priced on request and payable over 3 months</p>
 <p class="fd-tier-sum">A scan every month, fixes in the next monthly cycle and up to 5 new labels a month. Your product data and shopping feed rebuilt.</p>
 <details class="fd-tier-more">
 <summary><span>Start with Starter</span></summary>
 <div class="fd-tier-gets">
-<p class="fd-tier-terms">For a standard theme with a handful of apps. $79 a month, or $690 a year. The first repair is payable over 3 months. Live in about 2 weeks.</p>
+<p class="fd-tier-terms">For a standard theme with a handful of apps. $79 a month, or $690 a year. Live in about 2 weeks.</p>
 <h4>Access</h4>
 <ul>
 <li>A keyboard test with the first repair, then a scan every month</li>
@@ -336,11 +437,12 @@
 <div class="fd-tier">
 <h3>Growth</h3>
 <p class="fd-amount">$249 <span>a month</span></p>
+<p class="fd-repair">Plus a one-time first repair, priced on request and payable over 3 months</p>
 <p class="fd-tier-sum">A keyboard test every month, fixes within five business days and up to 15 new labels a month. AI checks, search rank tracking and two blog posts a month.</p>
 <details class="fd-tier-more">
 <summary><span>Start with Growth</span></summary>
 <div class="fd-tier-gets">
-<p class="fd-tier-terms">For a customized theme with up to 15 apps. $249 a month, or $2,090 a year. The first repair is payable over 3 months. Live in 2 to 4 weeks.</p>
+<p class="fd-tier-terms">For a customized theme with up to 15 apps. $249 a month, or $2,090 a year. Live in 2 to 4 weeks.</p>
 <p class="fd-tier-plus">Everything in Starter, plus:</p>
 <h4>Access</h4>
 <ul>
@@ -368,6 +470,7 @@
 <div class="fd-tier">
 <h3>Enterprise</h3>
 <p class="fd-amount">On request</p>
+<p class="fd-repair">First repair included in the quote</p>
 <p class="fd-tier-sum">For large catalogs, more than 15 apps, or several brands or stores. Limits, fix times and human testing set by contract.</p>
 <details class="fd-tier-more">
 <summary><span>Ask for a quote</span></summary>
@@ -397,7 +500,7 @@
 </div>
 </div>
 <div class="fd-plan-foot">
-<p>Every plan starts with a one-time first repair, priced on request before we begin.</p>
+<p>Fixing a store the first time takes far more work than keeping it fixed, so the first repair is priced separately. It depends on your theme, apps and catalog, and you see the price before we start.</p>
 <p>We&rsquo;re in beta and plan to launch in Q1 2027. A limited number of beta stores get all of this free. <a href="/beta">Apply for the beta</a></p>
 </div>
 <div class="fd-onboard">
@@ -405,7 +508,7 @@
 <ul class="fd-extras">
 <li><a href="/human-testing#add-ons">Human testing and an accessibility report</a>: $2,000 for your core shopping path, $3,750 for the full store. Testing only, $1,500 or $3,000.</li>
 <li><a href="/home#lawsuit-response">Lawsuit response</a>, if you've already been served, from $5,900</li>
-<li>Automated, AI-assisted blog writing and posting engine, $750 one-time. It suits Starter clients, or anyone who wants more than two posts a month. <a href="https://maybebycrier.com/journal.html">See an example on MaybeByCrier.com</a>, another Crier business. Add automatic social posts that tee up each blog on your business social media profiles for $50 a month.</li>
+<li>Automated, AI-assisted blog writing and posting engine, $750 one-time. It suits Starter clients, or anyone who wants more than two posts a month. <a href="#blog-builder">See how it works</a>. Add automatic social posts that tee up each blog on your business social media profiles for $50 a month.</li>
 </ul>
 <p class="fd-after">Smaller stores may qualify for the IRS Disabled Access Credit (Form 8826), up to $5,000 back a year. <a href="/home#faq-10">Do I qualify?</a></p>
 </div>

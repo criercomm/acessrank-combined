@@ -316,6 +316,22 @@ export async function notifyLabelChange({ clientName, product, by, email, change
   }
 }
 
+/** Tell the team a client approved a blog post: either it is on their store, or someone has to put it there. */
+export async function notifyClientPost({ clientName, title, by, email, liveUrl = '', error = '' }) {
+  if (!config.email.portalNotify) return null;
+  try {
+    const link = `${config.siteUrl}/portal/client-blogs`;
+    const next = liveUrl ? 'It is live on their store.' : error ? `It could not be sent to their store: ${error} Post it by hand.` : 'It is not on their store yet. Post it, then mark it live.';
+    const html = brandShell('Blog post approved', `
+      <p style="margin:0 0 6px;font-weight:600;">${escapeHtml(clientName)} approved a blog post: ${escapeHtml(title)}</p>
+      <p style="margin:0 0 14px;color:#4a4f5c;">${escapeHtml(by)} (${escapeHtml(email)})</p>
+      <p style="margin:0;">${escapeHtml(next)}</p>
+      <p style="margin:18px 0 0;"><a href="${escapeHtml(liveUrl || link)}" style="color:#3b4a9a;">${liveUrl ? 'See the post' : 'Open client blogs'}</a></p>`);
+    const transport = await getTransport();
+    return await transport.send({ to: config.email.portalNotify, subject: `${clientName} approved a blog post: ${title}`, html, text: [`${clientName} approved a blog post: ${title}`, `${by} (${email})`, '', next, liveUrl || link].join('\n') });
+  } catch (err) { log.error('client post notification failed', { err: err.message }); return null; }
+}
+
 /** Tests swap the transport so they can read what would have been sent. */
 export function _setTransportForTests(transport) {
   transportPromise = transport ? Promise.resolve(transport) : null;
