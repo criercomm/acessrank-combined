@@ -258,12 +258,13 @@
 #pick-path .ov-s27{margin-top:0}
 
 /* Access + Rank: split in two, as tall as its words. The colours are fixed, so both themes look the same. */
+.fd{--edge-half:max(64px,calc(100% - 576px))}
 .fd-ar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-/* The outer padding is --edge worked out for a half-width panel (--edge's own % would measure the panel, not the page),
+/* --edge-half is --edge worked out for a half-width panel (--edge's own % would measure the panel, not the page),
    and the inner padding is half the 72px gap the two-column rows use, so the words line up with the sections around them. */
 .fd-ar>div{padding:clamp(44px,8svh,84px) 36px}
-.fd-ar>.fd-ar-access{padding-left:max(64px,calc(100% - 576px))}
-.fd-ar>.fd-ar-rank{padding-right:max(64px,calc(100% - 576px))}
+.fd-ar>.fd-ar-access{padding-left:var(--edge-half)}
+.fd-ar>.fd-ar-rank{padding-right:var(--edge-half)}
 .fd .fd-ar-access{background:#FFD23F}
 .fd .fd-ar-rank{background:#0E0E10}
 .fd .fd-ar h2{margin:0 0 clamp(20px,3.6svh,36px) -.02em;font-size:clamp(76px,min(10.6vw,25svh),154px);line-height:.95;font-weight:700;letter-spacing:-.05em}
@@ -306,3 +307,29 @@
   .fd-tiers{grid-template-rows:none;row-gap:40px}
   .fd-tier{grid-row:auto;grid-template-rows:none}
 }
+
+/* ---- Large screens (1600px and up) ----
+   Laptops keep the 1152px column. Above that the column widens to as much as 2240px, so the page fills
+   the screen: photos take the extra width, and --z scales type, gaps and controls together so lines stay readable.
+   Everything inside is zoomed by --z, so lengths tied to the real screen (vw, svh) are divided by it. */
+@media (min-width:1600px){
+  .site[data-page="/food"]{--z:1.03;zoom:var(--z);--edge:calc(max(132px,(100vw - 2240px) / 2) / var(--z))}
+  .site[data-page="/food"] .fd{--edge-half:var(--edge)}
+  .fd .fd-hero .ov-hero-in{min-height:calc(min(100svh,1440px) / var(--z))}
+  .fd .fd-hero .ov-hero-h{font-size:90px;max-width:none}
+  .fd .fd-hero .ov-hero-body{width:610px}
+  .fd-dialog{max-height:calc(100dvh / var(--z) - 48px)}
+  /* Square media stop at 34% of the width or 70% of the height, so a whole picture is in view, and sit on the page margin. */
+  .fd .fd-row>:is(.fd-media,.fd-row-pic),.fd .fd-ask{width:100%;max-width:calc(min(34vw,70svh) / var(--z))}
+  .fd .fd-row>:is(.fd-media,.fd-row-pic):last-child,.fd .fd-ask{justify-self:end}
+  .fd .fd-row .ov-s27,.fd .fd-rank-top .ov-s27,.fd .fd-row .fd-ramp-h{font-size:50px;line-height:1.1;text-wrap:balance}
+  .fd .fd-row .fd-lead,.fd .fd-rank-top .fd-lead{font-size:20px}
+  .fd .fd-beyond>h3{text-wrap:balance}
+  .fd .ov-check-widget>*{margin-left:auto;margin-right:0}
+  .fd .fd-ar h2{font-size:172px}
+  .fd .fd-ar p{font-size:20px;text-wrap:pretty}
+  .fd .fd-ar h3{font-size:34px}
+}
+@media (min-width:1800px){.site[data-page="/food"]{--z:1.06}}
+@media (min-width:2100px){.site[data-page="/food"]{--z:1.1}}
+@media (min-width:2400px){.site[data-page="/food"]{--z:1.14}}
