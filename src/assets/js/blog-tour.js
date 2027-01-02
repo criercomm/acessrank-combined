@@ -1,11 +1,14 @@
-/* Accessrank — the blog builder tour on /food ([data-blog-tour]).
+/* Accessrank: the blog builder tour on /food ([data-blog-tour]).
  *
- * A camera moves over a 1600 by 900 board of screens: it types a topic, ticks the boxes and follows one post from an
- * idea to the store. Bundled after GSAP (vendor/gsap.min.js) into one file by build.mjs, only on pages marked `blogTour`.
+ * Real screens from the Blog tab of the client portal (made-up brand), with a cursor that works through one post: pick a
+ * start, type a topic, read the draft, take a headline, check the claims, add a photo, approve, see it live. Bundled
+ * after GSAP (vendor/gsap.min.js) into one file by build.mjs, only on pages marked `blogTour`.
  *
+ * - The screens are pictures. What changes on a screen (typed words, ticks, a new headline) is a piece of the "after"
+ *   picture laid over the "before" one, so everything shown is the real interface. To retake them, see docs/client-blog.md.
  * - It plays while it is in view, loops, and has a pause button (WCAG 2.2.2). The step buttons jump to a screen.
- * - With reduced motion set, nothing moves: the first screen shows and the step buttons switch between still screens.
- * - The stage is a picture to screen readers, with one description; its words are decoration and aria-hidden.
+ * - With reduced motion set, nothing moves: the step buttons switch between still screens.
+ * - The stage is a picture to screen readers, with one description.
  */
 (function () {
   'use strict';
@@ -13,80 +16,83 @@
   if (!root || !window.gsap) return;
   root.hidden = false;
   var gsap = window.gsap;
-  var stage = root.querySelector('.bt-stage'); var cam = root.querySelector('.bt-cam');
-  var wins = [].slice.call(root.querySelectorAll('.bt-win')); var steps = [].slice.call(root.querySelectorAll('.bt-steps button')); var pause = root.querySelector('[data-bt-pause]');
-  var $ = function (name) { return root.querySelector('[data-bt="' + name + '"]'); };
+  var stage = root.querySelector('.bt-stage'); var arrow = root.querySelector('.bt-arrow'); var ring = root.querySelector('.bt-ring');
+  var steps = [].slice.call(root.querySelectorAll('.bt-steps button')); var pause = root.querySelector('[data-bt-pause]');
+  var screen = {}; [].forEach.call(root.querySelectorAll('.bt-scr'), function (el) { screen[el.getAttribute('data-s')] = el; });
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var TOPIC = 'A fast weeknight pasta with our roasted tomato sauce'; var ALT = 'Rigatoni in tomato sauce with basil, in a pale blue bowl';
-  var W; var H; var small;
+  var W; var H; var small; var tl; var at; var view; var now;
 
-  // Measured against the board itself, so a zoomed page (large.css) needs no special case.
-  function measure() {
-    gsap.set(cam, { clearProps: 'transform' });
-    var unit = cam.getBoundingClientRect().width / 1600; var box = stage.getBoundingClientRect();
-    W = box.width / unit; H = box.height / unit; small = window.matchMedia('(max-width: 860px)').matches;
+  /* A piece of another picture, in the same place. `from` is the picture, `top` how far down the page it starts. */
+  function piece(on, from, top, x, y, w, h, name) {
+    var box = document.createElement('div'); var img = screen[from].querySelector('img').cloneNode();
+    box.className = 'bt-piece' + (name ? ' ' + name : ''); box.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px';
+    img.style.cssText = 'left:' + -x + 'px;top:' + (top - y) + 'px'; box.appendChild(img); screen[on].appendChild(box); return box;
   }
+  var P = {
+    topic: piece('setup', 'filled', 0, 38, 344, 412, 32, 'bt-typing'), product: piece('setup', 'filled', 0, 24, 980, 28, 28), more: piece('setup', 'filled', 0, 478, 1282, 28, 28),
+    title: piece('draft', 'claims', 0, 24, 331, 790, 62), photo: piece('claims', 'approve', 1240, 858, 1298, 326, 222), alt: piece('claims', 'approve', 1240, 866, 1630, 282, 32, 'bt-typing'),
+    t0: piece('claims', 'approve', 1240, 856, 1829, 28, 28), t1: piece('claims', 'approve', 1240, 856, 1873, 28, 28), t2: piece('claims', 'approve', 1240, 856, 1918, 28, 28),
+    go: piece('claims', 'approve', 1240, 850, 1962, 350, 250)
+  };
 
-  /* Where the camera looks at each step: [middle x, middle y, board width in view], then the same for a phone, where it goes closer. */
-  var VIEW = [
-    [[520, 310, 1180], [320, 335, 660]], [[690, 410, 1180], [540, 420, 750]], [[860, 480, 1230], [700, 410, 730]], [[370, 630, 860], [370, 630, 690]],
-    [[1210, 255, 900], [1210, 255, 750]], [[830, 650, 900], [710, 745, 640]], [[1230, 600, 860], [1230, 600, 710]], [[790, 440, 1330], [790, 440, 980]]
-  ];
-  function camera(v) {
-    var c = small ? v[1] : v[0]; var s = W / c[2];
-    // A stage that is flatter than the board shows less height, so step back until the same height fits.
-    if (!small) s = Math.min(s, H / (c[2] * 9 / 16));
-    return { x: W / 2 - c[0] * s, y: H / 2 - c[1] * s, scale: s };
+  /* A view is [left, top, width] of the page, as if scrolled there and zoomed. Each step gives one for a wide stage and one for a phone. */
+  function place(v) { var s = W / v[2]; return { x: -v[0] * s, y: -v[1] * s, scale: s }; }
+  function spot(x, y) { var s = W / view[2]; return { x: (x - view[0]) * s, y: (y - view[1]) * s }; }
+  function show(name, wide, phone, seconds) { // change screens
+    var old = now; now = name; view = small ? phone : wide;
+    tl.set(screen[name], place(view), at);
+    tl.to(screen[name], { autoAlpha: 1, duration: seconds || 0.35 }, at);
+    if (old) tl.set(screen[old], { autoAlpha: 0 }, at + (seconds || 0.35));
+    at += seconds || 0.35;
   }
+  function look(wide, phone, seconds) { view = small ? phone : wide; tl.to(screen[now], Object.assign({ duration: seconds || 1, ease: 'power2.inOut' }, place(view)), at); at += seconds || 1; }
+  function click(x, y, seconds) {
+    var p = spot(x, y); var d = seconds || 0.8;
+    tl.to(arrow, { x: p.x, y: p.y, duration: d, ease: 'power2.inOut' }, at); at += d + 0.1;
+    tl.set(ring, { x: p.x, y: p.y }, at); tl.fromTo(ring, { scale: 0.3, opacity: 0.9 }, { scale: 1.5, opacity: 0, duration: 0.5, ease: 'power2.out' }, at);
+    tl.to(arrow, { scale: 0.82, duration: 0.1, yoyo: true, repeat: 1 }, at); at += 0.22;
+  }
+  function reveal(el, seconds) { tl.to(el, { opacity: 1, duration: seconds || 0.05 }, at); at += seconds || 0.05; }
+  function type(el, letters, seconds) { var w = parseFloat(el.style.width); tl.set(el, { opacity: 1 }, at); tl.fromTo(el, { width: 2 }, { width: w, duration: seconds, ease: 'steps(' + letters + ')' }, at); at += seconds; }
+  function wait(seconds) { at += seconds; }
+  function step(i) { if (i) tl.addLabel('e' + (i - 1), at - 0.1); tl.addLabel('s' + i, at); }
 
-  var tl;
   function build() {
-    measure();
-    var typed = { topic: 0, alt: 0 };
-    // The letters are written on every tick, not only while typing, so a jump or a new loop never leaves old words behind.
-    function write() { $('topic').textContent = TOPIC.slice(0, Math.round(typed.topic)); $('alt').textContent = ALT.slice(0, Math.round(typed.alt)); }
-    function type(name, words, at, seconds) { var o = { duration: seconds, ease: 'none' }; o[name] = words.length; tl.to(typed, o, at); }
-    // A switch is a zero-length tween, so jumping and looping back always leave the right state.
-    function on(el, at, off) { tl.to(el, { duration: 0.001, attr: { 'class': off ? el.className.replace(/ ?\bon\b/, '') : el.className.replace(/ ?\bon\b/, '') + ' on' } }, at); }
-    function press(el, at) { tl.to(el, { scale: 0.94, duration: 0.14, yoyo: true, repeat: 1, ease: 'power1.inOut' }, at); }
+    W = stage.clientWidth; H = stage.clientHeight; small = window.matchMedia('(max-width: 860px)').matches; at = 0; now = null;
+    tl = gsap.timeline({ repeat: -1, repeatDelay: 0.2, paused: true, onUpdate: mark });
+    gsap.set(Object.keys(screen).map(function (k) { return screen[k]; }), { autoAlpha: 0, x: 0, y: 0, scale: 1 });
+    gsap.set(Object.keys(P).map(function (k) { return P[k]; }), { opacity: 0 });
+    gsap.set(arrow, { x: W * 0.7, y: H * 0.85, scale: 1 }); gsap.set(ring, { opacity: 0 });
 
-    tl = gsap.timeline({ repeat: -1, repeatDelay: 0.3, paused: true, onUpdate: function () { write(); mark(); } });
-    gsap.set(wins, { opacity: 0, y: 70 }); gsap.set(cam, camera(VIEW[0]));
-    function enter(i, hold) {
-      var name = 's' + i; tl.addLabel(name, i ? '>' : 0);
-      if (i) { tl.to(wins[i - 1], { opacity: 0.32, duration: 0.8 }, name); if (i > 1) tl.to(wins[i - 2], { opacity: 0.12, duration: 0.8 }, name); tl.to(cam, Object.assign({ duration: 1.25, ease: 'power3.inOut' }, camera(VIEW[i])), name); }
-      tl.to(wins[i], { opacity: 1, y: 0, duration: 0.95, ease: 'power3.out' }, name + (i ? '+=0.25' : ''));
-      tl.addLabel('e' + i, name + '+=' + hold);
-      return name + '+=';
-    }
-    var a;
-    a = enter(0, 3); press($('begin'), a + 2.3); tl.to({}, { duration: 0.01 }, a + 3);
-    a = enter(1, 6.2); type('topic', TOPIC, a + 1.3, 2.3); on($('product'), a + 4.2); press($('draft'), a + 5.4); tl.to({}, { duration: 0.01 }, a + 6.2);
-    a = enter(2, 5.6); on($('h0'), a + 4.1); tl.to({}, { duration: 0.01 }, a + 5.6);
-    a = enter(3, 4.4); on($('p0'), a + 1.4); on($('p0'), a + 2.6, true); on($('p1'), a + 2.6); tl.to({}, { duration: 0.01 }, a + 4.4);
-    a = enter(4, 5.8); [0, 1, 2].forEach(function (n) { tl.fromTo($('c' + n), { opacity: 0 }, { opacity: 1, duration: 0.45 }, a + (1.4 + n * 0.9)); }); tl.to({}, { duration: 0.01 }, a + 5.8);
-    a = enter(5, 5); type('alt', ALT, a + 1.4, 2.2); tl.to({}, { duration: 0.01 }, a + 5);
-    a = enter(6, 5); [0, 1, 2].forEach(function (n) { on($('t' + n), a + (1.4 + n * 0.65)); }); tl.to($('approve'), { opacity: 1, duration: 0.3 }, a + 3.2); press($('approve'), a + 4); tl.to({}, { duration: 0.01 }, a + 5);
-    a = enter(7, 5.2); tl.fromTo($('live'), { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, a + 1.8); tl.to({}, { duration: 0.01 }, a + 5.2);
-    tl.addLabel('end', '>').to(wins, { opacity: 0, duration: 0.5 }, 'end');
-    tl.time(0.95); // the first screen is already there, so the stage is never empty
+    step(0); show('begin', [-60, 8, 1036], [0, 60, 500], 0.5); wait(1.5); look([-60, 186, 1036], [440, 200, 476]); wait(0.5); click(545, 402); wait(0.3);
+    step(1); show('setup', [-60, 180, 1036], [0, 200, 500]); wait(0.4); click(200, 362); type(P.topic, 51, 2.3); wait(0.5);
+    look([-60, 850, 1036], [0, 800, 500], 1.2); click(37, 994); reveal(P.product); wait(0.7);
+    look([-60, 1518 - 1036 * H / W, 1036], [400, 1090, 516], 1); click(491, 1296); reveal(P.more); wait(0.4); look([-60, 1518 - 1036 * H / W, 1036], [0, 1060, 500], small ? 0.7 : 0.01); click(92, 1466); wait(0.4);
+    step(2); show('draft', [0, 150, 1208], [0, 250, 620]); wait(1.6); look([0, 520, 1208], [0, 640, 620], 1.4); wait(1.8);
+    step(3); look([0, 232, 1208], [770, 430, 438], 1); wait(0.4); click(1160, 641); look([0, 232, 1208], [0, 220, 620], small ? 0.8 : 0.01); reveal(P.title); tl.fromTo(P.title, { '--glow': 1 }, { '--glow': 0, duration: 1.4, ease: 'power1.in' }, at); wait(1.7);
+    step(4); look([0, 232, 1208], [770, 420, 438], small ? 0.9 : 0.01); click(921, 510); show('claims', [0, 232, 1208], [770, 420, 438], 0.3); wait(0.3); look([452, 548, 752], [780, 556, 420], 1.1); wait(3);
+    step(5); look([330, 1298, 860], [780, 1262, 420], 1.5); click(930, 1547); reveal(P.photo, 0.4); wait(0.5); click(960, 1646, 0.6); type(P.alt, 34, 1.7); wait(0.9);
+    step(6); look([348, 1750, 860], [780, 1766, 420], 1); click(869, 1843); reveal(P.t0); click(869, 1887, 0.45); reveal(P.t1); click(869, 1932, 0.45); reveal(P.t2); reveal(P.go); wait(0.5); click(938, 2032, 0.6); wait(0.4);
+    step(7); show('live', [-60, 150, 1036], [440, 150, 476]); wait(0.8); click(868, 556, 1); wait(0.2); show('store', [0, 0, 1152], [126, 0, 900], 0.4); wait(3.4);
+    tl.addLabel('e7', at - 0.1); tl.to(arrow, { opacity: 0, duration: 0.2 }, at - 3.2); tl.to(screen.store, { autoAlpha: 0, duration: 0.4 }, at);
+    tl.time(0.5); // the first screen is already there, so the stage is never empty
   }
   var current = -1;
   function mark() {
-    var t = tl.time(); var now = 0; for (var i = 0; i < 8; i++) if (t >= tl.labels['s' + i] - 0.01) now = i;
-    if (now === current) return; current = now;
-    steps.forEach(function (b, n) { if (n === now) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    var t = tl.time(); var n = 0; for (var i = 0; i < 8; i++) if (t >= tl.labels['s' + i] - 0.01) n = i;
+    if (n === current) return; current = n;
+    steps.forEach(function (b, k) { if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   }
 
   build();
   var stopped = reduce; var visible = false;
-  function still(i) { tl.pause(); tl.time(tl.labels['e' + i] - 0.05); mark(); }
+  function still(i) { tl.pause(); tl.time(tl.labels['e' + i]); mark(); }
   function sync() { if (stopped || !visible) tl.pause(); else tl.play(); }
   function label() { pause.textContent = stopped ? 'Play animation' : 'Pause animation'; }
   if (reduce) { still(0); pause.hidden = true; }
   label();
   pause.addEventListener('click', function () { stopped = !stopped; label(); sync(); });
-  steps.forEach(function (b, i) { b.addEventListener('click', function () { if (stopped) still(i); else { tl.time(tl.labels['s' + i]); mark(); sync(); } }); });
+  steps.forEach(function (b, i) { b.addEventListener('click', function () { if (stopped) still(i); else { tl.time(tl.labels['s' + i] + 0.01); mark(); sync(); } }); });
   if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { visible = es[es.length - 1].isIntersecting; sync(); }, { threshold: 0.25 }).observe(stage); else { visible = true; sync(); }
 
   // Rebuilt for the new size when the window changes, and put back where it was.
@@ -95,7 +101,9 @@
     // A phone's address bar sliding away changes only the height; that is no reason to start over.
     if (window.innerWidth === width && (small || window.innerHeight === height)) return;
     clearTimeout(timer); timer = setTimeout(function () {
-      width = window.innerWidth; height = window.innerHeight; var t = tl.time(); tl.time(0).kill(); gsap.set(wins.concat([cam]), { clearProps: 'transform,opacity' }); build(); tl.time(t); mark(); sync();
+      width = window.innerWidth; height = window.innerHeight; var i = Math.max(0, current);
+      [P.topic, P.alt].forEach(function (el, k) { el.style.width = (k ? 282 : 412) + 'px'; });
+      tl.kill(); build(); if (reduce) still(i); else tl.time(tl.labels['s' + i] + 0.01); mark(); sync();
     }, 160);
   });
 })();

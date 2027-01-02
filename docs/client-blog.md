@@ -5,7 +5,7 @@ A food brand writes a post itself or has AI write the first draft, checks it and
 ## Switch it on
 
 1. Run migration `030_client_blog` (`npm run migrate`, or however the last ones were run).
-2. In `/portal/client-blogs` (linked from the team's Blog tab), choose the client and add the brand, store address, name on posts and posts a month. Growth is 2.
+2. In `/portal/client-blogs` (the Client blogs tab in the team console), choose the client and add the brand, store address, name on posts and posts a month. Growth is 2.
 3. Products appear when the client also has a Labels tab: their approved labels are the facts the AI may use.
 
 AI help uses the same `ANTHROPIC_API_KEY` as the Nutrition tab. `CLIENT_BLOG_AI=off` turns it off; `CLIENT_BLOG_AI_MODEL` changes the model. Each client gets 60 requests a day.
@@ -24,3 +24,7 @@ A post can't be approved without a headline, summary, 200 characters of text, a 
 ## Files
 
 `server/lib/client-blog.js`, `server/lib/client-blog-ai.js`, `server/routes/client-blog.js`, `src/assets/js/client-blog.js`, `src/assets/css/client-blog.css`, `src/pages/portal-client-blogs.html`; tables in migration 030. Tests: `tests/integration/portal-client-blog.test.js`. The tour on `/food#blog-builder` is `src/assets/js/blog-tour.js`; its screens are drawn in `src/pages/food.html`.
+
+## The tour on /food
+
+The animation on the food page (`src/assets/js/blog-tour.js`) plays over pictures of this tab, in `src/assets/img/food/blog-tour/`, taken at twice the size with a made-up brand. If the tab's design changes, take them again at the same widths (916px for the list and set-up screens, 1208px for the editor) and check the positions at the top of the script: a tick or a line of typing is a piece of one picture laid over another.

@@ -24,7 +24,7 @@ const CONSENT_TEXT =
 const CHECKER_CONSENT_TEXT =
   'Free. By checking, you agree to our privacy policy and to hear from us about your results.';
 /** The line under the food page's opening form. It is a notice, not an agreement, so no consent time is saved with it. */
-const CHECKER_NOTICE_SHORT = 'Free. Read our privacy policy.';
+const CHECKER_NOTICE_SHORT = "Check your site’s accessibility, SEO and agentic visibility scores.";
 
 /** Wrap an async handler so a rejected promise reaches the error middleware. */
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
