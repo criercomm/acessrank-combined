@@ -259,14 +259,17 @@
 
 /* Access + Rank: split in two, as tall as its words. The colours are fixed, so both themes look the same. */
 .fd-ar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.fd-ar>div{padding:clamp(44px,8svh,84px) var(--edge)}
-.fd-ar>.fd-ar-access{padding-right:clamp(24px,3vw,56px)}
-.fd-ar>.fd-ar-rank{padding-left:clamp(24px,4.4vw,88px)}
+/* The outer padding is --edge worked out for a half-width panel (--edge's own % would measure the panel, not the page),
+   and the inner padding is half the 72px gap the two-column rows use, so the words line up with the sections around them. */
+.fd-ar>div{padding:clamp(44px,8svh,84px) 36px}
+.fd-ar>.fd-ar-access{padding-left:max(64px,calc(100% - 576px))}
+.fd-ar>.fd-ar-rank{padding-right:max(64px,calc(100% - 576px))}
 .fd .fd-ar-access{background:#FFD23F}
 .fd .fd-ar-rank{background:#0E0E10}
-.fd .fd-ar h2{margin:0 0 clamp(20px,3.6svh,36px) -.05em;font-size:clamp(76px,min(12vw,25svh),250px);line-height:.95;font-weight:700;letter-spacing:-.05em}
-.fd .fd-ar h3{margin:0 0 .5em;font-size:clamp(25px,min(2.5vw,4.6svh),46px);line-height:1.12;font-weight:700;letter-spacing:-.02em}
-.fd .fd-ar p{margin:0;font-size:clamp(18px,min(1.4vw,2.6svh),24px);line-height:1.5}
+.fd .fd-ar h2{margin:0 0 clamp(20px,3.6svh,36px) -.02em;font-size:clamp(76px,min(10.6vw,25svh),154px);line-height:.95;font-weight:700;letter-spacing:-.05em}
+.fd .fd-ar .fd-ar-rank h2{margin-left:-.07em}
+.fd .fd-ar h3{margin:0 0 .5em;font-size:clamp(23px,min(2.25vw,4.6svh),34px);line-height:1.12;font-weight:700;letter-spacing:-.02em}
+.fd .fd-ar p{margin:0;font-size:clamp(18px,min(1.35vw,2.6svh),20px);line-height:1.5}
 .fd .fd-ar-access :is(h2,h3,p){color:#0E0E10}
 .fd .fd-ar-rank :is(h2,h3,p){color:#FFFFFF}
 
