@@ -287,7 +287,7 @@ async function build() {
   // stylesheet and script, linked only from pages marked `portal` in site.json.
   // Bundling them into the files above would put admin-screen CSS inline in the
   // <head> of every marketing page, and its JS in front of every visitor.
-  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css', 'nutrition.css', 'labels.css', 'reports.css', 'prospects.css'], cssDir));
+  const portalCss = minifyCss(bundle(['portal.css', 'social.css', 'walk.css', 'nutrition.css', 'labels.css', 'reports.css', 'prospects.css', 'portal-large.css'], cssDir));
   const portalCssName = `portal.${hashOf(portalCss)}.css`;
   const portalJs = bundle(['portal.js', 'social.js', 'walk.js', 'nutrition.js', 'labels.js', 'reports.js', 'prospects.js'], jsDir);
   const portalJsName = `portal.${hashOf(portalJs)}.js`;

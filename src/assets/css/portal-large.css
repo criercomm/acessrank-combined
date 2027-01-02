@@ -1,0 +1,23 @@
+/*
+ * portal-large.css: the portal on large screens (1600px and up). Loads last in the portal stylesheet.
+ *
+ * The nav and footer sit where they do on the rest of the site (--nav-edge and --z match large.css; change them
+ * together). Client pages widen to 1200px and scale with the site. Team pages keep their laptop type size and their
+ * 1840px column, so lists show as many rows as before.
+ */
+@media (min-width: 1600px) {
+  .site[data-page^="/portal"] { --z: 1.03; --nav-edge: calc(max(132px, (100vw - 2240px) / 2) / var(--z)); }
+  .site[data-page^="/portal"] > :is(.site-nav, .site-footer) { zoom: var(--z); padding-left: var(--nav-edge); padding-right: var(--nav-edge); }
+
+  .portal-wrap:not(.portal-wrap--wide) { zoom: var(--z); max-width: calc(1200px / var(--z)); }
+  .portal-main:has(> .portal-wrap:not(.portal-wrap--wide)) { padding-left: 64px; padding-right: 64px; }
+  .portal-wrap:not(.portal-wrap--wide) dialog { max-height: calc(100vh / var(--z) - 48px); }
+}
+/* Just past laptop size, team tables still need the full width, so the nav stays on their margins. */
+@media (min-width: 1600px) and (max-width: 1799px) { .site[data-page^="/portal"]:has(.portal-wrap--wide) { --nav-edge: calc(48px / var(--z)); } }
+@media (min-width: 1800px) {
+  .site[data-page^="/portal"] { --z: 1.06; }
+  .site:has(.portal-wrap--wide) { --edge: max(132px, calc((100% - 1840px) / 2)); }
+}
+@media (min-width: 2100px) { .site[data-page^="/portal"] { --z: 1.1; } }
+@media (min-width: 2400px) { .site[data-page^="/portal"] { --z: 1.14; } }
